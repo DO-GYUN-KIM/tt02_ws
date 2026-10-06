@@ -18,6 +18,16 @@ drive:
     timeout_s: 0.3
     neutral_hold_s: 0.5
 
+camera:
+  ros__parameters:
+    video_device: /dev/video0           # USB 2.0 Camera (video0/video1 중 영상 노드는 미확인)
+    pixel_format: yuyv2rgb              # 카메라가 MJPEG만 되면 mjpeg2rgb
+    image_width: 640
+    image_height: 480
+    framerate: 30.0
+    frame_id: camera
+    camera_name: tt02_camera
+
 cmd_mux:
   ros__parameters:
     timeout_s: 0.3

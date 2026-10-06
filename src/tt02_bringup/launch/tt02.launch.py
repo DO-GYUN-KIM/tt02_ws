@@ -1,4 +1,4 @@
-"""전체 실행. 센서 드라이버는 외부 패키지(sllidar_ros2, v4l2_camera)를 쓴다.
+"""전체 실행. 센서 드라이버는 외부 패키지(sllidar_ros2, usb_cam)를 쓴다.
 
 예) ros2 launch tt02_bringup tt02.launch.py            # 전체
     ros2 launch tt02_bringup tt02.launch.py auto:=false  # 센서+drive+텔레옵만
@@ -19,8 +19,12 @@ def generate_launch_description():
 
     lidar = IncludeLaunchDescription(PythonLaunchDescriptionSource(os.path.join(
         get_package_share_directory('sllidar_ros2'), 'launch', 'sllidar_c1_launch.py')))
-    camera = Node(package='v4l2_camera', executable='v4l2_camera_node', name='camera',
-                  remappings=[('image_raw', 'camera/image_raw')])   # TODO CSI면 gscam 등으로 교체
+    # USB 카메라 (Jetson에 ros-jazzy-usb-cam 설치 확인, 2026-10-06). 설정은 tt02.yaml의 camera 섹션
+    camera = Node(package='usb_cam', executable='usb_cam_node_exe', name='camera',
+                  parameters=[cfg],
+                  remappings=[('image_raw', 'camera/image_raw'),
+                              ('image_raw/compressed', 'camera/image_raw/compressed'),
+                              ('camera_info', 'camera/camera_info')])
 
     # TF: 장착 위치는 실측 후 입력 (x y z yaw pitch roll)
     tf_laser = Node(package='tf2_ros', executable='static_transform_publisher',

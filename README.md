@@ -19,7 +19,7 @@ TODO 표시는 실측이나 구현이 필요한 곳이다. 하드웨어 경로·
 | tt02_bringup | 실행·설정 | tt02.launch.py, record.launch.py, config/tt02.yaml |
 | tt02_tools | 보정 도구 | bev_calib(4점 클릭 → BEV 파라미터), hsv_tuner |
 
-외부 패키지: `sllidar_ros2`(RPLIDAR C1, `sllidar_c1_launch.py`), `v4l2_camera`(USB 카메라 가정, CSI면 교체), `ackermann_msgs`.
+외부 패키지: `sllidar_ros2`(RPLIDAR C1, `sllidar_c1_launch.py`), `usb_cam`(USB 카메라 `/dev/video0`), `ackermann_msgs`.
 
 ## 데이터 흐름
 
