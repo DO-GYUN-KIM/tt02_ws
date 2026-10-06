@@ -18,7 +18,7 @@ drive:
     timeout_s: 0.3
     neutral_hold_s: 0.5
 
-camera:
+/camera/camera:
   ros__parameters:
     video_device: /dev/video0           # USB 2.0 Camera (video0/video1 중 영상 노드는 미확인)
     pixel_format: yuyv2rgb              # 카메라가 MJPEG만 되면 mjpeg2rgb

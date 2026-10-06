@@ -20,11 +20,9 @@ def generate_launch_description():
     lidar = IncludeLaunchDescription(PythonLaunchDescriptionSource(os.path.join(
         get_package_share_directory('sllidar_ros2'), 'launch', 'sllidar_c1_launch.py')))
     # USB 카메라 (Jetson에 ros-jazzy-usb-cam 설치 확인, 2026-10-06). 설정은 tt02.yaml의 camera 섹션
+    # namespace로 image_raw, camera_info, 압축 토픽 전부를 /camera/ 아래에 둔다
     camera = Node(package='usb_cam', executable='usb_cam_node_exe', name='camera',
-                  parameters=[cfg],
-                  remappings=[('image_raw', 'camera/image_raw'),
-                              ('image_raw/compressed', 'camera/image_raw/compressed'),
-                              ('camera_info', 'camera/camera_info')])
+                  namespace='camera', parameters=[cfg])
 
     # TF: 장착 위치는 실측 후 입력 (x y z yaw pitch roll)
     tf_laser = Node(package='tf2_ros', executable='static_transform_publisher',
