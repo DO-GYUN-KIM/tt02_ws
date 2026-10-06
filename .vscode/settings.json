@@ -1,0 +1,21 @@
+{
+  // ROS 2 Jazzy (Ubuntu 24.04, Python 3.12) 패키지를 Pylance가 찾도록 경로 지정
+  "python.analysis.extraPaths": [
+    "/opt/ros/jazzy/lib/python3.12/site-packages",
+    "${workspaceFolder}/install/tt02_interfaces/lib/python3.12/site-packages"
+  ],
+  "python.autoComplete.extraPaths": [
+    "/opt/ros/jazzy/lib/python3.12/site-packages",
+    "${workspaceFolder}/install/tt02_interfaces/lib/python3.12/site-packages"
+  ],
+  "files.exclude": {
+    "build": true,
+    "install": true,
+    "log": true,
+    "**/__pycache__": true
+  },
+  "files.associations": {
+    "*.launch.py": "python",
+    "*.msg": "plaintext"
+  }
+}

@@ -1,0 +1,10 @@
+{
+  // VS Code가 이 폴더를 열면 "권장 확장 설치"를 제안한다. Remote-SSH로 열면 Jetson 쪽에 설치된다.
+  "recommendations": [
+    "ms-python.python",
+    "ms-python.vscode-pylance",
+    "redhat.vscode-yaml",
+    "redhat.vscode-xml",
+    "ms-vscode.cpptools"
+  ]
+}
