@@ -1,0 +1,14 @@
+<?xml version="1.0"?>
+<package format="3">
+  <name>tt02_tools</name>
+  <version>0.0.1</version>
+  <description>Calibration and measurement helpers (run on laptop or Jetson)</description>
+  <maintainer email="todo@example.com">TT-02 team</maintainer>
+  <license>MIT</license>
+  <exec_depend>rclpy</exec_depend>
+  <exec_depend>python3-opencv</exec_depend>
+  <exec_depend>python3-numpy</exec_depend>
+  <export>
+    <build_type>ament_python</build_type>
+  </export>
+</package>
