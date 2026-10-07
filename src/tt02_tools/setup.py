@@ -18,6 +18,7 @@ setup(
     license='MIT',
     entry_points={
         'console_scripts': [
+            'bev_board = tt02_tools.bev_board:main',
             'bev_calib = tt02_tools.bev_calib:main',
             'hsv_tuner = tt02_tools.hsv_tuner:main',
         ],

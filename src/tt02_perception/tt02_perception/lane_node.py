@@ -6,12 +6,13 @@ import cv2
 import numpy as np
 import rclpy
 from rclpy.node import Node
-from sensor_msgs.msg import Image
+from sensor_msgs.msg import CameraInfo, Image
 from std_msgs.msg import Int8
 from cv_bridge import CvBridge
 from tt02_interfaces.msg import LaneInfo
 
 from .bev import Bev
+from .undistort import Undistorter
 
 
 class LaneNode(Node):
@@ -21,7 +22,7 @@ class LaneNode(Node):
         src = p('bev_src_px', [0.0] * 8).value
         dst = p('bev_dst_cm', [0.0] * 8).value
         if not any(src):
-            raise RuntimeError('BEV 미보정: tt02_tools bev_calib으로 bev_src_px/bev_dst_cm을 먼저 채운다')
+            raise RuntimeError('BEV 미보정: tt02_tools bev_board(또는 bev_calib)로 bev_src_px/bev_dst_cm을 먼저 채운다')
         self.bev = Bev(np.reshape(src, (4, 2)).tolist(), np.reshape(dst, (4, 2)).tolist(),
                        p('px_per_cm', 1.0).value)
         self.white_s_max = p('white_s_max', 60).value
@@ -33,10 +34,24 @@ class LaneNode(Node):
         self.base_y_cm = p('initial_line_y_cm', 0.0).value       # 목표선 초기 횡위치
         self.track_y_cm = self.base_y_cm
         self.bridge = CvBridge()
+        # BEV 4점은 왜곡 보정된 영상 기준이므로 camera_info를 받기 전 프레임은 버린다
+        self.undistort = None
+        self.info_seen = False
+        self.create_subscription(CameraInfo, 'camera/camera_info', self.on_info, 1)
         self.create_subscription(Image, 'camera/image_raw', self.on_image, 1)
         self.create_subscription(Int8, 'mission/target_line', self.on_target, 10)
         self.pub = self.create_publisher(LaneInfo, 'perception/lane', 10)
         self.dbg = self.create_publisher(Image, 'perception/lane_debug', 1)
+
+    def on_info(self, msg):
+        if self.info_seen:
+            return
+        self.info_seen = True
+        self.undistort = Undistorter.from_camera_info(msg)
+        if self.undistort is None:
+            self.get_logger().warn('camera_info가 미보정(K=0): 왜곡 보정 없이 진행. BEV도 같은 조건에서 맞췄는지 확인')
+        else:
+            self.get_logger().info('왜곡 보정 적용 (HFOV %.1f°, VFOV %.1f°)' % self.undistort.fov_deg())
 
     def on_target(self, msg):
         # 차선 변경: 추적 기준을 옆 흰선으로 옮긴다 (+ 좌측)
@@ -48,7 +63,11 @@ class LaneNode(Node):
         return ((hsv[..., 1] < self.white_s_max) & (hsv[..., 2] >= v_thr)).astype(np.uint8) * 255
 
     def on_image(self, msg):
+        if not self.info_seen:
+            return
         img = self.bridge.imgmsg_to_cv2(msg, 'bgr8')
+        if self.undistort is not None:
+            img = self.undistort(img)
         bev = self.bev.warp(img)
         mask = self.white_mask(bev)
         h, wdt = mask.shape
