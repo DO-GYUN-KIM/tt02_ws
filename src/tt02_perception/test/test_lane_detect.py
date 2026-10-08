@@ -17,7 +17,7 @@ class FakeBev:
         return (self.size[1] - v) / self.ppc / 100, (self.size[0] / 2 - u) / self.ppc / 100
 
 
-def lane_mask(bev, offset_cm, width_cm=60, curv=0.0, drop=None, near_cm=21):
+def lane_mask(bev, offset_cm, width_cm=30, curv=0.0, drop=None, near_cm=21, extra=()):
     """중앙선 y = offset + curv/2 x^2 인 차로의 좌우 흰선 (선 폭 3 px)."""
     w, h = bev.size
     mask = np.zeros((h, w), np.uint8)
@@ -26,24 +26,24 @@ def lane_mask(bev, offset_cm, width_cm=60, curv=0.0, drop=None, near_cm=21):
         if x_cm < near_cm:
             continue
         yc = offset_cm + 100 * curv / 2 * (x_cm / 100) ** 2
-        for side, sgn in (('left', 1), ('right', -1)):
-            if side != drop:
-                u = int(round(bev.cm_to_px(x_cm, yc + sgn * width_cm / 2)[0]))
-                mask[v, max(0, u - 1):max(0, u + 2)] = 255
+        ys = [yc + sgn * width_cm / 2 for side, sgn in (('left', 1), ('right', -1)) if side != drop]
+        for y in ys + [yc + e for e in extra]:
+            u = int(round(bev.cm_to_px(x_cm, y)[0]))
+            mask[v, max(0, u - 1):max(0, u + 2)] = 255
     return mask
 
 
-@pytest.mark.parametrize('offset', [0, 10, -10])
+@pytest.mark.parametrize('offset', [0, 8, -8])
 def test_both_lines_center(offset):
     bev = FakeBev()
     d = LaneDetector(bev)
     r = d(lane_mask(bev, offset))
     assert r.valid and r.lines_seen == 2
     assert r.lateral_m == pytest.approx(offset / 100, abs=0.01)
-    assert d.lane_width_m == pytest.approx(0.60, abs=0.02)
+    assert d.lane_width_m == pytest.approx(0.30, abs=0.02)
 
 
-@pytest.mark.parametrize('curv', [0.4, -0.6, 1.0])
+@pytest.mark.parametrize('curv', [0.4, -0.6, 1.3])
 def test_curve(curv):
     bev = FakeBev()
     r = LaneDetector(bev)(lane_mask(bev, 0, curv=curv))
@@ -54,7 +54,7 @@ def test_curve(curv):
 
 def test_one_line_needs_width():
     bev = FakeBev()
-    d = LaneDetector(bev)
+    d = LaneDetector(bev, lane_width_cm=0)
     assert not d(lane_mask(bev, 0, drop='right')).valid       # 폭을 모르면 중앙 추정 불가
     d(lane_mask(bev, 0))                                       # 두 선이 보이면 폭 학습
     for drop in ('right', 'left'):
@@ -65,7 +65,7 @@ def test_one_line_needs_width():
 
 def test_given_width_and_empty():
     bev = FakeBev()
-    d = LaneDetector(bev, lane_width_cm=60)
+    d = LaneDetector(bev, lane_width_cm=30)
     assert d(lane_mask(bev, -5, drop='left')).lateral_m == pytest.approx(-0.05, abs=0.01)
     assert not d(np.zeros((150, 120), np.uint8)).valid
 
@@ -73,4 +73,11 @@ def test_given_width_and_empty():
 def test_target_line_shift():
     bev = FakeBev()
     r = LaneDetector(bev)(lane_mask(bev, 0), target_line=1)
-    assert r.lateral_m == pytest.approx(0.60, abs=0.02)
+    assert r.lateral_m == pytest.approx(0.30, abs=0.02)
+
+
+def test_picks_own_lane_among_parallel_lines():
+    bev = FakeBev()
+    r = LaneDetector(bev)(lane_mask(bev, 3, extra=(45, -45)))   # 옆 차로 흰선이 30 cm 간격으로 더 있음
+    assert r.valid and r.lines_seen == 2
+    assert r.lateral_m == pytest.approx(0.03, abs=0.01)

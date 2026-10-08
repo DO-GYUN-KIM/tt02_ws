@@ -36,8 +36,8 @@ class LaneNode(Node):
             n_windows=p('n_windows', 10).value,
             win_half_cm=p('window_half_width_cm', 10.0).value,
             lookahead_m=p('lookahead_m', 0.5).value,
-            lane_width_cm=p('lane_width_cm', 0.0).value,          # 0이면 두 선이 함께 보일 때 학습
-            lane_width_range_cm=p('lane_width_range_cm', [30.0, 110.0]).value)
+            lane_width_cm=p('lane_width_cm', 30.0).value,         # 0이면 두 선이 함께 보일 때 학습
+            lane_width_range_cm=p('lane_width_range_cm', [20.0, 45.0]).value)
         self.debug = p('publish_debug', True).value
         self.target_line = 0
         self.bridge = CvBridge()

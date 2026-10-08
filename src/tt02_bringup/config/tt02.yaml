@@ -45,8 +45,8 @@ lane:
     window_half_width_cm: 10.0
     lookahead_m: 0.5
     white_v_min: 120
-    lane_width_cm: 0.0                  # TODO 실제 트랙에서 두 흰선 중심 간격 실측. 0이면 두 선이 같이 보일 때 학습
-    lane_width_range_cm: [30.0, 110.0]  # 이 범위 밖 간격은 같은 선을 두 번 잡은 것으로 본다
+    lane_width_cm: 30.0                 # 흰선 간격 300 mm (사용자, 2026-10-08). 0이면 두 선이 같이 보일 때 학습
+    lane_width_range_cm: [20.0, 45.0]   # 이 범위 밖 간격은 같은 선을 두 번 잡은 것으로 본다
     publish_debug: true
 
 scene:

@@ -23,7 +23,7 @@ class LaneResult:
 
 class LaneDetector:
     def __init__(self, bev, n_windows=10, win_half_cm=10.0, min_pixels=10, min_points=3,
-                 lookahead_m=0.5, lane_width_cm=0.0, lane_width_range_cm=(30.0, 110.0)):
+                 lookahead_m=0.5, lane_width_cm=30.0, lane_width_range_cm=(20.0, 45.0)):
         self.bev = bev
         self.n_windows = n_windows
         self.win_half_cm = win_half_cm
@@ -36,21 +36,32 @@ class LaneDetector:
         self.prev_base = {'left': None, 'right': None}   # 이전 프레임 시작 열
 
     def _start_cols(self, mask):
-        """하단 절반 열 합 히스토그램에서 차량 중심 왼쪽/오른쪽 최댓값.
+        """하단 1/3 열 합 히스토그램에서 차량 중심 왼쪽/오른쪽 시작 열.
 
         이전 프레임에서 잡은 선은 중심을 넘어가도 그 근처에서 계속 따라간다 (커브에서 좌우가 뒤바뀌지 않게).
         """
         h, w = mask.shape
-        hist = (mask[h // 2:] > 0).sum(axis=0)
+        hist = (mask[h - h // 3:] > 0).sum(axis=0)   # 가까운 1/3 (약 50 cm 이내)만: 급커브에서 선이 중심을 넘기 전
+        hist = np.convolve(hist, np.ones(5), mode='same')   # 기울어진 선은 한 열에 픽셀이 적어 옆 열과 합친다
         mid = w // 2
         half = int(self.win_half_cm * self.bev.ppc)
+        thr = self.min_pixels
         starts = {}
         for side, lo, hi in (('left', 0, mid), ('right', mid, w)):
             prev = self.prev_base[side]
             if prev is not None:
                 lo, hi = max(0, prev - 2 * half), min(w, prev + 2 * half)
-            seg = hist[lo:hi]
-            starts[side] = lo + int(np.argmax(seg)) if seg.size and seg.max() >= self.min_pixels else None
+                seg = hist[lo:hi]
+                starts[side] = lo + int(np.argmax(seg)) if seg.size and seg.max() >= thr else None
+                continue
+            # 처음 잡을 때는 가장 밝은 열이 아니라 차량 중심에 가장 가까운 선 (옆 차로 선을 잡지 않게)
+            cand = lo + np.flatnonzero(hist[lo:hi] >= thr)
+            if cand.size == 0:
+                starts[side] = None
+                continue
+            near = int(cand[np.argmin(np.abs(cand - mid))])
+            a, b = max(0, near - half), min(w, near + half)
+            starts[side] = a + int(np.argmax(hist[a:b]))
         # 같은 선을 양쪽에서 잡았으면 이전에 그 선을 보던 쪽만 남긴다
         if starts['left'] is not None and starts['right'] is not None and \
                 abs(starts['left'] - starts['right']) < 2 * half:
