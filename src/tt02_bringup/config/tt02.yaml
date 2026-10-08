@@ -4,7 +4,7 @@ drive:
     dry_run: true                       # 실제 출력 전 반드시 false로 바꾸고 바퀴를 띄운 상태에서 시험
     steer_pwm_path: /sys/class/pwm/pwmchip2/pwm0   # 미확인 (9월 기록 기준)
     steer_pwm_hz: 500.0                 # 10-01 기록
-    steer_angle_rad: [-0.38, 0.0, 0.38] # TODO 실측
+    steer_angle_rad: [-0.33, 0.0, 0.33] # 최저속 회전 지름 1.5 m에서 역산(추정), 좌우 끝 µs에 대응
     steer_us: [1345.0, 1600.0, 1840.0]  # 우, 중앙, 좌 (기록)
     pca_bus: 7                          # TODO i2cdetect로 확인
     pca_address: 64                     # 0x40, TODO 확인
@@ -44,8 +44,10 @@ lane:
     n_windows: 10
     window_half_width_cm: 10.0
     lookahead_m: 0.5
-    line_gap_cm: 30.0
-    initial_line_y_cm: 0.0
+    white_v_min: 120
+    lane_width_cm: 0.0                  # TODO 실제 트랙에서 두 흰선 중심 간격 실측. 0이면 두 선이 같이 보일 때 학습
+    lane_width_range_cm: [30.0, 110.0]  # 이 범위 밖 간격은 같은 선을 두 번 잡은 것으로 본다
+    publish_debug: true
 
 scene:
   ros__parameters:
@@ -69,7 +71,11 @@ walls:
 controller:
   ros__parameters:
     wheelbase_m: 0.257
-    max_steer_rad: 0.38
+    max_steer_rad: 0.33
+    steer_gain: 1.0                     # 트랙 튜닝 1순위
+    lane_hold_s: 0.4
+    use_mission: true                   # lane_only:=true 실행 시 launch가 false로 덮어씀
+    cruise_speed_mps: 0.5               # drive의 speed_mps/throttle_us 표로 µs 변환
     wall_gain: 1.5
     curvature_slowdown: 0.5
     min_speed_mps: 0.5

@@ -1,6 +1,8 @@
-"""BEV + HSV + 슬라이딩 윈도우로 '목표 흰선 하나'를 추적해 LaneInfo 발행.
+"""BEV + HSV + 슬라이딩 윈도우로 좌우 흰선을 찾아 차로 중앙선을 LaneInfo로 발행.
 
-target_line 파라미터/토픽으로 기본선 기준 몇 번째 흰선을 따를지 바꾼다(차선 변경).
+한 선만 보이면 차로 폭(실측값 또는 두 선이 함께 보일 때 학습한 값)의 절반만큼 옮겨 중앙을 추정한다.
+mission/target_line(+1 왼쪽 차로)으로 중앙선을 차로 폭만큼 옮긴다(차선 변경).
+perception/lane_debug: BEV 위에 마스크, 윈도우, 경계선, 중앙선, 미리보기 점을 그린 영상 (rqt_image_view로 확인).
 """
 import cv2
 import numpy as np
@@ -12,6 +14,7 @@ from cv_bridge import CvBridge
 from tt02_interfaces.msg import LaneInfo
 
 from .bev import Bev
+from .lane_detect import LaneDetector
 from .undistort import Undistorter
 
 
@@ -27,12 +30,16 @@ class LaneNode(Node):
                        p('px_per_cm', 1.0).value)
         self.white_s_max = p('white_s_max', 60).value
         self.white_v_pct = p('white_v_percentile', 97.0).value   # 고정 임계 대신 상위 % 밝기
-        self.n_windows = p('n_windows', 10).value
-        self.win_half_cm = p('window_half_width_cm', 10.0).value  # 흰선 간격 30 cm보다 충분히 작게
-        self.lookahead_m = p('lookahead_m', 0.5).value
-        self.line_gap_cm = p('line_gap_cm', 30.0).value
-        self.base_y_cm = p('initial_line_y_cm', 0.0).value       # 목표선 초기 횡위치
-        self.track_y_cm = self.base_y_cm
+        self.white_v_min = p('white_v_min', 120).value            # 어두운 화면에서 바닥을 선으로 잡지 않게
+        self.detect = LaneDetector(
+            self.bev,
+            n_windows=p('n_windows', 10).value,
+            win_half_cm=p('window_half_width_cm', 10.0).value,
+            lookahead_m=p('lookahead_m', 0.5).value,
+            lane_width_cm=p('lane_width_cm', 0.0).value,          # 0이면 두 선이 함께 보일 때 학습
+            lane_width_range_cm=p('lane_width_range_cm', [30.0, 110.0]).value)
+        self.debug = p('publish_debug', True).value
+        self.target_line = 0
         self.bridge = CvBridge()
         # BEV 4점은 왜곡 보정된 영상 기준이므로 camera_info를 받기 전 프레임은 버린다
         self.undistort = None
@@ -54,13 +61,16 @@ class LaneNode(Node):
             self.get_logger().info('왜곡 보정 적용 (HFOV %.1f°, VFOV %.1f°)' % self.undistort.fov_deg())
 
     def on_target(self, msg):
-        # 차선 변경: 추적 기준을 옆 흰선으로 옮긴다 (+ 좌측)
-        self.track_y_cm = self.base_y_cm + msg.data * self.line_gap_cm  # TODO 램프 처리
+        self.target_line = msg.data   # TODO 램프 처리
 
     def white_mask(self, bev_bgr):
         hsv = cv2.cvtColor(bev_bgr, cv2.COLOR_BGR2HSV)
-        v_thr = np.percentile(hsv[..., 2], self.white_v_pct)
-        return ((hsv[..., 1] < self.white_s_max) & (hsv[..., 2] >= v_thr)).astype(np.uint8) * 255
+        v = hsv[..., 2]
+        seen = v > 0                  # BEV에서 카메라 시야 밖(검은 영역)은 임계 계산에서 뺀다
+        if not seen.any():
+            return np.zeros(v.shape, np.uint8)
+        v_thr = max(np.percentile(v[seen], self.white_v_pct), self.white_v_min)
+        return ((hsv[..., 1] < self.white_s_max) & (v >= v_thr)).astype(np.uint8) * 255
 
     def on_image(self, msg):
         if not self.info_seen:
@@ -70,38 +80,40 @@ class LaneNode(Node):
             img = self.undistort(img)
         bev = self.bev.warp(img)
         mask = self.white_mask(bev)
-        h, wdt = mask.shape
-        ppc = self.bev.ppc
-        u = int(self.bev.cm_to_px(0, self.track_y_cm)[0])
-        half = int(self.win_half_cm * ppc)
-        win_h = h // self.n_windows
-        pts = []
-        branches = 1
-        for i in range(self.n_windows):
-            v1, v0 = h - i * win_h, h - (i + 1) * win_h
-            lo, hi = max(0, u - half), min(wdt, u + half)
-            cols = mask[v0:v1, lo:hi].sum(axis=0)
-            if cols.sum() < 255 * 10:
-                continue
-            u = lo + int(np.average(np.arange(hi - lo), weights=cols))
-            pts.append((u, (v0 + v1) / 2))
-            # TODO 분기 감지: 윈도우 안 연결 성분이 2개 이상이면 branches 증가
+        r = self.detect(mask, self.target_line)
         info = LaneInfo()
         info.header = msg.header
-        info.valid = len(pts) >= 3
-        if info.valid:
-            xs_m, ys_m = zip(*[self.bev.px_to_m(pu, pv) for pu, pv in pts])
-            coef = np.polyfit(xs_m, ys_m, 2)               # y = a x^2 + b x + c
-            la = self.lookahead_m
-            info.lateral_m = float(np.polyval(coef, la))
-            info.heading_rad = float(np.arctan(2 * coef[0] * la + coef[1]))
-            info.curvature = float(2 * coef[0])
-            info.lookahead_m = la
-            self.track_y_cm = float(np.polyval(coef, 0.0)) * 100.0  # 다음 프레임 시작점
-        info.lines_seen = len(pts) and 1          # TODO 다른 흰선/노란선 개수 세기
-        info.branch_count = branches
-        info.confidence = min(1.0, len(pts) / self.n_windows)
+        info.valid = r.valid
+        info.lateral_m = r.lateral_m
+        info.heading_rad = r.heading_rad
+        info.curvature = r.curvature
+        info.lookahead_m = self.detect.lookahead_m
+        info.lines_seen = r.lines_seen
+        info.branch_count = 1                       # TODO 분기 감지 (현재 트랙엔 불필요)
+        info.confidence = min(1.0, len(r.points) / (2.0 * self.detect.n_windows))
         self.pub.publish(info)
+        if self.debug and self.dbg.get_subscription_count() > 0:
+            self.dbg.publish(self.bridge.cv2_to_imgmsg(self.draw(bev, mask, r), 'bgr8', header=msg.header))
+
+    def draw(self, bev, mask, r):
+        out = bev.copy()
+        out[mask > 0] = (0, 255, 255)
+        for u0, v0, u1, v1 in r.windows:
+            cv2.rectangle(out, (u0, v0), (u1, v1), (80, 80, 80), 1)
+        for u, v in r.points:
+            cv2.circle(out, (int(u), int(v)), 2, (0, 0, 255), -1)
+        xs = np.linspace(0.0, self.bev.length_cm / 100.0, 30)
+        for coef, color in ((r.left, (255, 0, 0)), (r.right, (255, 0, 0)), (r.center, (0, 255, 0))):
+            if coef is None:
+                continue
+            pts = np.int32([self.bev.cm_to_px(x * 100, np.polyval(coef, x) * 100) for x in xs])
+            cv2.polylines(out, [pts], False, color, 1)
+        if r.valid:
+            u, v = self.bev.cm_to_px(self.detect.lookahead_m * 100, r.lateral_m * 100)
+            cv2.circle(out, (int(u), int(v)), 4, (0, 255, 0), -1)
+        u_mid = out.shape[1] // 2
+        cv2.line(out, (u_mid, out.shape[0] - 1), (u_mid, out.shape[0] - 15), (255, 255, 255), 1)
+        return out
 
 
 def main():
