@@ -25,13 +25,24 @@ class Mission(Node):
         self.sign = ''
         self.branches_seen = 0
         self.lane = LaneInfo(); self.obs = Obstacle(); self.scene = SceneInfo(); self.walls = Walls()
-        self.create_subscription(LaneInfo, 'perception/lane', lambda m: setattr(self, 'lane', m), 10)
+        self.lane_t = None
+        self.lane_timeout_s = p('lane_timeout_s', 0.5).value
+        self.create_subscription(LaneInfo, 'perception/lane', self.on_lane, 10)
         self.create_subscription(Obstacle, 'lidar/obstacle', lambda m: setattr(self, 'obs', m), 10)
         self.create_subscription(SceneInfo, 'perception/scene', lambda m: setattr(self, 'scene', m), 10)
         self.create_subscription(Walls, 'lidar/walls', lambda m: setattr(self, 'walls', m), 10)
         self.pub = self.create_publisher(MissionCmd, 'mission/cmd', 10)
         self.target_pub = self.create_publisher(Int8, 'mission/target_line', 10)
         self.create_timer(0.05, self.tick)
+
+    def on_lane(self, msg):
+        self.lane = msg
+        if msg.valid:
+            self.lane_t = self.get_clock().now()
+
+    def lane_fresh(self):
+        return self.lane_t is not None and \
+            (self.get_clock().now() - self.lane_t).nanoseconds * 1e-9 < self.lane_timeout_s
 
     def go(self, state):
         self.get_logger().info(f'{self.state} -> {state} (lap {self.lap})')
@@ -53,7 +64,9 @@ class Mission(Node):
 
         if self.state == 'LANE':
             exp = self.expected()
-            if exp == 'AVOID' and self.obs.in_lane:
+            if not self.lane_fresh():
+                pass                                  # 차선을 못 보는 동안은 미션을 진행하지 않는다 (controller가 정지)
+            elif exp == 'AVOID' and self.obs.in_lane:
                 self.go('AVOID')
             elif exp == 'CORNER' and abs(self.lane.curvature) > 1.0:   # TODO
                 self.go('CORNER')
