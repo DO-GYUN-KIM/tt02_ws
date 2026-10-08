@@ -38,7 +38,7 @@ lane:
   ros__parameters:
     bev_src_px: [228.15, 388.61, 397.51, 392.96, 245.23, 312.83, 374.79, 317.17]  # 10-08 bev_board, x-near 30cm
     bev_dst_cm: [30.0, 8.75, 30.0, -8.75, 42.5, 8.75, 42.5, -8.75]
-    px_per_cm: 1.0
+    px_per_cm: 2.0                      # 1.0이면 흰 테이프가 1~2 px로 끊겨 보임 (10-08 실기). BEV 240x300 px
     white_s_max: 60
     white_v_percentile: 97.0
     n_windows: 10
