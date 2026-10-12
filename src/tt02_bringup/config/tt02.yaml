@@ -39,14 +39,22 @@ lane:
     bev_src_px: [228.15, 388.61, 397.51, 392.96, 245.23, 312.83, 374.79, 317.17]  # 10-08 bev_board, x-near 30cm
     bev_dst_cm: [30.0, 8.75, 30.0, -8.75, 42.5, 8.75, 42.5, -8.75]
     px_per_cm: 2.0                      # 1.0이면 흰 테이프가 1~2 px로 끊겨 보임 (10-08 실기). BEV 240x300 px
+    # 흰선 마스크 (검은 바탕). 차는 흰선 하나 위를 달린다 (중앙 아님)
+    line_max_width_cm: 5.0              # 이보다 넓게 밝은 곳(트랙 밖 바닥, 벽)은 선이 아님. 흰선 두께 실측 후 2배 이하로
+    tophat_min: 40                      # 주변보다 이만큼(V) 밝아야 선
+    white_v_min: 100
     white_s_max: 60
-    white_v_percentile: 97.0
+    yellow_h_range: [15, 40]            # 노란선 제외 (OpenCV H 0~180)
+    yellow_s_min: 35
+    # 추적
     n_windows: 10
-    window_half_width_cm: 10.0
+    window_half_width_cm: 6.0
     lookahead_m: 0.5
-    white_v_min: 120
-    lane_width_cm: 30.0                 # 흰선 간격 300 mm (사용자, 2026-10-08). 0이면 두 선이 같이 보일 때 학습
-    lane_width_range_cm: [20.0, 45.0]   # 이 범위 밖 간격은 같은 선을 두 번 잡은 것으로 본다
+    line_gap_cm: 30.0                   # 흰선 간격 300 mm (사용자, 2026-10-08). 차선 변경 거리
+    search_half_width_cm: 12.0          # 직전 위치에서 이 범위 안에서만 선을 찾음 (< 간격/2)
+    max_jump_cm: 10.0                   # 한 프레임에 이보다 많이 옮겨지면 버림
+    jump_accept_frames: 5               # 튄 값이 이만큼 이어지면 받아들임
+    lost_reset_frames: 15               # 이만큼 못 찾으면 차 중심에 가까운 선부터 다시 잡음
     publish_debug: true
 
 scene:
