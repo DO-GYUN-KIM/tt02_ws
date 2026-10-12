@@ -27,7 +27,9 @@ class LaneNode(Node):
         if not any(src):
             raise RuntimeError('BEV 미보정: tt02_tools bev_board(또는 bev_calib)로 bev_src_px/bev_dst_cm을 먼저 채운다')
         self.bev = Bev(np.reshape(src, (4, 2)).tolist(), np.reshape(dst, (4, 2)).tolist(),
-                       p('px_per_cm', 1.0).value)
+                       p('px_per_cm', 1.0).value,
+                       width_cm=p('bev_width_cm', 120.0).value,     # 좌우 ±60 cm
+                       length_cm=p('bev_length_cm', 100.0).value)   # 앞바퀴 축에서 전방 거리
         self.white_s_max = p('white_s_max', 60).value
         self.white_v_pct = p('white_v_percentile', 97.0).value   # 고정 임계 대신 상위 % 밝기
         self.white_v_min = p('white_v_min', 120).value            # 어두운 화면에서 바닥을 선으로 잡지 않게
