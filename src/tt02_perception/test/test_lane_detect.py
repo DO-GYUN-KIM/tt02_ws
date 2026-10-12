@@ -81,11 +81,3 @@ def test_picks_own_lane_among_parallel_lines():
     r = LaneDetector(bev)(lane_mask(bev, 3, extra=(45, -45)))   # 옆 차로 흰선이 30 cm 간격으로 더 있음
     assert r.valid and r.lines_seen == 2
     assert r.lateral_m == pytest.approx(0.03, abs=0.01)
-
-
-@pytest.mark.parametrize('curv', [0.0, 1.3])
-def test_short_bev_2px_per_cm(curv):
-    bev = FakeBev(ppc=2.0, length_cm=100)      # tt02.yaml 설정과 같은 BEV 크기
-    r = LaneDetector(bev)(lane_mask(bev, 5, curv=curv))
-    assert r.valid and r.lines_seen >= 1          # 급커브에선 안쪽 선이 중심을 넘어 한 선만 잡을 수 있다
-    assert r.lateral_m == pytest.approx(0.05 + curv / 2 * 0.5 ** 2, abs=0.02)

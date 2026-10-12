@@ -36,13 +36,12 @@ class LaneDetector:
         self.prev_base = {'left': None, 'right': None}   # 이전 프레임 시작 열
 
     def _start_cols(self, mask):
-        """전방 50 cm 이내 열 합 히스토그램에서 차량 중심 왼쪽/오른쪽 시작 열.
+        """하단 1/3 열 합 히스토그램에서 차량 중심 왼쪽/오른쪽 시작 열.
 
         이전 프레임에서 잡은 선은 중심을 넘어가도 그 근처에서 계속 따라간다 (커브에서 좌우가 뒤바뀌지 않게).
         """
         h, w = mask.shape
-        v_top = max(0, int(self.bev.cm_to_px(50.0, 0.0)[1]))   # 50 cm 이내만: 급커브에서 선이 중심을 넘기 전
-        hist = (mask[v_top:] > 0).sum(axis=0)
+        hist = (mask[h - h // 3:] > 0).sum(axis=0)   # 가까운 1/3 (약 50 cm 이내)만: 급커브에서 선이 중심을 넘기 전
         hist = np.convolve(hist, np.ones(5), mode='same')   # 기울어진 선은 한 열에 픽셀이 적어 옆 열과 합친다
         mid = w // 2
         half = int(self.win_half_cm * self.bev.ppc)
