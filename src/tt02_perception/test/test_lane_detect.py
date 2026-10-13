@@ -58,12 +58,41 @@ def test_keeps_tracked_line_when_car_drifts():
         assert r.valid and r.lateral_m == pytest.approx(y / 100, abs=0.015)
 
 
-def test_rejects_sudden_jump_to_other_line():
+def test_own_line_lost_follows_partner_with_offset():
     bev = FakeBev()
     d = LaneDetector(bev)
-    d(lines_mask(bev, [0, 30]))
-    r = d(lines_mask(bev, [30]))                        # 따라가던 선이 사라지고 옆 선만 보임
-    assert not r.valid
+    d(lines_mask(bev, [0, 30]))                         # 차 밑 선(0)과 왼쪽 짝(30)
+    r = d(lines_mask(bev, [30]))                        # 따라가던 선이 사라지고 짝만 보임
+    assert r.valid and r.via_partner
+    assert r.lateral_m == pytest.approx(0.0, abs=0.01)  # 옆 선(0.30)으로 갈아타지 않는다
+
+
+def test_drifted_outward_reacquires_remembered_line_not_nearest():
+    bev = FakeBev()
+    d = LaneDetector(bev, lost_reset_frames=3)
+    d(lines_mask(bev, [0, -30]))                        # 왼쪽 선(0)을 따라감, 짝은 오른쪽(-30)
+    for _ in range(3):
+        d(np.zeros((300, 240), np.uint8))               # 급커브에서 선을 다 놓침 -> 추적 위치 해제
+    r = d(lines_mask(bev, [22, -8]))                    # 차가 오른쪽으로 밀려 짝(-8)이 차 중심에 더 가까움
+    assert r.valid and r.lateral_m == pytest.approx(0.22, abs=0.015)
+
+
+def test_single_line_after_reset_waits_when_side_known():
+    bev = FakeBev()
+    d = LaneDetector(bev, lost_reset_frames=1)
+    d(lines_mask(bev, [0, -30]))
+    d(np.zeros((300, 240), np.uint8))
+    assert not d(lines_mask(bev, [-5])).valid           # 어느 쪽 선인지 모르면 잠시 잡지 않는다
+    assert d(lines_mask(bev, [-5])).valid               # 계속 못 찾으면(2 x lost_reset_frames) 가까운 선으로 다시 잡는다
+
+
+def test_never_accepts_jump_of_half_gap_or_more():
+    bev = FakeBev()
+    d = LaneDetector(bev, jump_accept_frames=2, search_half_cm=20)
+    d(lines_mask(bev, [0]))
+    for _ in range(4):
+        r = d(lines_mask(bev, [16]))                    # 16 cm 옆에 선이 계속 보여도
+        assert not (r.valid and r.lateral_m > 0.1)
 
 
 def test_lane_change_moves_to_left_line():
