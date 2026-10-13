@@ -39,6 +39,15 @@ class DriveNode(Node):
         self.throttle = Pca9685(p('pca_bus', 7).value, p('pca_address', 0x40).value,
                                 p('pca_channel', 0).value, p('pca_hz', 247.0).value,
                                 dry_run=self.dry_run)
+        # Pololu 믹서 SEL (물리 pin 32): 기본은 S(Jetson). M(수동)은 정지가 아니다.
+        self.sel_manual_us = p('sel_manual_us', 1500.0).value
+        self.sel_jetson_us = p('sel_jetson_us', 1900.0).value
+        self.sel_mode = p('sel_mode', 'jetson').value                       # 'jetson' | 'manual'
+        self.sel_exit_mode = p('sel_exit_mode', 'manual').value             # 종료 시 SEL
+        self.sel = JetsonSysfsPwm(p('sel_pwm_path', '/sys/class/pwm/pwmchip3/pwm0').value,
+                                  p('sel_pwm_hz', 50.0).value, self.dry_run)
+        self.sel.start()
+        self.sel.set_us(self._sel_us(self.sel_mode))
         self.steer.start()
         self.throttle.start()
 
@@ -50,6 +59,9 @@ class DriveNode(Node):
         self.dbg = self.create_publisher(Float32MultiArray, 'drive/output_us', 10)
         self.timer = self.create_timer(0.02, self.tick)
         self.get_logger().info(f'drive up, dry_run={self.dry_run}')
+
+    def _sel_us(self, mode):
+        return self.sel_jetson_us if mode == 'jetson' else self.sel_manual_us
 
     def on_cmd(self, msg):
         self.last_cmd = msg.drive
@@ -85,6 +97,7 @@ class DriveNode(Node):
     def shutdown(self):
         self.throttle.set_us(self.neutral_us)
         self.steer.set_us(self.steer_us[1])
+        self.sel.set_us(self._sel_us(self.sel_exit_mode))
 
 
 def main():

@@ -1,20 +1,26 @@
 # 모든 값은 초기 추정/기록값. 실측 후 교체한다.
 drive:
   ros__parameters:
-    dry_run: true                       # 실제 출력 전 반드시 false로 바꾸고 바퀴를 띄운 상태에서 시험
+    dry_run: false                      # 실제 출력 전 반드시 false로 바꾸고 바퀴를 띄운 상태에서 시험
     steer_pwm_path: /sys/class/pwm/pwmchip2/pwm0   # 미확인 (9월 기록 기준)
     steer_pwm_hz: 500.0                 # 10-01 기록
     steer_angle_rad: [-0.33, 0.0, 0.33] # 최저속 회전 지름 1.5 m에서 역산(추정), 좌우 끝 µs에 대응
     steer_us: [1345.0, 1600.0, 1840.0]  # 우, 중앙, 좌 (기록)
-    pca_bus: 7                          # TODO i2cdetect로 확인
-    pca_address: 64                     # 0x40, TODO 확인
+    sel_pwm_path: /sys/class/pwm/pwmchip3/pwm0   # 물리 pin 32 (jetson-pwm-prepare 주석 기준), Pololu SEL
+    sel_pwm_hz: 50.0
+    sel_manual_us: 1500.0               # M (리시버)
+    sel_jetson_us: 1900.0               # S (Jetson)
+    sel_mode: jetson                    # 기본 Jetson. 'manual'이면 M 출력
+    sel_exit_mode: manual               # 종료 시 SEL. M은 정지가 아님
+    pca_bus: 7                          # i2cdetect -y -r 7 에서 0x40 확인 (10-12)
+    pca_address: 64                     # 0x40
     pca_channel: 0
     pca_hz: 247.0                       # 10-01 기록
     throttle_neutral_us: 1560.0         # 10-01 기록
     throttle_brake_us: 1560.0           # TODO 실측 전엔 중립
-    throttle_max_us: 1600.0             # 안전 상한, TODO
+    throttle_max_us: 1700.0             # 안전 상한 (10-12 사용자 지시로 1600→1700), TODO
     speed_mps: [0.0, 0.5, 1.0]          # TODO 실측 표
-    throttle_us: [1560.0, 1560.0, 1560.0]
+    throttle_us: [1560.0, 1650.0, 1650.0]   # 10-12 시험용: 0.5 이상은 전부 1650 고정 (공중에서 1648부터 돎)
     timeout_s: 0.3
     neutral_hold_s: 0.5
 
@@ -36,8 +42,8 @@ cmd_mux:
 
 lane:
   ros__parameters:
-    bev_src_px: [228.15, 388.61, 397.51, 392.96, 245.23, 312.83, 374.79, 317.17]  # 10-08 bev_board, x-near 30cm
-    bev_dst_cm: [30.0, 8.75, 30.0, -8.75, 42.5, 8.75, 42.5, -8.75]
+    bev_src_px: [295.43, 331.23, 396.54, 340.81, 305.55, 262.25, 379.91, 269.11]  # 10-12 bev_board, 앞범퍼→첫 내부 코너 줄 30cm
+    bev_dst_cm: [30.0, 6.25, 30.0, -6.25, 47.5, 6.25, 47.5, -6.25]
     px_per_cm: 2.0                      # 1.0이면 흰 테이프가 1~2 px로 끊겨 보임 (10-08 실기). BEV 240x300 px
     # 흰선 마스크 (검은 바탕). 차는 흰선 하나 위를 달린다 (중앙 아님)
     line_max_width_cm: 5.0              # 이보다 넓게 밝은 곳(트랙 밖 바닥, 벽)은 선이 아님. 흰선 두께 실측 후 2배 이하로
