@@ -17,8 +17,8 @@ class FakeBev:
         return (self.size[1] - v) / self.ppc / 100, (self.size[0] / 2 - u) / self.ppc / 100
 
 
-def lines_mask(bev, ys_cm, curv=0.0, near_cm=21, width_cm=3):
-    """y = y0 + curv/2 x^2 모양 흰선들 (선 폭 width_cm)."""
+def lines_mask(bev, ys_cm, curv=0.0, near_cm=21, width_cm=3, slope=0.0):
+    """y = y0 + slope x + curv/2 x^2 모양 흰선들 (선 폭 width_cm)."""
     w, h = bev.size
     mask = np.zeros((h, w), np.uint8)
     half = max(1, int(width_cm * bev.ppc / 2))
@@ -27,7 +27,7 @@ def lines_mask(bev, ys_cm, curv=0.0, near_cm=21, width_cm=3):
         if x_cm < near_cm:
             continue
         for y0 in ys_cm:
-            u = int(round(bev.cm_to_px(x_cm, y0 + 100 * curv / 2 * (x_cm / 100) ** 2)[0]))
+            u = int(round(bev.cm_to_px(x_cm, y0 + slope * x_cm + 100 * curv / 2 * (x_cm / 100) ** 2)[0]))
             mask[v, max(0, u - half):max(0, u + half + 1)] = 255
     return mask
 
@@ -101,6 +101,62 @@ def test_lane_change_moves_to_left_line():
     d(lines_mask(bev, [0, 30]))
     r = d(lines_mask(bev, [0, 30]), target_line=1)
     assert r.valid and r.lateral_m == pytest.approx(0.30, abs=0.01)
+
+
+# 트랙 단면: 노랑 -20- 흰 -30- 흰 -20- 노랑. 아래에서 y는 cm, + 좌측
+
+def test_washed_yellow_next_to_right_line_does_not_flip_side():
+    bev = FakeBev()
+    d = LaneDetector(bev)
+    # 오른쪽 흰선(0) 위, 짝 흰선은 왼쪽(+30), 오른쪽 노란선(-20)이 빛반사로 하얗게 날아가 흰 마스크에 들어옴
+    for _ in range(5):
+        r = d(lines_mask(bev, [30, 0, -20]))
+        assert r.valid and r.lateral_m == pytest.approx(0.0, abs=0.01)
+        assert d.side == 'right'
+    r = d(lines_mask(bev, [30, -20]))                    # 내 선이 사라짐: 짝 흰선(+30)을 따라가야 한다
+    assert r.valid and r.via_partner and r.ref == 'W'
+    assert r.lateral_m == pytest.approx(0.0, abs=0.015)
+    assert d.side == 'right'
+
+
+def test_yellow_mask_alone_keeps_own_line():
+    bev = FakeBev()
+    d = LaneDetector(bev)
+    d(lines_mask(bev, [0, -30]), yellow=lines_mask(bev, [20]))   # 왼쪽 흰선(0), 바깥 노란선 +20
+    assert d.side == 'left'
+    r = d(np.zeros((300, 240), np.uint8), yellow=lines_mask(bev, [20]))
+    assert r.valid and r.ref == 'Y'
+    assert r.lateral_m == pytest.approx(0.0, abs=0.015)
+
+
+def test_yellow_colour_breaks_single_line_ambiguity():
+    bev = FakeBev()
+    d = LaneDetector(bev, follow_line='right')
+    # 흰선 한 줄(+10)과 그 오른쪽 20 cm 노란선만 보임 -> 그 흰선은 오른쪽 흰선이다
+    r = d(lines_mask(bev, [10]), yellow=lines_mask(bev, [-10]))
+    assert r.fit_ok and r.valid
+    assert r.lateral_m == pytest.approx(0.10, abs=0.01)
+
+
+def test_follow_line_param_picks_left_white_line():
+    bev = FakeBev()
+    d = LaneDetector(bev, follow_line='left')
+    r = d(lines_mask(bev, [0, 30]))                      # 차 밑은 오른쪽 흰선이지만 왼쪽 흰선을 따라가라
+    assert r.valid and r.lateral_m == pytest.approx(0.30, abs=0.01)
+
+
+def test_slanted_lines_keep_side():
+    bev = FakeBev()
+    d = LaneDetector(bev)
+    # 직선에서 출발해 30도까지 기울어진다. 기울면 가로로 잰 간격이 1/cos배로 넓어진다
+    for k in [0.0, 0.1, 0.2, 0.3, 0.4, 0.5, 0.577, 0.577, 0.5, 0.4, 0.3]:
+        c = np.cos(np.arctan(k))
+        r = d(lines_mask(bev, [0, 30 / c, -20 / c], slope=k))   # 오른쪽 흰선 위, 오른쪽 노란선이 흰색으로 보임
+        assert r.valid and d.side == 'right'
+        assert r.lateral_m == pytest.approx(0.5 * k, abs=0.02)
+    r = d(lines_mask(bev, [30 / c, -20 / c], slope=k))         # 내 선을 놓침 (30도면 짝 흰선이 BEV 밖이라 17도에서)
+    assert r.valid and r.via_partner
+    assert r.lateral_m == pytest.approx(0.5 * k, abs=0.02)
 
 
 def test_empty():
