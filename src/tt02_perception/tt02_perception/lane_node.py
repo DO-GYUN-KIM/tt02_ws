@@ -109,6 +109,10 @@ class LaneNode(Node):
             cv2.polylines(out, [pts], False, (0, 255, 0), 1)
         if r.rejected:
             cv2.putText(out, 'jump', (4, 14), cv2.FONT_HERSHEY_SIMPLEX, 0.4, (0, 0, 255), 1)
+        if r.via_partner:
+            cv2.putText(out, 'partner', (4, 28), cv2.FONT_HERSHEY_SIMPLEX, 0.4, (255, 0, 255), 1)
+        side = self.detect.side or '?'
+        cv2.putText(out, 'side ' + side, (out.shape[1] - 70, 14), cv2.FONT_HERSHEY_SIMPLEX, 0.4, (255, 255, 255), 1)
         if r.valid:
             u, v = self.bev.cm_to_px(self.detect.lookahead_m * 100, r.lateral_m * 100)
             cv2.circle(out, (int(u), int(v)), 4, (0, 255, 0), -1)
