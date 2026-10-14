@@ -4,7 +4,7 @@ drive:
     dry_run: true                       # 실제 출력 전 반드시 false로 바꾸고 바퀴를 띄운 상태에서 시험
     steer_pwm_path: /sys/class/pwm/pwmchip2/pwm0   # 미확인 (9월 기록 기준)
     steer_pwm_hz: 500.0                 # 10-01 기록
-    steer_angle_rad: [-0.38, 0.0, 0.38] # TODO 실측
+    steer_angle_rad: [-0.33, 0.0, 0.33] # 최저속 회전 지름 1.5 m에서 역산(추정), 좌우 끝 µs에 대응
     steer_us: [1345.0, 1600.0, 1840.0]  # 우, 중앙, 좌 (기록)
     pca_bus: 7                          # TODO i2cdetect로 확인
     pca_address: 64                     # 0x40, TODO 확인
@@ -38,14 +38,29 @@ lane:
   ros__parameters:
     bev_src_px: [228.15, 388.61, 397.51, 392.96, 245.23, 312.83, 374.79, 317.17]  # 10-08 bev_board, x-near 30cm
     bev_dst_cm: [30.0, 8.75, 30.0, -8.75, 42.5, 8.75, 42.5, -8.75]
-    px_per_cm: 1.0
+    px_per_cm: 2.0                      # 1.0이면 흰 테이프가 1~2 px로 끊겨 보임 (10-08 실기). BEV 240x300 px
+    # 흰선 마스크 (검은 바탕). 차는 흰선 하나 위를 달린다 (중앙 아님)
+    line_max_width_cm: 5.0              # 이보다 넓게 밝은 곳(트랙 밖 바닥, 벽)은 선이 아님. 흰선 두께 실측 후 2배 이하로
+    tophat_min: 40                      # 주변보다 이만큼(V) 밝아야 선
+    white_v_min: 100
     white_s_max: 60
-    white_v_percentile: 97.0
+    yellow_h_range: [15, 40]            # 노란선 제외 (OpenCV H 0~180)
+    yellow_s_min: 35
+    yellow_v_min: 80                    # 노란선 마스크 (따로 내서 틀 맞추기에 씀)
+    # 추적
     n_windows: 10
-    window_half_width_cm: 10.0
+    window_half_width_cm: 6.0
     lookahead_m: 0.5
-    line_gap_cm: 30.0
-    initial_line_y_cm: 0.0
+    line_gap_cm: 30.0                   # 흰선 간격 300 mm (사용자, 2026-10-08). 차선 변경 거리
+    yellow_gap_cm: 20.0                 # 흰선-바깥 노란선 간격 (사용자, 2026-10-13). 노랑-20-흰-30-흰-20-노랑
+    fit_tol_cm: 4.0                     # 틀 맞추기: 후보가 선 자리에서 이 안이면 맞음
+    fit_min_margin: 0.4                 # 틀 맞추기 1등-2등 점수 차가 이보다 작으면 애매함 -> 직전 위치 근처에서 찾음
+    follow_line: auto                   # auto(출발 때 차 밑 흰선) / left / right
+    search_half_width_cm: 12.0          # 직전 위치에서 이 범위 안에서만 선을 찾음 (< 간격/2)
+    max_jump_cm: 10.0                   # 한 프레임에 이보다 많이 옮겨지면 버림
+    jump_accept_frames: 5               # 튄 값이 이만큼 이어지면 받아들임
+    lost_reset_frames: 15               # 이만큼 못 찾으면 추적 위치를 풀고 틀로 다시 잡음 (틀이 계속 애매하면 차 중심에 가까운 선)
+    publish_debug: true
 
 scene:
   ros__parameters:
@@ -69,7 +84,11 @@ walls:
 controller:
   ros__parameters:
     wheelbase_m: 0.257
-    max_steer_rad: 0.38
+    max_steer_rad: 0.33
+    steer_gain: 1.0                     # 트랙 튜닝 1순위
+    lane_hold_s: 0.4
+    use_mission: true                   # lane_only:=true 실행 시 launch가 false로 덮어씀
+    cruise_speed_mps: 0.5               # drive의 speed_mps/throttle_us 표로 µs 변환
     wall_gain: 1.5
     curvature_slowdown: 0.5
     min_speed_mps: 0.5

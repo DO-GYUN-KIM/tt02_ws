@@ -12,7 +12,7 @@ TODO 표시는 실측이나 구현이 필요한 곳이다. 하드웨어 경로·
 |---|---|---|
 | tt02_interfaces | 커스텀 메시지 | LaneInfo, Obstacle, Walls, SceneInfo, MissionCmd |
 | tt02_drive | 하드웨어 출력 계층. 조향 Jetson PWM, 스로틀 PCA9685 | drive_node(타임아웃 중립, 전후진 전환 시 중립 경유, 단일 프로세스 락), cmd_mux_node(estop > teleop > auto), teleop_key |
-| tt02_perception | 카메라 인식 | lane_node(BEV+HSV+슬라이딩 윈도우, 목표 흰선 1개 추적), scene_node(밝기, 빨간 바닥, 정지선·차단기·표지판 자리) |
+| tt02_perception | 카메라 인식 | lane_node(BEV+흰/노란선 마스크+트랙 단면 틀 맞추기+슬라이딩 윈도우, 흰선 하나 추적, 디버그 영상 perception/lane_debug), scene_node(밝기, 빨간 바닥, 정지선·차단기·표지판 자리) |
 | tt02_lidar | LiDAR 처리 | obstacle_node(차로 복도 안 물체, 측면 통과용 bearing), wall_node(터널 좌우 벽 거리) |
 | tt02_control | 주행 제어 | controller_node(pure pursuit, 터널 벽 추종 혼합, 곡률 감속) |
 | tt02_mission | 미션 판단 | mission_node(코스 순서형 상태머신, 속도 제한은 겹칠 수 있는 플래그) |
@@ -46,5 +46,7 @@ ros2 topic echo /drive/output_us                       # 계산된 µs 확인
 
 1. `auto:=false`로 센서 토픽(`/scan`, `/camera/image_raw`)과 `drive/output_us` 값부터 확인한다.
 2. 바퀴를 띄운 상태에서만 `dry_run: false`로 바꾼다. 실행 중인 다른 PWM 프로세스가 없는지 먼저 확인한다.
-3. `bev_calib`으로 BEV 값을 채운 뒤 `lane_node`를 켠다. 미보정이면 lane_node는 시작하지 않는다.
+3. `bev_board`(또는 `bev_calib`)로 BEV 값을 채운 뒤 `lane_node`를 켠다. 미보정이면 lane_node는 시작하지 않는다.
+   차선 추종만 볼 때는 `ros2 launch tt02_bringup tt02.launch.py lane_only:=true` (lane + controller, `cruise_speed_mps` 고정 속도)로 띄우고
+   `rqt_image_view /perception/lane_debug`로 선 검출을 본다. 노란 점=흰선 마스크, 초록 선/점=따라가는 흰선/미리보기 점, "jump"=튀어서 버린 프레임.
 4. 스로틀 표(`speed_mps`↔`throttle_us`)와 조향 각도 표를 실측해 `tt02.yaml`을 채운다.
