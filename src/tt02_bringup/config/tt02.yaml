@@ -89,7 +89,7 @@ controller:
     steer_gain: 1.0                     # 트랙 튜닝 1순위
     lane_hold_s: 0.4
     use_mission: true                   # lane_only:=true 실행 시 launch가 false로 덮어씀
-    cruise_speed_mps: 0.5               # drive의 speed_mps/throttle_us 표로 µs 변환
+    cruise_speed_mps: 1.0               # drive의 speed_mps/throttle_us 표로 µs 변환
     wall_gain: 1.5
     curvature_slowdown: 0.5
     min_speed_mps: 0.5
