@@ -85,6 +85,10 @@ class DriveNode(Node):
                 thr_us = self.neutral_us
             elif v == 0.0:
                 thr_us = self.brake_us if self.last_cmd.jerk < 0 else self.neutral_us  # jerk<0 = 브레이크 요청
+            elif v > 0 and self.last_cmd.acceleration >= self.neutral_us:
+                # 스로틀 µs 직접 지정 (teleop_us 측정용): speed>0 이고 acceleration에 µs를 넣어 보낸다.
+                # 상한(throttle_max_us), 타임아웃, 방향 전환 중립, mux 우선순위는 표를 쓸 때와 똑같이 적용된다
+                thr_us = float(self.last_cmd.acceleration)
             elif v > 0:
                 thr_us = float(np.interp(v, self.speed_mps, self.throttle_us))
             else:

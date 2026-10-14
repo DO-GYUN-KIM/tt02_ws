@@ -52,15 +52,20 @@ lane:
     white_s_max: 60
     yellow_h_range: [15, 40]            # 노란선 제외 (OpenCV H 0~180)
     yellow_s_min: 35
+    yellow_v_min: 80                    # 노란선 마스크 (따로 내서 틀 맞추기에 씀)
     # 추적
     n_windows: 10
     window_half_width_cm: 6.0
     lookahead_m: 0.5
     line_gap_cm: 30.0                   # 흰선 간격 300 mm (사용자, 2026-10-08). 차선 변경 거리
+    yellow_gap_cm: 20.0                 # 흰선-바깥 노란선 간격 (사용자, 2026-10-13). 노랑-20-흰-30-흰-20-노랑
+    fit_tol_cm: 4.0                     # 틀 맞추기: 후보가 선 자리에서 이 안이면 맞음
+    fit_min_margin: 0.4                 # 틀 맞추기 1등-2등 점수 차가 이보다 작으면 애매함 -> 직전 위치 근처에서 찾음
+    follow_line: auto                   # auto(출발 때 차 밑 흰선) / left / right
     search_half_width_cm: 12.0          # 직전 위치에서 이 범위 안에서만 선을 찾음 (< 간격/2)
     max_jump_cm: 10.0                   # 한 프레임에 이보다 많이 옮겨지면 버림
     jump_accept_frames: 5               # 튄 값이 이만큼 이어지면 받아들임
-    lost_reset_frames: 15               # 이만큼 못 찾으면 차 중심에 가까운 선부터 다시 잡음
+    lost_reset_frames: 15               # 이만큼 못 찾으면 추적 위치를 풀고 틀로 다시 잡음 (틀이 계속 애매하면 차 중심에 가까운 선)
     publish_debug: true
 
 scene:
