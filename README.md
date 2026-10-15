@@ -6,6 +6,8 @@ TODO 표시는 실측이나 구현이 필요한 곳이다. 하드웨어 경로·
 
 대상 환경(문서 기록 기준, 미확인): Jetson Orin Nano, Ubuntu 24.04, ROS 2 Jazzy.
 
+차량 치수·PWM 값·센서·트랙 정보는 [VEHICLE.md](VEHICLE.md)에 모아 두었다.
+
 ## 패키지
 
 | 패키지 | 역할 | 주요 노드 |

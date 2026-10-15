@@ -20,9 +20,10 @@ drive:
     throttle_brake_us: 1560.0           # TODO 실측 전엔 중립
     throttle_max_us: 1700.0             # 안전 상한 (10-12 사용자 지시로 1600→1700), TODO
     speed_mps: [0.0, 0.5, 1.0]          # 실제 m/s 아님: 0.5=저속, 1.0=고속 이름표 (배터리 따라 속도가 변해 m/s 환산 안 함, 10-14)
-    throttle_us: [1560.0, 1640.0, 1700.0]   # 10-14 바닥 텔레옵 실측 최저 1640 / 최고 1700 (배터리 많이 쓴 상태, 초기값). 0.5~1.0 사이는 선형 보간
+    throttle_us: [1560.0, 1645.0, 1680.0]   # 10-15 사용자 지시: 최저 1645 / 최고 1680 (10-14 1630/1680, 실측 1640/1700). 0.5~1.0 사이는 선형 보간
     timeout_s: 0.3
     neutral_hold_s: 0.5
+    throttle_ramp_us_per_s: 50.0        # 10-15 사용자 지시: 최저 1645→최고 1680을 0.7초에 (35/0.7). 출발은 최저속으로 바로, 감속·정지는 즉시. 0이면 제한 없음
 
 /camera/camera:
   ros__parameters:
@@ -56,7 +57,7 @@ lane:
     # 추적
     n_windows: 10
     window_half_width_cm: 6.0
-    lookahead_m: 0.5
+    lookahead_m: 0.35                   # 10-15: 0.5→0.35. controller stanley가 이 지점 횡오차로 선을 차 밑에 붙듦 (BEV 가장 가까운 확실한 거리)
     line_gap_cm: 30.0                   # 흰선 간격 300 mm (사용자, 2026-10-08). 차선 변경 거리
     yellow_gap_cm: 20.0                 # 흰선-바깥 노란선 간격 (사용자, 2026-10-13). 노랑-20-흰-30-흰-20-노랑
     fit_tol_cm: 4.0                     # 틀 맞추기: 후보가 선 자리에서 이 안이면 맞음
@@ -91,12 +92,24 @@ controller:
   ros__parameters:
     wheelbase_m: 0.257
     max_steer_rad: 0.33
-    steer_gain: 1.0                     # 트랙 튜닝 1순위
+    steer_gain: 1.0                     # pure_pursuit 전용
+    # 10-15 사용자: 따라가는 흰선이 항상 양쪽 바퀴 사이(차 밑)에 있어야 함 -> stanley. 차 폭 약 20 cm(사용자 실측, 10-15) -> 선 중심이 차 중심 ±9 cm 안 (테이프 폭 미측정)
+    steer_mode: stanley                 # stanley / pure_pursuit
+    stanley_k_lateral: 2.0              # 선이 옆으로 벗어날 때 되돌리는 세기. 늦게 돌아오면 키우고, 좌우로 흔들리면 줄임
+    # 위 3개 초기값: 10-15 bag 오프라인 계산에서 조향 크기가 기존과 비슷(중앙 0.24 rad, 끝 17%)한 값. 실주행 튜닝 필요
+    stanley_k_heading: 0.3              # 선과 차 방향 차이를 맞추는 세기
+    stanley_k_curv_ff: 0.3              # 커브에서 미리 꺾는 양 (곡률 평균 x 축거)
     lane_hold_s: 0.4
     use_mission: true                   # lane_only:=true 실행 시 launch가 false로 덮어씀
     cruise_speed_mps: 1.0               # drive의 speed_mps/throttle_us 표로 µs 변환
     wall_gain: 1.5
-    curvature_slowdown: 0.5
+    # 10-15 사용자 지시: 코너는 즉시 최저속, 탈출하면 가속(drive throttle_ramp_us_per_s), 다시 코너면 즉시 감속.
+    # 기준은 10-12~14 bag의 |curvature| 분포 (직선 근처 중앙값 0.3~0.7, 코너 1.0 이상)
+    corner_enter_curv: 1.0              # 이보다 크면 즉시 코너
+    corner_exit_curv: 0.6               # 이보다 작게 corner_exit_hold_s 유지되면 직선
+    corner_exit_hold_s: 0.3
+    corner_enter_hold_s: 0.1            # 10-15: enter를 이만큼 연속으로 넘어야 코너 (한 프레임 튐 78회/90s 무시)
+    curvature_alpha: 0.3                # 10-15: 곡률 지수평균 계수 (작을수록 부드럽고 느림, 1이면 끔)
     min_speed_mps: 0.5
 
 mission:

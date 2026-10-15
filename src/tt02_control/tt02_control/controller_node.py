@@ -17,12 +17,29 @@ class Controller(Node):
         self.use_mission = p('use_mission', True).value      # false면 mission 없이 cruise_speed_mps로 차선만 따라감
         self.cruise_speed = p('cruise_speed_mps', 0.5).value
         self.k_wall = p('wall_gain', 1.5).value
-        self.curv_slow = p('curvature_slowdown', 0.5).value  # 곡률당 감속 비율
+        # 조향 방식. stanley: 가까운 지점(lane lookahead_m)의 횡오차+방향으로 선을 차 밑에 붙들어 둔다 (10-15).
+        # pure_pursuit: 미리보기 한 점을 향함 (이전 방식, 선이 바퀴 밖으로 나가는 일이 잦았음)
+        self.steer_mode = p('steer_mode', 'stanley').value
+        self.k_lat = p('stanley_k_lateral', 2.0).value       # 횡오차 10 cm -> atan(0.2) = 0.20 rad
+        self.k_head = p('stanley_k_heading', 0.3).value
+        self.k_ff = p('stanley_k_curv_ff', 0.3).value        # 곡률 앞먹임 비율 (0이면 끔)
+        # 코너/직선 2상태: |곡률|이 enter를 넘으면 즉시 코너(최저속), exit 아래로 exit_hold_s 유지되면 직선(cruise).
+        # 직선 복귀 후 가속은 drive의 throttle_ramp_us_per_s가 천천히, 감속은 즉시
+        self.corner_enter = p('corner_enter_curv', 1.0).value
+        self.corner_exit = p('corner_exit_curv', 0.6).value
+        self.corner_exit_hold = p('corner_exit_hold_s', 0.3).value
+        self.corner_enter_hold = p('corner_enter_hold_s', 0.1).value   # 한 프레임짜리 곡률 튐 무시
+        self.curv_alpha = p('curvature_alpha', 0.3).value              # 곡률 지수평균 (1이면 평균 안 함)
         self.min_speed = p('min_speed_mps', 0.5).value
         self.lane = None
         self.lane_t = None
         self.walls = None
         self.cmd = MissionCmd()
+        self.in_corner = False
+        self.calm_t = None                                   # |곡률| < exit 이 시작된 시각
+        self.sharp_t = None                                  # |곡률| > enter 가 시작된 시각
+        self.k_avg = None
+        self.k_sig = 0.0                                     # 부호 있는 곡률 평균 (앞먹임용)
         self.create_subscription(LaneInfo, 'perception/lane', self.on_lane, 10)
         self.create_subscription(Walls, 'lidar/walls', lambda m: setattr(self, 'walls', m), 10)
         self.create_subscription(MissionCmd, 'mission/cmd', lambda m: setattr(self, 'cmd', m), 10)
@@ -37,6 +54,13 @@ class Controller(Node):
         if self.lane_t is None:
             return False
         return (self.get_clock().now() - self.lane_t).nanoseconds * 1e-9 < self.lane_hold_s
+
+    def steer_lane(self, lane):
+        if self.steer_mode != 'stanley':
+            return self.pure_pursuit(lane)
+        self.k_sig += self.curv_alpha * (lane.curvature - self.k_sig)
+        return (self.k_head * lane.heading_rad + math.atan(self.k_lat * lane.lateral_m)
+                + self.k_ff * math.atan(self.wheelbase * self.k_sig))
 
     def pure_pursuit(self, lane):
         ld = math.hypot(lane.lookahead_m, lane.lateral_m)
@@ -57,20 +81,44 @@ class Controller(Node):
         if self.cmd.wall_follow and self.walls and self.walls.left_valid and self.walls.right_valid:
             steer = self.k_wall * (self.walls.left_m - self.walls.right_m)   # 중앙 유지
             if lane_ok:
-                steer = 0.5 * steer + 0.5 * self.pure_pursuit(self.lane)
+                steer = 0.5 * steer + 0.5 * self.steer_lane(self.lane)
         elif lane_ok:
-            steer = self.pure_pursuit(self.lane)
+            steer = self.steer_lane(self.lane)
         else:
             out.drive.speed = 0.0                    # 차선도 벽도 lane_hold_s 넘게 없으면 정지 (보수적)
             self.pub.publish(out)
             return
         steer = max(-self.max_steer, min(self.max_steer, steer))
         speed = self.cmd.speed_mps
-        if lane_ok:
-            speed *= max(0.3, 1.0 - self.curv_slow * abs(self.lane.curvature))
+        if lane_ok and self.corner(self.smooth_curv()):
+            speed = self.min_speed
         out.drive.steering_angle = steer
         out.drive.speed = max(speed, self.min_speed) if speed > 0 else 0.0
         self.pub.publish(out)
+
+    def smooth_curv(self):
+        k = abs(self.lane.curvature)
+        self.k_avg = k if self.k_avg is None else self.k_avg + self.curv_alpha * (k - self.k_avg)
+        return self.k_avg
+
+    def corner(self, k):
+        now = self.get_clock().now()
+        if k > self.corner_enter:
+            self.calm_t = None
+            if self.sharp_t is None:
+                self.sharp_t = now
+            if (now - self.sharp_t).nanoseconds * 1e-9 >= self.corner_enter_hold:
+                self.in_corner = True
+            return self.in_corner
+        self.sharp_t = None
+        if k < self.corner_exit:
+            if self.calm_t is None:
+                self.calm_t = now
+            elif (now - self.calm_t).nanoseconds * 1e-9 >= self.corner_exit_hold:
+                self.in_corner = False
+        else:
+            self.calm_t = None
+        return self.in_corner
 
 
 def main():
