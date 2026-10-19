@@ -114,6 +114,12 @@ controller:
     corner_enter_hold_s: 0.1            # 10-15: enter를 이만큼 연속으로 넘어야 코너 (한 프레임 튐 78회/90s 무시)
     curvature_alpha: 0.3                # 10-15: 곡률 지수평균 계수 (작을수록 부드럽고 느림, 1이면 끔)
     min_speed_mps: 0.5
+    # 10-19 사용자 지시: 코너에서 바로 최저속 대신 곡률에 따라 속도. curvature_linear / corner_state(위 enter/exit 2상태)
+    # 1019 bag 오프라인 비교(prop_speed.md, 열린 루프 추정): 0.5/1.3이면 곡선 중 최고속 0~3%, 직선 최고속 39~50%(2상태 22~44%),
+    # 대신 곡선 안 스로틀이 run당 16~41번 조금씩 오르내림
+    speed_mode: curvature_linear
+    speed_k_lo: 0.5                     # 곡률 평균 이하면 명목 속도
+    speed_k_hi: 1.3                     # 곡률 평균 이상이면 min_speed_mps
     # 10-19 차선 변경: mission/target_line(+1 왼쪽, -1 오른쪽 흰선)으로 lane이 선을 바꾸면 이 시간 동안 S자로 옮겨 감 (최저속).
     # TODO 트랙 튜닝: 옆 선을 지나치며 흔들리면 늘리고, 장애물 앞에서 다 못 옮기면 줄임 (0이면 한 번에 바꿈).
     # 10-19 직선 시뮬(추정): 0 -> 전방 약 1.1 m, 0.6 -> 1.2~1.6 m(속도 따라)에서 새 선에 붙음. 지금 obstacle max_range_m 1.5 m라 빠듯

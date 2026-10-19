@@ -39,6 +39,11 @@ class Controller(Node):
         self.curv_zero_hold = p('curvature_zero_hold_s', 0.5).value
         self.zero_t = None
         self.min_speed = p('min_speed_mps', 0.5).value
+        # 속도 방식 (10-19): curvature_linear = 곡률 평균이 speed_k_lo 이하면 명목 속도, speed_k_hi 이상이면 min_speed,
+        # 사이는 직선 보간 (가속 램프·µs 표는 drive). corner_state = 코너/직선 2상태 (corner_enter/exit)
+        self.speed_mode = p('speed_mode', 'curvature_linear').value
+        self.speed_k_lo = p('speed_k_lo', 0.5).value
+        self.speed_k_hi = p('speed_k_hi', 1.3).value
         # 차선 변경 (10-19): lane이 따라가는 흰선을 바꾸면(own_line 변화) 목표 위치를 트랙 중앙 기준으로
         # 옛 선 -> 새 선까지 이 시간 동안 S자(smoothstep)로 옮긴다. 그동안 최저속, 코너 감속 판정은 쉰다.
         # 엔코더가 없어 거리 대신 시간. 끝까지 꺾어도 30 cm 옮기는 데 전방 약 0.9 m 필요 (회전 지름 1.5 m에서 추정)
@@ -142,11 +147,21 @@ class Controller(Node):
         speed = self.cmd.speed_mps
         if self.lc is not None:
             speed = self.min_speed
+        elif lane_ok and self.speed_mode == 'curvature_linear':
+            speed = self.curv_speed(self.smooth_curv(), speed)
         elif lane_ok and self.corner(self.smooth_curv()):
             speed = self.min_speed
         out.drive.steering_angle = steer
         out.drive.speed = max(speed, self.min_speed) if speed > 0 else 0.0
         self.pub.publish(out)
+
+    def curv_speed(self, k, speed):
+        """곡률 평균 k에 따라 speed(명목)에서 min_speed까지 직선으로 낮춘다. speed가 min 이하이면 그대로."""
+        if speed <= self.min_speed:
+            return speed
+        u = (k - self.speed_k_lo) / max(self.speed_k_hi - self.speed_k_lo, 1e-3)
+        u = min(1.0, max(0.0, u))
+        return speed + (self.min_speed - speed) * u
 
     def smooth_curv(self):
         k = abs(self.lane.curvature)
