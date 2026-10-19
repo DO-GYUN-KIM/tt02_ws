@@ -3,6 +3,7 @@ import math
 import rclpy
 from rclpy.node import Node
 from ackermann_msgs.msg import AckermannDriveStamped
+from std_msgs.msg import Bool
 from tt02_interfaces.msg import LaneInfo, MissionCmd, Walls
 
 
@@ -65,6 +66,7 @@ class Controller(Node):
         self.create_subscription(Walls, 'lidar/walls', lambda m: setattr(self, 'walls', m), 10)
         self.create_subscription(MissionCmd, 'mission/cmd', lambda m: setattr(self, 'cmd', m), 10)
         self.pub = self.create_publisher(AckermannDriveStamped, 'drive_auto', 10)
+        self.corner_pub = self.create_publisher(Bool, 'control/in_corner', 10)   # mission: 회피는 직선에서만
         self.create_timer(0.033, self.tick)
 
     def on_lane(self, msg):
@@ -145,12 +147,18 @@ class Controller(Node):
             return
         steer = max(-self.max_steer, min(self.max_steer, steer))
         speed = self.cmd.speed_mps
+        # 코너 판정(in_corner)은 속도 방식과 상관없이 갱신: mission이 회피를 직선에서만 시작하는 데 씀 (10-20 합치기).
+        # 차선 변경 중에는 곡률이 튀므로 판정을 쉰다 (869921e와 같음)
+        k = self.smooth_curv() if lane_ok and self.lc is None else None
+        if k is not None:
+            self.corner(k)
         if self.lc is not None:
             speed = self.min_speed
-        elif lane_ok and self.speed_mode == 'curvature_linear':
-            speed = self.curv_speed(self.smooth_curv(), speed)
-        elif lane_ok and self.corner(self.smooth_curv()):
+        elif k is not None and self.speed_mode == 'curvature_linear':
+            speed = self.curv_speed(k, speed)
+        elif k is not None and self.in_corner:
             speed = self.min_speed
+        self.corner_pub.publish(Bool(data=self.in_corner))
         out.drive.steering_angle = steer
         out.drive.speed = max(speed, self.min_speed) if speed > 0 else 0.0
         self.pub.publish(out)

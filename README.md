@@ -15,9 +15,9 @@ TODO 표시는 실측이나 구현이 필요한 곳이다. 하드웨어 경로·
 | tt02_interfaces | 커스텀 메시지 | LaneInfo, Obstacle, Walls, SceneInfo, MissionCmd |
 | tt02_drive | 하드웨어 출력 계층. 조향 Jetson PWM, 스로틀 PCA9685 | drive_node(타임아웃 중립, 전후진 전환 시 중립 경유, 단일 프로세스 락), cmd_mux_node(estop > teleop > auto), teleop_key |
 | tt02_perception | 카메라 인식 | lane_node(BEV+흰/노란선 마스크+트랙 단면 틀 맞추기+슬라이딩 윈도우, 흰선 하나 추적, 디버그 영상 perception/lane_debug), scene_node(밝기, 빨간 바닥, 정지선·차단기·표지판 자리) |
-| tt02_lidar | LiDAR 처리 | obstacle_node(차로 복도 안 물체, 측면 통과용 bearing), wall_node(터널 좌우 벽 거리) |
+| tt02_lidar | LiDAR 처리 | obstacle_node(내 차로·옆 차로 복도별 앞쪽 장애물, 옆 통과 창), wall_node(터널 좌우 벽 거리) |
 | tt02_control | 주행 제어 | controller_node(pure pursuit, 터널 벽 추종 혼합, 곡률 감속) |
-| tt02_mission | 미션 판단 | mission_node(코스 순서형 상태머신, 속도 제한은 겹칠 수 있는 플래그) |
+| tt02_mission | 미션 판단 | mission_node(직선 구간 상자 회피: avoid.py 상태머신, 옆 흰선으로 옮겨 타기) |
 | tt02_bringup | 실행·설정 | tt02.launch.py, record.launch.py, config/tt02.yaml |
 | tt02_tools | 보정 도구 | bev_calib(4점 클릭 → BEV 파라미터), hsv_tuner |
 

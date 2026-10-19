@@ -122,6 +122,40 @@ def test_lane_change_target_is_absolute_and_reports_centre():
         assert r.centre_lateral_m == pytest.approx((y - 15) / 100, abs=0.015)
 
 
+def test_lane_change_is_absolute_left_stays_left():
+    """10-19: target_line은 절대 지정. 이미 왼쪽 선이면 +1이 와도 그대로."""
+    bev = FakeBev()
+    d = LaneDetector(bev)
+    d(lines_mask(bev, [0, -30]))                       # 차 밑 선 + 오른쪽 선 -> 내 선은 왼쪽
+    assert d.side == 'left'
+    r = d(lines_mask(bev, [0, -30]), target_line=1)
+    assert r.valid and r.lateral_m == pytest.approx(0.0, abs=0.01)
+
+
+def test_lane_change_right_then_settles_and_keeps_with_zero():
+    bev = FakeBev()
+    d = LaneDetector(bev)
+    d(lines_mask(bev, [0, -30]))
+    r = d(lines_mask(bev, [0, -30]), target_line=-1)
+    assert d.side == 'right'
+    assert r.valid and r.lateral_m == pytest.approx(-0.30, abs=0.01)
+    for y in range(-28, 1, 2):                         # 차가 오른쪽 선 쪽으로 옮겨 감 (프레임당 2 cm)
+        r = d(lines_mask(bev, [y, y + 30]), target_line=-1)
+        assert r.valid and r.lateral_m == pytest.approx(y / 100, abs=0.015)
+    r = d(lines_mask(bev, [0, 30]), target_line=0)     # 회피 끝: 0 = 지금 선 유지
+    assert d.side == 'right' and r.lateral_m == pytest.approx(0.0, abs=0.01)
+
+
+def test_lane_change_single_line_visible_uses_shifted_track():
+    """틀이 애매할 때(선 하나만 새로 보임)도 옮겨 갈 선 근처에서 찾는다."""
+    bev = FakeBev()
+    d = LaneDetector(bev)
+    d(lines_mask(bev, [0, 30]))
+    assert d.side == 'right'
+    r = d(lines_mask(bev, [30]), target_line=1)        # 내 선이 안 보이고 왼쪽 선만
+    assert r.valid and r.lateral_m == pytest.approx(0.30, abs=0.02)
+
+
 # 트랙 단면: 노랑 -20- 흰 -30- 흰 -20- 노랑. 아래에서 y는 cm, + 좌측
 
 def test_washed_yellow_next_to_right_line_does_not_flip_side():
