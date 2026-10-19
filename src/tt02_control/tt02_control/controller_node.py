@@ -23,6 +23,10 @@ class Controller(Node):
         self.k_lat = p('stanley_k_lateral', 2.0).value       # 횡오차 10 cm -> atan(0.2) = 0.20 rad
         self.k_head = p('stanley_k_heading', 0.3).value
         self.k_ff = p('stanley_k_curv_ff', 0.3).value        # 곡률 앞먹임 비율 (0이면 끔)
+        # 10-19: 횡오차를 미리보기 지점이 아니라 앞바퀴 축에서 잼 (선 곡선을 축까지 연장).
+        # 미리보기 지점만 맞추면 커브에서 차체가 곡률 x 거리^2 / 2 만큼 안쪽으로 파고듦 (직선은 차이 없음)
+        self.at_axle = p('stanley_at_axle', True).value
+        self.axle_behind = p('front_axle_behind_bumper_m', 0.06).value   # 앞범퍼->앞바퀴 축 (사용자 실측 약 60 mm, 10-19)
         # 코너/직선 2상태: |곡률|이 enter를 넘으면 즉시 코너(최저속), exit 아래로 exit_hold_s 유지되면 직선(cruise).
         # 직선 복귀 후 가속은 drive의 throttle_ramp_us_per_s가 천천히, 감속은 즉시
         self.corner_enter = p('corner_enter_curv', 1.0).value
@@ -59,8 +63,16 @@ class Controller(Node):
         if self.steer_mode != 'stanley':
             return self.pure_pursuit(lane)
         self.k_sig += self.curv_alpha * (lane.curvature - self.k_sig)
-        return (self.k_head * lane.heading_rad + math.atan(self.k_lat * lane.lateral_m)
+        return (self.k_head * lane.heading_rad + math.atan(self.k_lat * self.lateral_at_axle(lane))
                 + self.k_ff * math.atan(self.wheelbase * self.k_sig))
+
+    def lateral_at_axle(self, lane):
+        if not self.at_axle:
+            return lane.lateral_m
+        # 원 위를 앞바퀴가 선 따라 돌 때 미리보기 지점의 선은 곡률 x d^2 / 2 만큼 안쪽에 보임 -> 그만큼 빼서 0을 맞춤.
+        # 곡률은 평균값(k_sig) 사용. 10-19 1차 시도(접선까지 연장)는 방향 항이 커져 좌우로 흔들림 (전환 0.15 -> 0.96/s)
+        d = lane.lookahead_m + self.axle_behind
+        return lane.lateral_m - 0.5 * self.k_sig * d * d
 
     def pure_pursuit(self, lane):
         ld = math.hypot(lane.lookahead_m, lane.lateral_m)

@@ -99,6 +99,8 @@ controller:
     # 위 3개 초기값: 10-15 bag 오프라인 계산에서 조향 크기가 기존과 비슷(중앙 0.24 rad, 끝 17%)한 값. 실주행 튜닝 필요
     stanley_k_heading: 0.3              # 선과 차 방향 차이를 맞추는 세기
     stanley_k_curv_ff: 0.3              # 커브에서 미리 꺾는 양 (곡률 평균 x 축거)
+    stanley_at_axle: true               # 10-19: 횡오차를 앞바퀴 축에서 잼 (선 곡선 연장). 커브 안쪽 파고듦 보정. false면 이전 방식
+    front_axle_behind_bumper_m: 0.20    # 커브 보정 세기로 씀. 실측 앞범퍼->앞바퀴 축 약 60 mm(10-19). 0.06, 0.12(1421 bag: 앞바퀴 선 위, 눈으로는 안쪽)에 이어 0.20 (10-19)
     lane_hold_s: 0.4
     use_mission: true                   # lane_only:=true 실행 시 launch가 false로 덮어씀
     cruise_speed_mps: 1.0               # drive의 speed_mps/throttle_us 표로 µs 변환

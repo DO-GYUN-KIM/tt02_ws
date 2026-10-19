@@ -16,6 +16,9 @@ from launch_ros.actions import Node
 
 def generate_launch_description():
     cfg = os.path.join(get_package_share_directory('tt02_bringup'), 'config', 'tt02.yaml')
+    # 주행 전 mask_calib(tt02_tools)이 저장한 흰선/노란선 마스크 값. 있으면 tt02.yaml의 lane 값 위에 덮는다
+    mask_cfg = os.path.join(get_package_share_directory('tt02_bringup'), 'config', 'lane_mask.yaml')
+    lane_extra = [mask_cfg] if os.path.exists(mask_cfg) else []
     auto = LaunchConfiguration('auto')
     lane_only = LaunchConfiguration('lane_only')
     full = PythonExpression(["'", auto, "' == 'true' and '", lane_only, "' != 'true'"])
@@ -45,7 +48,7 @@ def generate_launch_description():
         lidar, camera, tf_laser, tf_cam,
         n('tt02_drive', 'drive_node', 'drive'),
         n('tt02_drive', 'cmd_mux_node', 'cmd_mux'),
-        n('tt02_perception', 'lane_node', 'lane', IfCondition(lane_on)),
+        n('tt02_perception', 'lane_node', 'lane', IfCondition(lane_on), extra=lane_extra),
         n('tt02_perception', 'scene_node', 'scene', IfCondition(full)),
         n('tt02_lidar', 'obstacle_node', 'obstacle', IfCondition(full)),
         n('tt02_lidar', 'wall_node', 'walls', IfCondition(full)),

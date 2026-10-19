@@ -93,16 +93,27 @@ class LaneDetector:
         """
         v_top = max(0, int(self.bev.cm_to_px(50.0, 0.0)[1]))
         band = mask[v_top:] > 0
+        h_img, w = mask.shape
+        x = (h_img - np.arange(v_top, h_img)) / self.bev.ppc / 100.0
+        # 펴는 모양 후보: 직전 선 모양 + 직선 기울기 여러 개. 봉우리가 가장 뾰족한(sum hist^2 최대) 것을 쓴다.
+        # 10-19: 선을 놓쳐 직전 모양이 없거나 틀렸을 때 차가 비스듬하면 선 하나가 8 cm 간격 봉우리 여러 개로 쪼개져
+        # 틀 맞추기가 계속 실패했다 (1335 bag 18~25 s, 선이 보이는데 valid 0)
+        shapes = [(a, np.tan(a) * (x - self.X_REF)) for a in np.radians(np.arange(-60, 61, 6))]
         if self.last_coef is not None:
-            h_img, w = mask.shape
-            x = (h_img - np.arange(v_top, h_img)) / self.bev.ppc / 100.0
+            shapes.append((np.arctan(2 * self.last_coef[0] * self.X_REF + self.last_coef[1]),
+                           np.polyval(self.last_coef, x) - np.polyval(self.last_coef, self.X_REF)))
+        rows, cols0 = np.nonzero(band)                     # 선 픽셀만 옮겨 센다 (전체 band를 옮기면 느림)
+        best = None
+        for ang, dy in shapes:
             # 각 행에서 선이 X_REF 지점보다 옆으로 간 양(px)만큼 당겨 온다
-            du = np.round(-(np.polyval(self.last_coef, x) - np.polyval(self.last_coef, self.X_REF))
-                          * 100 * self.bev.ppc).astype(int)
-            cols = np.arange(w)[None, :] + du[:, None]
-            inside = (cols >= 0) & (cols < w)
-            band = np.take_along_axis(band, np.clip(cols, 0, w - 1), axis=1) & inside
-        hist = band.sum(axis=0).astype(float)
+            c = cols0 + np.round(dy * 100 * self.bev.ppc).astype(int)[rows]
+            c = c[(c >= 0) & (c < w)]
+            hist = np.bincount(c, minlength=w).astype(float)
+            sharp = float((hist ** 2).sum())
+            if best is None or sharp > best[0]:
+                best = (sharp, hist, ang)
+        hist = best[1]
+        self.peak_angle = best[2]
         hist = np.convolve(hist, np.ones(5), mode='same')   # 기울어진 선은 한 열에 픽셀이 적어 옆 열과 합친다
         sep = max(1, int(self.fit_tol_cm * 2 * self.bev.ppc))   # 20 cm 간격 선도 따로 잡히게 좁게
         floor = max(self.min_pixels, 0.25 * hist.max()) if hist.size else self.min_pixels
@@ -115,10 +126,8 @@ class LaneDetector:
         return hist, peaks
 
     def _scale(self):
-        """선이 기울면 BEV에서 가로로 잰 간격이 1/cos(기울기)만큼 넓어진다."""
-        if self.last_coef is None:
-            return 1.0
-        h = np.arctan(2 * self.last_coef[0] * self.X_REF + self.last_coef[1])
+        """선이 기울면 BEV에서 가로로 잰 간격이 1/cos(기울기)만큼 넓어진다. 기울기는 흰선 봉우리를 편 각도."""
+        h = self.white_angle
         return float(min(1.5, 1.0 / max(np.cos(h), 1e-3)))
 
     def _slot_u(self, centre_u, i, scale):
@@ -174,7 +183,11 @@ class LaneDetector:
         half = int(self.win_half_cm * self.bev.ppc)
         win_h = h // self.n_windows
         pts = []
-        du = 0                                   # 커브에서 윈도우가 선을 놓치지 않게 직전 이동량만큼 미리 옮긴다
+        # u는 X_REF 지점의 열이다. 맨 아래 윈도우(차 앞)는 선 기울기만큼 옆에 있으므로 거기서 시작한다
+        # (10-19: 비스듬한 선에서 첫 윈도우부터 선을 놓쳐 선이 보이는데 valid 0이던 원인)
+        t = np.tan(getattr(self, 'white_angle', 0.0))
+        u = int(round(u + t * (self.X_REF * 100 * self.bev.ppc - win_h / 2)))
+        du = int(round(-t * win_h))              # 커브에서 윈도우가 선을 놓치지 않게 직전 이동량만큼 미리 옮긴다
         for i in range(self.n_windows):
             v1, v0 = h - i * win_h, h - (i + 1) * win_h
             lo, hi = max(0, u - half), min(w, u + half)
@@ -244,6 +257,7 @@ class LaneDetector:
             self.target = target_line
             self.last_lateral, self.jump_count = None, 0
         hist, peaks = self._peaks(mask)
+        self.white_angle = self.peak_angle
         yhist, ypeaks = self._peaks(yellow) if yellow is not None else (None, [])
         res.lines_seen = len(peaks)
         scale = self._scale()
