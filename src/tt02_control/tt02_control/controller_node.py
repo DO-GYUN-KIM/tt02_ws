@@ -35,6 +35,14 @@ class Controller(Node):
         self.corner_enter_hold = p('corner_enter_hold_s', 0.1).value   # 한 프레임짜리 곡률 튐 무시
         self.curv_alpha = p('curvature_alpha', 0.3).value              # 곡률 지수평균 (1이면 평균 안 함)
         self.min_speed = p('min_speed_mps', 0.5).value
+        # 차선 변경 (10-19): lane이 따라가는 흰선을 바꾸면(own_line 변화) 목표 위치를 트랙 중앙 기준으로
+        # 옛 선 -> 새 선까지 이 시간 동안 S자(smoothstep)로 옮긴다. 그동안 최저속, 코너 감속 판정은 쉰다.
+        # 엔코더가 없어 거리 대신 시간. 끝까지 꺾어도 30 cm 옮기는 데 전방 약 0.9 m 필요 (회전 지름 1.5 m에서 추정)
+        # 0이면 한 번에 바꿈. 10-19 직선 시뮬(지연 0.1 s): 0 -> 약 1.1 m, 0.6 s -> 1.2~1.6 m에 새 선 ±2 cm 안착, 둘 다 지나침 없음
+        self.lc_s = p('lane_change_s', 0.6).value
+        self.lc = None                                       # 진행 중인 차선 변경 (시작 시각, 시작 오프셋, 끝 오프셋)
+        self.own_prev = 0
+        self.off_prev = 0.0                                  # 직전 프레임 따라가던 선의 트랙 중앙 기준 위치 (m)
         self.lane = None
         self.lane_t = None
         self.walls = None
@@ -51,8 +59,28 @@ class Controller(Node):
         self.create_timer(0.033, self.tick)
 
     def on_lane(self, msg):
-        if msg.valid:
-            self.lane, self.lane_t = msg, self.get_clock().now()
+        if not msg.valid:
+            return
+        now = self.get_clock().now()
+        if msg.own_line != 0:
+            off = msg.lateral_m - msg.centre_lateral_m
+            if self.own_prev != 0 and msg.own_line != self.own_prev:
+                d = self.lc_offset(now)                      # 변경 도중 또 바뀌면 지금 목표 위치에서 다시 시작
+                self.lc = (now, self.off_prev if d is None else d, off)
+                self.get_logger().info('차선 변경 %+d -> %+d (%.2f s)' % (self.own_prev, msg.own_line, self.lc_s))
+            self.own_prev, self.off_prev = msg.own_line, off
+        self.lane, self.lane_t = msg, now
+
+    def lc_offset(self, now):
+        """진행 중인 차선 변경의 목표 위치(트랙 중앙 기준, m). 변경 중이 아니면 None."""
+        if self.lc is None:
+            return None
+        t0, a, b = self.lc
+        u = (now - t0).nanoseconds * 1e-9 / max(self.lc_s, 1e-3)
+        if u >= 1.0:
+            self.lc = None
+            return None
+        return a + (b - a) * u * u * (3.0 - 2.0 * u)
 
     def lane_ok(self):
         if self.lane_t is None:
@@ -63,20 +91,26 @@ class Controller(Node):
         if self.steer_mode != 'stanley':
             return self.pure_pursuit(lane)
         self.k_sig += self.curv_alpha * (lane.curvature - self.k_sig)
-        return (self.k_head * lane.heading_rad + math.atan(self.k_lat * self.lateral_at_axle(lane))
+        return (self.k_head * lane.heading_rad + math.atan(self.k_lat * self.lateral_at_axle(lane, self.lateral(lane)))
                 + self.k_ff * math.atan(self.wheelbase * self.k_sig))
 
-    def lateral_at_axle(self, lane):
+    def lateral(self, lane):
+        """따라갈 횡위치. 평소엔 흰선 그대로, 차선 변경 중엔 트랙 중앙 + 옮겨 가는 목표 위치."""
+        d = self.lc_offset(self.get_clock().now())
+        return lane.lateral_m if d is None else lane.centre_lateral_m + d
+
+    def lateral_at_axle(self, lane, lateral):
         if not self.at_axle:
-            return lane.lateral_m
+            return lateral
         # 원 위를 앞바퀴가 선 따라 돌 때 미리보기 지점의 선은 곡률 x d^2 / 2 만큼 안쪽에 보임 -> 그만큼 빼서 0을 맞춤.
         # 곡률은 평균값(k_sig) 사용. 10-19 1차 시도(접선까지 연장)는 방향 항이 커져 좌우로 흔들림 (전환 0.15 -> 0.96/s)
         d = lane.lookahead_m + self.axle_behind
-        return lane.lateral_m - 0.5 * self.k_sig * d * d
+        return lateral - 0.5 * self.k_sig * d * d
 
     def pure_pursuit(self, lane):
-        ld = math.hypot(lane.lookahead_m, lane.lateral_m)
-        alpha = math.atan2(lane.lateral_m, lane.lookahead_m)
+        lat = self.lateral(lane)
+        ld = math.hypot(lane.lookahead_m, lat)
+        alpha = math.atan2(lat, lane.lookahead_m)
         return self.steer_gain * math.atan2(2.0 * self.wheelbase * math.sin(alpha), ld)
 
     def tick(self):
@@ -102,7 +136,9 @@ class Controller(Node):
             return
         steer = max(-self.max_steer, min(self.max_steer, steer))
         speed = self.cmd.speed_mps
-        if lane_ok and self.corner(self.smooth_curv()):
+        if self.lc is not None:
+            speed = self.min_speed
+        elif lane_ok and self.corner(self.smooth_curv()):
             speed = self.min_speed
         out.drive.steering_angle = steer
         out.drive.speed = max(speed, self.min_speed) if speed > 0 else 0.0

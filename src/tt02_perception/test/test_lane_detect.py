@@ -101,6 +101,25 @@ def test_lane_change_moves_to_left_line():
     d(lines_mask(bev, [0, 30]))
     r = d(lines_mask(bev, [0, 30]), target_line=1)
     assert r.valid and r.lateral_m == pytest.approx(0.30, abs=0.01)
+    assert r.own_line == 1 and r.centre_lateral_m == pytest.approx(0.15, abs=0.01)
+
+
+def test_lane_change_target_is_absolute_and_reports_centre():
+    bev = FakeBev()
+    d = LaneDetector(bev)
+    r = d(lines_mask(bev, [0, -30]))                    # 왼쪽 흰선(0) 위, 오른쪽 짝 -30
+    assert r.own_line == 1 and r.centre_lateral_m == pytest.approx(-0.15, abs=0.01)
+    r = d(lines_mask(bev, [0, -30]), target_line=1)     # 이미 왼쪽 선: 그대로
+    assert r.lateral_m == pytest.approx(0.0, abs=0.01)
+    r = d(lines_mask(bev, [0, -30]), target_line=-1)    # 오른쪽 흰선으로
+    assert r.own_line == -1 and r.lateral_m == pytest.approx(-0.30, abs=0.01)
+    assert r.centre_lateral_m == pytest.approx(-0.15, abs=0.01)   # 중앙은 어느 선을 따라가든 같다
+    r = d(lines_mask(bev, [0, -30]), target_line=0)     # 0은 요청 없음: 오른쪽 선 유지
+    assert r.own_line == -1 and r.lateral_m == pytest.approx(-0.30, abs=0.01)
+    for y in [3, 6, 9, 12, 15]:                         # 옮겨 가는 동안 선이 차 쪽으로 다가와도 오른쪽 선을 지킨다
+        r = d(lines_mask(bev, [y, y - 30]), target_line=0)
+        assert r.valid and r.lateral_m == pytest.approx((y - 30) / 100, abs=0.015)
+        assert r.centre_lateral_m == pytest.approx((y - 15) / 100, abs=0.015)
 
 
 # 트랙 단면: 노랑 -20- 흰 -30- 흰 -20- 노랑. 아래에서 y는 cm, + 좌측

@@ -24,6 +24,7 @@ class Mission(Node):
         self.speed_limit = False
         self.sign = ''
         self.branches_seen = 0
+        self.target_line = 0                          # 차선 변경 요청 (+1 왼쪽, -1 오른쪽 흰선). 바꾼 뒤엔 그 선에 머문다
         self.lane = LaneInfo(); self.obs = Obstacle(); self.scene = SceneInfo(); self.walls = Walls()
         self.lane_t = None
         self.lane_timeout_s = p('lane_timeout_s', 0.5).value
@@ -66,7 +67,8 @@ class Mission(Node):
             exp = self.expected()
             if not self.lane_fresh():
                 pass                                  # 차선을 못 보는 동안은 미션을 진행하지 않는다 (controller가 정지)
-            elif exp == 'AVOID' and self.obs.in_lane:
+            elif exp == 'AVOID' and self.obs.in_lane and self.lane.own_line != 0:
+                self.target_line = -self.lane.own_line    # 장애물은 두 흰선에 번갈아 있음 -> 지금 선의 반대쪽 흰선으로
                 self.go('AVOID')
             elif exp == 'CORNER' and abs(self.lane.curvature) > 1.0:   # TODO
                 self.go('CORNER')
@@ -86,10 +88,9 @@ class Mission(Node):
             cmd.speed_mps = self.v['lane']
 
         elif self.state == 'AVOID':
-            cmd.target_line = 1                       # TODO 좌/우 어느 흰선이 빈 차로인지
             cmd.speed_mps = self.v['slow']
+            # TODO 회피 구간의 장애물 여러 개를 번갈아 피하기 (지금은 하나 피하고 LANE으로), obstacle 복도를 차 밑 선 기준으로
             if self.obs.detected and self.obs.bearing_rad > 1.6:   # 측면을 지나 후방으로
-                cmd.target_line = 0
                 self.done_mission()
             elif not self.obs.detected:
                 pass                                  # TODO 사라짐 vs 통과 구분
@@ -126,6 +127,7 @@ class Mission(Node):
         if self.speed_limit and not cmd.stop:
             cmd.speed_mps = min(cmd.speed_mps, self.v['slow'])
         cmd.state = self.state
+        cmd.target_line = self.target_line
         self.pub.publish(cmd)
         self.target_pub.publish(Int8(data=cmd.target_line))
 

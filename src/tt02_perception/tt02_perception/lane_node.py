@@ -3,7 +3,8 @@
 차는 두 흰선 사이 중앙이 아니라 흰선 하나 위를 달린다 (사용자, 2026-10-12). 처음엔 차 중심에 가장 가까운 흰선을 잡는다
 (follow_line: left/right로 고정 가능). 어느 흰선이 내 선인지는 흰/노란선 후보 전체를 트랙 단면 틀
 (노랑-20-흰-30-흰-20-노랑)에 맞춰 정한다 (lane_detect.py).
-mission/target_line(+1 왼쪽 흰선)으로 흰선 간격만큼 옆 흰선으로 옮겨 탄다(차선 변경).
+mission/target_line(+1 왼쪽 흰선, -1 오른쪽 흰선, 0 유지)으로 옆 흰선으로 옮겨 탄다(차선 변경).
+트랙 중앙 위치(centre_lateral_m)도 내서 controller가 두 선 사이를 부드럽게 옮겨 가게 한다.
 perception/lane_debug: BEV 위에 흰 마스크(노랑 칠), 노란선 마스크(주황), 윈도우, 따라가는 선, 미리보기 점,
 틀 자리(아래쪽 눈금: 흰 W / 주황 Y / 초록 = 내 선)를 그린 영상 (rqt_image_view로 확인).
 """
@@ -79,7 +80,7 @@ class LaneNode(Node):
             self.get_logger().info('왜곡 보정 적용 (HFOV %.1f°, VFOV %.1f°)' % self.undistort.fov_deg())
 
     def on_target(self, msg):
-        self.target_line = msg.data   # TODO 램프 처리
+        self.target_line = msg.data   # 부드럽게 옮기는 건 controller (centre_lateral_m 기준)
 
     def on_image(self, msg):
         if not self.info_seen:
@@ -100,6 +101,8 @@ class LaneNode(Node):
         info.lines_seen = r.lines_seen
         info.branch_count = 1                       # TODO 분기 감지 (현재 트랙엔 불필요)
         info.confidence = min(1.0, len(r.points) / float(self.detect.n_windows))
+        info.own_line = r.own_line
+        info.centre_lateral_m = float(r.centre_lateral_m)
         self.pub.publish(info)
         if self.debug and self.dbg.get_subscription_count() > 0:
             self.dbg.publish(self.bridge.cv2_to_imgmsg(self.draw(bev, mask, yellow, r), 'bgr8', header=msg.header))

@@ -35,6 +35,8 @@ class LaneResult:
     centre_u: object = None      # 틀로 맞춘 트랙 중앙 열 (px, 디버그용) 또는 None
     fit_margin: float = 0.0      # 틀 맞추기 1등과 2등 점수 차 (클수록 확실)
     fit_ok: bool = False         # 이번 프레임 틀 맞추기를 믿었는지
+    own_line: int = 0            # 따라가는 흰선 +1 왼쪽, -1 오른쪽, 0 모름
+    centre_lateral_m: float = 0.0   # 미리보기 지점의 트랙 중앙 횡위치 (own_line이 0이면 의미 없음)
     slots: list = field(default_factory=list)     # 디버그용 (u, 색, 내 선 여부)
     windows: list = field(default_factory=list)   # 디버그용 (u0, v0, u1, v1)
     points: list = field(default_factory=list)    # 디버그용 (u, v)
@@ -248,14 +250,16 @@ class LaneDetector:
     def __call__(self, mask, target_line=0, yellow=None):
         """mask: 흰선 마스크, yellow: 노란선 마스크(없으면 흰선과 간격만으로 맞춘다)."""
         res = LaneResult()
-        # 차선 변경: + 왼쪽 흰선, - 오른쪽 흰선으로 옮겨 탄다
+        # 차선 변경 (10-19): +1 왼쪽 흰선, -1 오른쪽 흰선으로 옮겨 탄다. 0은 요청 없음(지금 선 유지).
+        # 따라가는 선은 바로 바꾸고, 부드럽게 옮겨 가는 건 controller가 트랙 중앙 기준으로 한다
         if target_line != self.target:
-            if self.own is not None:
-                self.own = 1 if target_line > self.target else 2
-            elif self.track_u is not None:
-                self.track_u -= int((target_line - self.target) * self.line_gap_m * 100 * self.bev.ppc)
             self.target = target_line
-            self.last_lateral, self.jump_count = None, 0
+            want = {1: 1, -1: 2}.get(target_line)
+            if want is not None and self.own is not None and want != self.own:
+                if self.track_u is not None:   # 틀이 애매한 프레임에서도 새 선 근처를 찾게 시작 열을 옮긴다
+                    self.track_u += int((want - self.own) * self.line_gap_m * 100 * self.bev.ppc)
+                self.own = want
+                self.last_lateral, self.jump_count = None, 0
         hist, peaks = self._peaks(mask)
         self.white_angle = self.peak_angle
         yhist, ypeaks = self._peaks(yellow) if yellow is not None else (None, [])
@@ -306,4 +310,8 @@ class LaneDetector:
         res.lateral_m = lateral
         res.heading_rad = float(np.arctan(2 * coef[0] * la + coef[1]))
         res.curvature = float(2 * coef[0])
+        if self.own is not None:
+            res.own_line = 1 if self.own == 1 else -1
+            # 틀 자리 간격은 선에 수직으로 잰 값 -> 가로 거리로 바꿔 뺀다 (_via_ref와 같은 방식)
+            res.centre_lateral_m = lateral - self.slot_y[self.own] / 100.0 / max(np.cos(res.heading_rad), 0.5)
         return res
