@@ -77,10 +77,17 @@ scene:
 
 obstacle:
   ros__parameters:
-    lidar_yaw_offset_rad: 0.0           # TODO 장착 방향
-    corridor_half_width_m: 0.15
-    max_range_m: 1.5
-    min_points: 5
+    lidar_yaw_offset_rad: 0.0           # TODO 장착 방향. 상자를 선 위 정면 1 m에 두고 /lidar/obstacle y_m이 0 근처인지 확인
+    corridor_half_width_m: 0.15         # 복도 반폭: 차 폭 약 20 cm(실측)의 반 + 여유 5 cm
+    line_gap_m: 0.30                    # 옆 차로 복도 중심 = 흰선 간격
+    max_range_m: 2.0                    # 회피 시작 거리(avoid.trigger_x_m)보다 크게
+    min_points: 4
+    cluster_gap_m: 0.10                 # x로 이 간격 넘게 떨어지면 다른 덩어리
+    x_front_m: 0.0                      # 이보다 앞의 점만 '앞쪽 장애물'
+    x_back_m: -0.45                     # 옆 창 뒤끝 = LiDAR->뒷범퍼 + 여유. TODO 실측 (LiDAR 위치 미측정, 차 길이 37.6 cm CAD)
+    beside_front_m: 0.30                # 옆 창 앞끝
+    body_x_m: [-0.40, 0.05]             # 차체·카메라 기둥에 맞은 점 지우는 상자. TODO 정지 상태 스캔으로 확인
+    body_half_width_m: 0.12
 
 walls:
   ros__parameters:
@@ -116,9 +123,20 @@ controller:
 
 mission:
   ros__parameters:
-    laps: 2
     speed.lane: 0.8
-    speed.slow: 0.5
-    speed.corner: 0.6
-    speed.tunnel: 0.5
-    speed.approach: 0.5
+    speed.slow: 0.5                     # 회피 중 속도 (drive 표에서 최저 스로틀)
+    lane_timeout_s: 0.5
+    input_timeout_s: 0.5                # control/in_corner, lidar/obstacle이 이보다 오래되면 없는 것으로 봄
+    # 직선 상자 회피 (avoid.py). 10-19 계산: 최대 조향으로 옆 25 cm 비키는 데 약 0.56 m 전진 (회전 지름 1.5 m 실측 기준)
+    avoid.trigger_x_m: 1.4              # 내 복도 장애물이 이 안이면 회피 시작 (LiDAR 기준)
+    avoid.trigger_hold_s: 0.2           # 연속으로 보여야 하는 시간 (10 Hz 스캔 2~3장)
+    avoid.min_start_x_m: 0.7            # 이보다 가까우면 회피 대신 정지
+    avoid.neighbour_clear_m: 1.0        # 옮겨 갈 차로 앞 이 안에 장애물이 있으면 정지
+    avoid.done_lat_m: 0.06              # 새 선 횡오차가 이 안이면 옮겨 탄 것
+    avoid.done_hold_s: 0.3
+    avoid.change_timeout_s: 3.0         # 이 안에 새 선에 못 붙으면 정지
+    avoid.pass_clear_s: 0.3             # 옆 창에서 상자가 사라진 뒤 이만큼 지나면 통과
+    avoid.pass_timeout_s: 4.0           # 옆 창에서 상자를 못 봐도 이 시간 뒤엔 통과로 봄
+    avoid.return_to_line: false         # 지나간 뒤 원래 흰선으로 돌아갈지. 규칙 미확인
+    avoid.release_s: 1.0                # 정지 후 내 복도가 이만큼 비면 다시 출발
+    avoid.default_dir: 1                # 지금 흰선을 모를 때 먼저 볼 방향 (+1 왼쪽)

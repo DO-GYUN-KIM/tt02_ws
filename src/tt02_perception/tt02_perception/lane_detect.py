@@ -248,14 +248,18 @@ class LaneDetector:
     def __call__(self, mask, target_line=0, yellow=None):
         """mask: 흰선 마스크, yellow: 노란선 마스크(없으면 흰선과 간격만으로 맞춘다)."""
         res = LaneResult()
-        # 차선 변경: + 왼쪽 흰선, - 오른쪽 흰선으로 옮겨 탄다
+        # 차선 변경: target_line +1 왼쪽 흰선, -1 오른쪽 흰선, 0 지금 선 유지 (절대 지정).
+        # 10-19: 예전엔 0->+1 변화를 '왼쪽으로 한 칸'으로 봐서, 이미 왼쪽 선이면 아무 일도 없었다
         if target_line != self.target:
-            if self.own is not None:
-                self.own = 1 if target_line > self.target else 2
-            elif self.track_u is not None:
-                self.track_u -= int((target_line - self.target) * self.line_gap_m * 100 * self.bev.ppc)
+            want = 1 if target_line > 0 else 2 if target_line < 0 else None
+            if want is not None and want != self.own:
+                if self.own is not None and self.track_u is not None:
+                    # 틀이 애매해 직전 위치 근처에서 찾을 때도 새 선을 찾도록 추적 위치를 간격만큼 옮긴다 (왼쪽 = u 감소)
+                    d = 1 if want == 1 else -1
+                    self.track_u -= int(round(d * self.line_gap_m * 100 * self.bev.ppc))
+                self.own = want
+                self.last_lateral, self.jump_count = None, 0
             self.target = target_line
-            self.last_lateral, self.jump_count = None, 0
         hist, peaks = self._peaks(mask)
         self.white_angle = self.peak_angle
         yhist, ypeaks = self._peaks(yellow) if yellow is not None else (None, [])

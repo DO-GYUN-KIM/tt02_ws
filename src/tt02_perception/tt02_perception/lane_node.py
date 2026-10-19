@@ -3,7 +3,8 @@
 차는 두 흰선 사이 중앙이 아니라 흰선 하나 위를 달린다 (사용자, 2026-10-12). 처음엔 차 중심에 가장 가까운 흰선을 잡는다
 (follow_line: left/right로 고정 가능). 어느 흰선이 내 선인지는 흰/노란선 후보 전체를 트랙 단면 틀
 (노랑-20-흰-30-흰-20-노랑)에 맞춰 정한다 (lane_detect.py).
-mission/target_line(+1 왼쪽 흰선)으로 흰선 간격만큼 옆 흰선으로 옮겨 탄다(차선 변경).
+mission/target_line(+1 왼쪽 흰선, -1 오른쪽 흰선, 0 유지)으로 옆 흰선으로 옮겨 탄다(차선 변경).
+perception/lane_side: 지금 따라가는 흰선 (+1 왼쪽, -1 오른쪽, 0 모름). mission이 회피 방향을 정할 때 쓴다.
 perception/lane_debug: BEV 위에 흰 마스크(노랑 칠), 노란선 마스크(주황), 윈도우, 따라가는 선, 미리보기 점,
 틀 자리(아래쪽 눈금: 흰 W / 주황 Y / 초록 = 내 선)를 그린 영상 (rqt_image_view로 확인).
 """
@@ -66,6 +67,7 @@ class LaneNode(Node):
         self.create_subscription(Image, 'camera/image_raw', self.on_image, 1)
         self.create_subscription(Int8, 'mission/target_line', self.on_target, 10)
         self.pub = self.create_publisher(LaneInfo, 'perception/lane', 10)
+        self.side_pub = self.create_publisher(Int8, 'perception/lane_side', 10)
         self.dbg = self.create_publisher(Image, 'perception/lane_debug', 1)
 
     def on_info(self, msg):
@@ -79,7 +81,7 @@ class LaneNode(Node):
             self.get_logger().info('왜곡 보정 적용 (HFOV %.1f°, VFOV %.1f°)' % self.undistort.fov_deg())
 
     def on_target(self, msg):
-        self.target_line = msg.data   # TODO 램프 처리
+        self.target_line = msg.data
 
     def on_image(self, msg):
         if not self.info_seen:
@@ -101,6 +103,7 @@ class LaneNode(Node):
         info.branch_count = 1                       # TODO 분기 감지 (현재 트랙엔 불필요)
         info.confidence = min(1.0, len(r.points) / float(self.detect.n_windows))
         self.pub.publish(info)
+        self.side_pub.publish(Int8(data={'left': 1, 'right': -1}.get(self.detect.side, 0)))
         if self.debug and self.dbg.get_subscription_count() > 0:
             self.dbg.publish(self.bridge.cv2_to_imgmsg(self.draw(bev, mask, yellow, r), 'bgr8', header=msg.header))
 

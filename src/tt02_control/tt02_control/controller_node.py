@@ -3,6 +3,7 @@ import math
 import rclpy
 from rclpy.node import Node
 from ackermann_msgs.msg import AckermannDriveStamped
+from std_msgs.msg import Bool
 from tt02_interfaces.msg import LaneInfo, MissionCmd, Walls
 
 
@@ -48,6 +49,7 @@ class Controller(Node):
         self.create_subscription(Walls, 'lidar/walls', lambda m: setattr(self, 'walls', m), 10)
         self.create_subscription(MissionCmd, 'mission/cmd', lambda m: setattr(self, 'cmd', m), 10)
         self.pub = self.create_publisher(AckermannDriveStamped, 'drive_auto', 10)
+        self.corner_pub = self.create_publisher(Bool, 'control/in_corner', 10)   # mission: 회피는 직선에서만
         self.create_timer(0.033, self.tick)
 
     def on_lane(self, msg):
@@ -104,6 +106,7 @@ class Controller(Node):
         speed = self.cmd.speed_mps
         if lane_ok and self.corner(self.smooth_curv()):
             speed = self.min_speed
+        self.corner_pub.publish(Bool(data=self.in_corner))
         out.drive.steering_angle = steer
         out.drive.speed = max(speed, self.min_speed) if speed > 0 else 0.0
         self.pub.publish(out)
