@@ -34,6 +34,10 @@ class Controller(Node):
         self.corner_exit_hold = p('corner_exit_hold_s', 0.3).value
         self.corner_enter_hold = p('corner_enter_hold_s', 0.1).value   # 한 프레임짜리 곡률 튐 무시
         self.curv_alpha = p('curvature_alpha', 0.3).value              # 곡률 지수평균 (1이면 평균 안 함)
+        # lane은 점이 4개 미만이면 직선으로 맞춰 곡률을 정확히 0.0으로 보냄 (10-19 bag: 유효 프레임의 12~20%).
+        # 이 0.0은 코너 판정 평균에 넣지 않고 직전 평균 유지, 이 시간 넘게 이어지면 0을 받아들임 (10-19 오프라인 비교)
+        self.curv_zero_hold = p('curvature_zero_hold_s', 0.5).value
+        self.zero_t = None
         self.min_speed = p('min_speed_mps', 0.5).value
         # 차선 변경 (10-19): lane이 따라가는 흰선을 바꾸면(own_line 변화) 목표 위치를 트랙 중앙 기준으로
         # 옛 선 -> 새 선까지 이 시간 동안 S자(smoothstep)로 옮긴다. 그동안 최저속, 코너 감속 판정은 쉰다.
@@ -146,6 +150,13 @@ class Controller(Node):
 
     def smooth_curv(self):
         k = abs(self.lane.curvature)
+        if k == 0.0 and self.k_avg is not None:
+            now = self.get_clock().now()
+            self.zero_t = now if self.zero_t is None else self.zero_t
+            if (now - self.zero_t).nanoseconds * 1e-9 < self.curv_zero_hold:
+                return self.k_avg
+        elif k != 0.0:
+            self.zero_t = None
         self.k_avg = k if self.k_avg is None else self.k_avg + self.curv_alpha * (k - self.k_avg)
         return self.k_avg
 
