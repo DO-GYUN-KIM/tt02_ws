@@ -10,10 +10,11 @@
 """
 import rclpy
 from rclpy.node import Node
+from rcl_interfaces.msg import SetParametersResult
 from std_msgs.msg import Bool, Int8
 from tt02_interfaces.msg import LaneInfo, MissionCmd, Obstacle
 
-from .avoid import Avoid, AvoidInput, AvoidParams
+from .avoid import Avoid, AvoidInput, AvoidOutput, AvoidParams
 
 
 class Mission(Node):
@@ -28,6 +29,10 @@ class Mission(Node):
         ap = AvoidParams(**{k: type(getattr(d, k))(p(f'avoid.{k}', getattr(d, k)).value)
                             for k in d.__dataclass_fields__})
         self.avoid = Avoid(ap, log=self.get_logger().info)
+        # 회피 켜고 끄기 (10-20 사용자 요청: 주행 중 비교용). 끄면 늘 LANE, 선 바꾸기 명령 없음, 속도는 켰을 때와 같음.
+        #   ros2 param set /mission avoid.enabled false   (런치 다시 안 띄워도 바로 적용)
+        self.enabled = p('avoid.enabled', True).value
+        self.add_on_set_parameters_callback(self.on_params)
         self.lane = LaneInfo()
         self.lane_t = None
         self.in_corner, self.corner_t = True, None
@@ -38,6 +43,18 @@ class Mission(Node):
         self.pub = self.create_publisher(MissionCmd, 'mission/cmd', 10)
         self.target_pub = self.create_publisher(Int8, 'mission/target_line', 10)
         self.create_timer(0.05, self.tick)
+
+    def on_params(self, params):
+        for q in params:
+            if q.name == 'avoid.enabled':
+                if q.type_ != q.Type.BOOL:
+                    return SetParametersResult(successful=False, reason='avoid.enabled는 true/false')
+                if q.value != self.enabled:
+                    self.get_logger().info('회피 %s' % ('켬' if q.value else '끔'))
+                    # 회피 도중에 꺼도 LANE으로 돌아가고, 차는 지금 따라가는 선을 계속 탄다
+                    self.avoid = Avoid(self.avoid.p, log=self.get_logger().info)
+                self.enabled = q.value
+        return SetParametersResult(successful=True)
 
     def now(self):
         return self.get_clock().now().nanoseconds * 1e-9
@@ -71,7 +88,7 @@ class Mission(Node):
             i.left_beside, i.right_beside = o.left_beside, o.right_beside
         else:
             self.get_logger().warn('lidar/obstacle 없음: 회피 판정 불가', throttle_duration_sec=5.0)
-        out = self.avoid.step(now, i)
+        out = self.avoid.step(now, i) if self.enabled else AvoidOutput()
         cmd = MissionCmd()
         cmd.header.stamp = self.get_clock().now().to_msg()
         cmd.state = out.state

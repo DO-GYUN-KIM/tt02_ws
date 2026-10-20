@@ -139,6 +139,7 @@ mission:
     lane_timeout_s: 0.5
     input_timeout_s: 0.5                # control/in_corner, lidar/obstacle이 이보다 오래되면 없는 것으로 봄
     # 직선 상자 회피 (avoid.py). 10-19 계산: 최대 조향으로 옆 25 cm 비키는 데 약 0.56 m 전진 (회전 지름 1.5 m 실측 기준)
+    avoid.enabled: true                 # 회피 켜기/끄기. 주행 중: ros2 param set /mission avoid.enabled false
     avoid.trigger_x_m: 1.4              # 내 복도 장애물이 이 안이면 회피 시작 (LiDAR 기준)
     avoid.trigger_hold_s: 0.2           # 연속으로 보여야 하는 시간 (10 Hz 스캔 2~3장)
     avoid.min_start_x_m: 0.7            # 이보다 가까우면 회피 대신 정지
