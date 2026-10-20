@@ -89,6 +89,7 @@ class Params:
     servo_tau: float = 0.06          # 서보 1차 지연
     servo_rate: float = 3.0          # rad/s
     noise_m: float = 0.005           # 윈도우 점 횡잡음 (1σ)
+    view_y: float = VIEW_Y          # BEV 반폭 [설정]. 실제 카메라 시야(사다리꼴)는 미측정
     cam_hz: float = 30.0
     ctrl_hz: float = 30.0
     dt: float = 0.005
@@ -142,7 +143,7 @@ class Sim:
             if xc < VIEW_X[0] or xc > VIEW_X[1]:
                 continue
             yy = lateral_at(lc, xc, near, win=600)
-            if math.isnan(yy) or abs(yy) > VIEW_Y:
+            if math.isnan(yy) or abs(yy) > p.view_y:
                 continue
             xs.append(xc); ys.append(yy + p.cam_lat_bias + self.rng.normal(0, p.noise_m))
         if len(xs) < 3:
@@ -154,7 +155,7 @@ class Sim:
         la = p.lookahead
         return dict(lateral=float(np.polyval(coef, la)),
                     heading=float(math.atan(2 * coef[0] * la + coef[1])),
-                    curvature=float(2 * coef[0]))
+                    curvature=float(2 * coef[0]), n=len(xs))
 
     # ---- 제어기 (controller_node.py 그대로 + 변형) ----
     def steer_cmd(self, lane):
@@ -243,7 +244,8 @@ class Sim:
                                 e_rear=lateral_at(lc, 0.0, near),
                                 e_look=lateral_at(lc, WHEELBASE + AXLE_BEHIND_BUMPER + p.lookahead, near),
                                 seg=self.lab[near], s=self.s[near],
-                                meas=(lane['lateral'] if lane else math.nan), i_term=self.i_term))
+                                meas=(lane['lateral'] if lane else math.nan), i_term=self.i_term,
+                                npts=(lane['n'] if lane else 0)))
             t += p.dt
         return Result(log, stopped, self, t)
 
@@ -272,6 +274,8 @@ class Result:
         """skip_s: 출발 직후 이 거리는 제외."""
         s = self.arr('s')
         m = s >= skip_s
+        if not m.any():
+            return dict(stopped=True, finished=False)
         ef, er, ec = self.arr('e_front')[m], self.arr('e_rear')[m], self.arr('e_centre')[m]
         seg = np.array([r['seg'] for r in self.log])[m]
         phase = seg_phase(s[m], seg, self.sim.s, self.sim.lab)
@@ -294,18 +298,17 @@ class Result:
             out[f'{name}_p10_cm'] = float(np.nanpercentile(v, 10) * 100)
             out[f'{name}_p90_cm'] = float(np.nanpercentile(v, 90) * 100)
             out[f'{name}_sat'] = float(np.mean(sat[sel]) * 100)
-        # 흔들림: 조향 명령 변화 방향이 바뀌는 횟수 (0.01 rad 넘는 흔들림만), 초당
-        d = np.diff(cmd)
-        d = d[np.abs(d) > 1e-4]
-        flips, acc, last = 0, 0.0, 0
-        for v in d:
-            sg = 1 if v > 0 else -1
-            if sg == last:
-                acc += abs(v)
-            else:
-                if acc > 0.01:
-                    flips += 1
-                acc, last = abs(v), sg
+        # 흔들림: 조향 명령이 0.03 rad 넘게 되돌아선 횟수, 초당 (히스테리시스. 잡음만으로는 거의 안 셈)
+        flips, dirn = 0, 0
+        hi = lo = cmd[0] if len(cmd) else 0.0
+        for v in cmd[1:]:
+            hi, lo = max(hi, v), min(lo, v)
+            if dirn >= 0 and hi - v > 0.03:
+                flips += dirn > 0
+                dirn, lo = -1, v
+            elif dirn <= 0 and v - lo > 0.03:
+                flips += dirn < 0
+                dirn, hi = 1, v
         out['osc_per_s'] = flips / max(t[-1] - t[0], 1e-3) if len(t) > 1 else 0.0
         return out
 
