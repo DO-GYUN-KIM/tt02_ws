@@ -82,3 +82,16 @@ lane_detect는 앞 0.2~1.5 m 점에 y = a x² + b x + c를 맞추고 곡률 = 2a
 - 코드: GitHub `tt02_ws` 저장소의 작업 갈래 `claude/project-thread-vhze80` → `tools/sim/` (`lane_sim.py` 모델, `study_bias.py` 원인 재현, `study_ctrl.py` 제어 비교, `study_check.py` 검증·민감도). 차가 실제로 쓰는 코드는 안 건드림.
 - 결과: `tools/sim/results/{bias,ctrl,check}/` (표·그래프·요약 txt)
 - 실행: `python3 tools/sim/lane_sim.py` (numpy, matplotlib 필요)
+
+## 7. 추가: 선이 차 중심에 얼마나 붙어 있나 (10-20 17:5x, 도균 님 질문)
+
+외란 없음 + µs 비대칭, 시드 4, 트랙 R1.25 / R1.0 / S자, 시야 ±0.8 [시뮬]. 카메라 원점 오차는 미포함 (있으면 전체가 그만큼 밀림).
+
+| 방식 | 중심 ±2 cm 안 | 중심 ±4 cm 안 | 평균 거리 |
+|---|---|---|---|
+| 지금 (k_head 0.3) | 약 30% | 약 50% | 4.4~4.8 cm |
+| k_head 0.15 | 37~43% | 64~69% | 2.9~3.4 cm |
+| k_head 0.0 | 31~41% | 48~85% | 2.3~3.9 cm |
+| 방향 30% 섞기 | 33~43% | 47~57% | 3.7~4.7 cm |
+| k_head 0.15 + 방향 30% | 42~58% | 75~83% | 2.0~2.6 cm |
+| pure pursuit | 23~32% | 37~46% | 5.4~6.8 cm |
