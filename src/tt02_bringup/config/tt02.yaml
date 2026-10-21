@@ -101,7 +101,15 @@ controller:
     max_steer_rad: 0.33
     steer_gain: 1.0                     # pure_pursuit 전용
     # 10-15 사용자: 따라가는 흰선이 항상 양쪽 바퀴 사이(차 밑)에 있어야 함 -> stanley. 차 폭 약 20 cm(사용자 실측, 10-15) -> 선 중심이 차 중심 ±9 cm 안 (테이프 폭 미측정)
-    steer_mode: stanley                 # stanley / pure_pursuit
+    steer_mode: stanley                 # stanley / pure_pursuit / pursuit_rear
+    # pursuit_rear (10-21, 실주행 미검증): 뒷축에서 L_d = a + b x 속도 앞의 선 위 점을 조준 + 지연 예측 + 저역통과.
+    # 10-20 오프라인 시뮬: 선이 차 중심 ±4 cm 안 50% -> 82% (상대 비교). 급커브(R 0.75 m)에서 선 놓침 위험 -> 조향 끝단에 자주 닿으면 a를 줄임
+    pursuit_lookahead_a_m: 0.3
+    pursuit_lookahead_b_s: 0.5          # 속도 0.7 -> L_d 0.65 m (뒷축 기준; 범퍼 앞 약 0.33 m)
+    pursuit_delay_s: 0.08               # 카메라~제어 지연 추정. 0이면 예측 끔
+    pursuit_lowpass: 0.5                # 1이면 끔
+    pursuit_curv_scale: 2.0             # lane 2차식 곡률이 실제의 약 2배 [시뮬]. 원 맞춤으로 바꾸면 1.0
+    pursuit_servo_tau_s: 0.06
     stanley_k_lateral: 2.0              # 선이 옆으로 벗어날 때 되돌리는 세기. 늦게 돌아오면 키우고, 좌우로 흔들리면 줄임
     # 위 3개 초기값: 10-15 bag 오프라인 계산에서 조향 크기가 기존과 비슷(중앙 0.24 rad, 끝 17%)한 값. 실주행 튜닝 필요
     stanley_k_heading: 0.3              # 선과 차 방향 차이를 맞추는 세기
