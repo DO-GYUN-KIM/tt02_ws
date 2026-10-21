@@ -50,6 +50,8 @@ class Controller(Node):
         # 엔코더가 없어 거리 대신 시간. 끝까지 꺾어도 30 cm 옮기는 데 전방 약 0.9 m 필요 (회전 지름 1.5 m에서 추정)
         # 0이면 한 번에 바꿈. 10-19 직선 시뮬(지연 0.1 s): 0 -> 약 1.1 m, 0.6 s -> 1.2~1.6 m에 새 선 ±2 cm 안착, 둘 다 지나침 없음
         self.lc_s = p('lane_change_s', 0.6).value
+        # 10-21: 차선 변경 중 최저속 강제 여부. false면 mission이 보낸 속도 그대로 (회피를 민첩하게)
+        self.lc_min_speed = p('lane_change_min_speed', True).value
         self.lc = None                                       # 진행 중인 차선 변경 (시작 시각, 시작 오프셋, 끝 오프셋)
         self.own_prev = 0
         self.off_prev = 0.0                                  # 직전 프레임 따라가던 선의 트랙 중앙 기준 위치 (m)
@@ -153,7 +155,8 @@ class Controller(Node):
         if k is not None:
             self.corner(k)
         if self.lc is not None:
-            speed = self.min_speed
+            if self.lc_min_speed:
+                speed = self.min_speed
         elif k is not None and self.speed_mode == 'curvature_linear':
             speed = self.curv_speed(k, speed)
         elif k is not None and self.in_corner:

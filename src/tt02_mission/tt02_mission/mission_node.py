@@ -23,6 +23,9 @@ class Mission(Node):
         p = self.declare_parameter
         self.v_lane = p('speed.lane', 0.8).value
         self.v_slow = p('speed.slow', 0.5).value
+        # 회피 중 속도 (10-21 사용자: 느린 게 아니라 민첩하게). 음수면 speed.lane과 같게
+        v_avoid = p('avoid.speed', -1.0).value
+        self.v_avoid = self.v_lane if v_avoid < 0 else v_avoid
         self.lane_timeout_s = p('lane_timeout_s', 0.5).value
         self.stale_s = p('input_timeout_s', 0.5).value      # in_corner, obstacle가 이보다 오래되면 없는 것으로 봄
         d = AvoidParams()
@@ -93,7 +96,7 @@ class Mission(Node):
         cmd.header.stamp = self.get_clock().now().to_msg()
         cmd.state = out.state
         cmd.target_line = out.target_line
-        cmd.speed_mps = self.v_slow if out.slow else self.v_lane
+        cmd.speed_mps = self.v_avoid if out.slow else self.v_lane
         cmd.stop = out.stop
         self.pub.publish(cmd)
         self.target_pub.publish(Int8(data=out.target_line))

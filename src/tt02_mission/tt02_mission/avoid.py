@@ -25,7 +25,7 @@ class AvoidParams:
     trigger_hold_s: float = 0.2      # 연속으로 보여야 하는 시간 (10 Hz 스캔 2~3장)
     min_start_x_m: float = 0.7       # 회피를 시작하기엔 너무 가까운 거리 -> 정지
     neighbour_clear_m: float = 1.0   # 옮겨 갈 차로 앞 이 거리 안에 장애물이 있으면 막힘
-    done_lat_m: float = 0.06         # 새 선 횡오차가 이 안이면 옮겨 탄 것
+    done_lat_m: float = 0.10         # 새 선 횡오차가 이 안이면 옮겨 탄 것
     done_hold_s: float = 0.3
     change_timeout_s: float = 3.0
     pass_clear_s: float = 0.3
@@ -52,7 +52,7 @@ class AvoidInput:
 class AvoidOutput:
     state: str = 'LANE'
     target_line: int = 0             # 0 지금 선 유지, +1 왼쪽 흰선, -1 오른쪽 흰선
-    slow: bool = False               # 최저속으로
+    slow: bool = False               # 회피 중 (mission이 avoid.speed로 달림)
     stop: bool = False
 
 
