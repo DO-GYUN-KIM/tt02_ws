@@ -5,6 +5,7 @@ from rclpy.node import Node
 from ackermann_msgs.msg import AckermannDriveStamped
 from std_msgs.msg import Bool
 from tt02_interfaces.msg import LaneInfo, MissionCmd, Walls
+from tt02_control.pursuit import RearPursuit
 
 
 class Controller(Node):
@@ -20,6 +21,8 @@ class Controller(Node):
         self.k_wall = p('wall_gain', 1.5).value
         # 조향 방식. stanley: 가까운 지점(lane lookahead_m)의 횡오차+방향으로 선을 차 밑에 붙들어 둔다 (10-15).
         # pure_pursuit: 미리보기 한 점을 향함 (이전 방식, 선이 바퀴 밖으로 나가는 일이 잦았음)
+        # pursuit_rear (10-21): 뒷축 기준 pure pursuit + 지연 예측 + 저역통과 (tt02_control/pursuit.py).
+        #   10-20 오프라인 시뮬에서 선이 차 중심 ±4 cm 안에 있는 시간 50% -> 82% (상대 비교, 트랙 미측정). 실주행 미검증
         self.steer_mode = p('steer_mode', 'stanley').value
         self.k_lat = p('stanley_k_lateral', 2.0).value       # 횡오차 10 cm -> atan(0.2) = 0.20 rad
         self.k_head = p('stanley_k_heading', 0.3).value
@@ -28,6 +31,15 @@ class Controller(Node):
         # 미리보기 지점만 맞추면 커브에서 차체가 곡률 x 거리^2 / 2 만큼 안쪽으로 파고듦 (직선은 차이 없음)
         self.at_axle = p('stanley_at_axle', True).value
         self.axle_behind = p('front_axle_behind_bumper_m', 0.06).value   # 앞범퍼->앞바퀴 축 (사용자 실측 약 60 mm, 10-19)
+        # pursuit_rear 계수 [시뮬 기준, 트랙 튜닝 전]. 목표 거리 L_d = a + b x 속도(이름표). 조향 한계에 자주 닿으면 a를 줄인다
+        self.pursuit = RearPursuit(
+            wheelbase=self.wheelbase, axle_behind_bumper=self.axle_behind, max_steer=self.max_steer,
+            lookahead_a=p('pursuit_lookahead_a_m', 0.3).value,
+            lookahead_b=p('pursuit_lookahead_b_s', 0.5).value,
+            delay_s=p('pursuit_delay_s', 0.08).value,           # 카메라 노출~제어까지 지연 추정 (처리 14~16 ms 실측 + 나머지 가정). 0이면 예측 끔
+            lowpass=p('pursuit_lowpass', 0.5).value,            # 명령 저역통과 계수 (1이면 끔)
+            curv_scale=p('pursuit_curv_scale', 2.0).value,      # lane 곡률(2차식)이 실제의 약 2배 [시뮬] -> 나눔. 원 맞춤으로 바꾸면 1.0
+            servo_tau_s=p('pursuit_servo_tau_s', 0.06).value)   # 지연 예측용 서보 1차 지연 [가정]
         # 코너/직선 2상태: |곡률|이 enter를 넘으면 즉시 코너(최저속), exit 아래로 exit_hold_s 유지되면 직선(cruise).
         # 직선 복귀 후 가속은 drive의 throttle_ramp_us_per_s가 천천히, 감속은 즉시
         self.corner_enter = p('corner_enter_curv', 1.0).value
@@ -99,6 +111,10 @@ class Controller(Node):
         return (self.get_clock().now() - self.lane_t).nanoseconds * 1e-9 < self.lane_hold_s
 
     def steer_lane(self, lane):
+        if self.steer_mode == 'pursuit_rear':
+            # 차선 변경 중엔 목표 횡위치(lateral)가 옮겨 가므로 그 값으로 선 모델을 세움. 속도는 mission/cruise 이름표
+            return self.pursuit.step(self.lateral(lane), lane.heading_rad, lane.curvature, lane.lookahead_m,
+                                     max(self.cmd.speed_mps, self.min_speed), 0.033)
         if self.steer_mode != 'stanley':
             return self.pure_pursuit(lane)
         self.k_sig += self.curv_alpha * (lane.curvature - self.k_sig)

@@ -1,0 +1,483 @@
+## 전체 평균 (트랙 4 x view 2 x 외란 2 x 시드) [시뮬]  — 선 놓친 run은 ±2/±4/min_ok/between 0, |e_c|·osc 는 제외
+
+# 제어기 base {}
+P5b_dr_arc_v13     ±2cm  34.0%  ±4cm  57.2%  |e_c| 2.69cm  min_ok  72.2  between  69.1  osc 0.30/s  완주  75.0%
+P5c_dr_arc_hk_v13  ±2cm  31.0%  ±4cm  39.9%  |e_c| 2.64cm  min_ok  53.1  between  48.9  osc 0.65/s  완주  56.2%
+P4b_pred           ±2cm  28.4%  ±4cm  48.3%  |e_c| 4.56cm  min_ok  91.8  between  85.5  osc 1.98/s  완주 100.0%
+P5_dr_v13          ±2cm  27.0%  ±4cm  47.5%  |e_c| 4.08cm  min_ok  79.9  between  76.7  osc 0.45/s  완주  87.5%
+Q                  ±2cm  26.8%  ±4cm  47.0%  |e_c| 4.74cm  min_ok  90.0  between  83.6  osc 1.96/s  완주 100.0%
+P4a_ema            ±2cm  26.7%  ±4cm  46.3%  |e_c| 4.85cm  min_ok  88.1  between  81.6  osc 1.50/s  완주 100.0%
+P3_near            ±2cm  26.6%  ±4cm  45.5%  |e_c| 5.32cm  min_ok  82.9  between  81.0  osc 0.98/s  완주 100.0%
+P3P1_near_arcK     ±2cm  24.0%  ±4cm  37.5%  |e_c| 7.26cm  min_ok  65.1  between  62.0  osc 0.24/s  완주 100.0%
+P1_arc             ±2cm  20.9%  ±4cm  38.7%  |e_c| 6.51cm  min_ok  73.9  between  68.6  osc 0.46/s  완주 100.0%
+P5b_dr_arc         ±2cm  18.6%  ±4cm  30.3%  |e_c| 2.46cm  min_ok  35.4  between  33.7  osc 0.24/s  완주  37.5%
+P5_dr              ±2cm  18.0%  ±4cm  32.1%  |e_c| 2.44cm  min_ok  36.0  between  34.2  osc 0.33/s  완주  37.5%
+P5c_dr_arc_hk      ±2cm  13.8%  ±4cm  22.1%  |e_c| 3.76cm  min_ok  32.5  between  28.0  osc 0.26/s  완주  37.5%
+P124_arc_ax_pred   ±2cm  10.1%  ±4cm  16.6%  |e_c| 5.15cm  min_ok  28.9  between  24.6  osc 5.30/s  완주  37.5%
+P2d_arc_sm         ±2cm   9.8%  ±4cm  18.4%  |e_c| 3.04cm  min_ok  27.9  between  25.4  osc 1.77/s  완주  28.1%
+P2a_arc_ax         ±2cm   9.0%  ±4cm  14.1%  |e_c| 4.45cm  min_ok  21.7  between  18.5  osc 5.43/s  완주  26.6%
+P2c_arc_axh        ±2cm   8.8%  ±4cm  15.7%  |e_c| 3.15cm  min_ok  24.7  between  21.9  osc 3.82/s  완주  25.0%
+P2b_near3_ax       ±2cm   5.5%  ±4cm   9.7%  |e_c| 2.61cm  min_ok  12.5  between  10.8  osc 4.80/s  완주  12.5%
+
+# 제어기 tuned {"k_head": 0.15, "head_blend": 0.3}
+P4b_pred           ±2cm  52.3%  ±4cm  72.0%  |e_c| 2.40cm  min_ok 100.0  between 100.0  osc 0.71/s  완주 100.0%
+Q                  ±2cm  49.4%  ±4cm  71.1%  |e_c| 2.36cm  min_ok  95.3  between  95.3  osc 0.52/s  완주  95.3%
+P4a_ema            ±2cm  49.1%  ±4cm  70.9%  |e_c| 2.34cm  min_ok  93.8  between  93.8  osc 0.35/s  완주  93.8%
+P3_near            ±2cm  46.8%  ±4cm  66.8%  |e_c| 2.48cm  min_ok  93.8  between  93.8  osc 0.47/s  완주  93.8%
+P3P1_near_arcK     ±2cm  46.4%  ±4cm  65.0%  |e_c| 2.54cm  min_ok  93.8  between  93.8  osc 0.43/s  완주  93.8%
+P1_arc             ±2cm  46.2%  ±4cm  64.4%  |e_c| 2.48cm  min_ok  92.2  between  92.2  osc 0.39/s  완주  92.2%
+P5c_dr_arc_hk_v13  ±2cm  32.8%  ±4cm  41.6%  |e_c| 3.02cm  min_ok  56.0  between  49.4  osc 0.45/s  완주  60.9%
+P5b_dr_arc_v13     ±2cm  29.4%  ±4cm  45.9%  |e_c| 2.91cm  min_ok  58.2  between  54.6  osc 0.29/s  완주  62.5%
+P5_dr_v13          ±2cm  21.5%  ±4cm  38.6%  |e_c| 4.10cm  min_ok  60.5  between  56.3  osc 0.54/s  완주  68.8%
+P5b_dr_arc         ±2cm  15.3%  ±4cm  25.4%  |e_c| 3.26cm  min_ok  34.0  between  30.2  osc 0.25/s  완주  37.5%
+P5_dr              ±2cm  14.5%  ±4cm  24.0%  |e_c| 3.22cm  min_ok  30.9  between  29.0  osc 0.44/s  완주  34.4%
+P5c_dr_arc_hk      ±2cm  13.5%  ±4cm  21.6%  |e_c| 3.97cm  min_ok  31.8  between  27.3  osc 0.25/s  완주  37.5%
+P124_arc_ax_pred   ±2cm   4.5%  ±4cm   9.5%  |e_c| 5.38cm  min_ok  16.1  between  13.2  osc 6.11/s  완주  21.9%
+P2d_arc_sm         ±2cm   2.6%  ±4cm   4.7%  |e_c| 5.20cm  min_ok   9.6  between   6.8  osc 1.81/s  완주  12.5%
+P2c_arc_axh        ±2cm   2.5%  ±4cm   4.6%  |e_c| 5.53cm  min_ok   8.9  between   6.3  osc 4.76/s  완주  12.5%
+P2a_arc_ax         ±2cm   2.3%  ±4cm   4.9%  |e_c| 5.80cm  min_ok   8.5  between   6.7  osc 5.07/s  완주  12.5%
+P2b_near3_ax       ±2cm   0.0%  ±4cm   0.0%  |e_c|  nancm  min_ok   0.0  between   0.0  osc  nan/s  완주   0.0%
+
+# 제어기 ff1 {"k_ff": 1.0}
+P5c_dr_arc_hk      ±2cm  49.3%  ±4cm  66.4%  |e_c| 2.06cm  min_ok  80.4  between  78.5  osc 0.27/s  완주  81.2%
+P5b_dr_arc         ±2cm  45.4%  ±4cm  67.6%  |e_c| 2.99cm  min_ok  98.3  between  97.7  osc 0.27/s  완주 100.0%
+P5b_dr_arc_v13     ±2cm  35.2%  ±4cm  52.4%  |e_c| 4.78cm  min_ok  85.3  between  81.1  osc 0.32/s  완주 100.0%
+P5c_dr_arc_hk_v13  ±2cm  34.7%  ±4cm  58.4%  |e_c| 3.63cm  min_ok  89.8  between  85.1  osc 0.33/s  완주  93.8%
+P1_arc             ±2cm  22.1%  ±4cm  33.6%  |e_c| 8.84cm  min_ok  52.7  between  51.7  osc 0.25/s  완주 100.0%
+P4b_pred           ±2cm  22.0%  ±4cm  32.9%  |e_c| 9.59cm  min_ok  50.2  between  50.4  osc 0.88/s  완주 100.0%
+Q                  ±2cm  21.7%  ±4cm  32.8%  |e_c| 9.52cm  min_ok  50.5  between  50.3  osc 0.57/s  완주 100.0%
+P4a_ema            ±2cm  21.4%  ±4cm  32.8%  |e_c| 9.47cm  min_ok  50.5  between  50.2  osc 0.37/s  완주 100.0%
+P3P1_near_arcK     ±2cm  18.7%  ±4cm  31.5%  |e_c| 9.91cm  min_ok  48.1  between  47.4  osc 0.29/s  완주 100.0%
+P3_near            ±2cm  17.0%  ±4cm  29.1%  |e_c| 11.30cm  min_ok  43.8  between  44.1  osc 0.67/s  완주 100.0%
+P5_dr_v13          ±2cm  15.3%  ±4cm  30.3%  |e_c| 8.13cm  min_ok  55.6  between  52.2  osc 0.94/s  완주 100.0%
+P5_dr              ±2cm  10.4%  ±4cm  19.6%  |e_c| 4.79cm  min_ok  31.3  between  29.3  osc 0.84/s  완주  37.5%
+P2d_arc_sm         ±2cm   6.9%  ±4cm  12.5%  |e_c| 4.84cm  min_ok  19.6  between  17.7  osc 1.64/s  완주  25.0%
+P2c_arc_axh        ±2cm   6.9%  ±4cm  12.3%  |e_c| 5.07cm  min_ok  18.7  between  16.9  osc 3.62/s  완주  25.0%
+P124_arc_ax_pred   ±2cm   6.8%  ±4cm   9.8%  |e_c| 8.95cm  min_ok  17.6  between  17.0  osc 5.08/s  완주  35.9%
+P2a_arc_ax         ±2cm   5.4%  ±4cm   8.0%  |e_c| 8.10cm  min_ok  14.9  between  14.4  osc 5.06/s  완주  26.6%
+P2b_near3_ax       ±2cm   3.0%  ±4cm   5.2%  |e_c| 9.46cm  min_ok   7.1  between   7.2  osc 3.62/s  완주  18.8%
+
+## 트랙별 (두 제어기, view, 외란, 시드 평균)
+
+# corner_R1.0
+P5c_dr_arc_hk_v13  ±2cm  40.9%  ±4cm  56.2%  |e_c| 3.04cm  min_ok  80.2  between  71.2  osc 0.44/s  완주  83.3%
+P5b_dr_arc_v13     ±2cm  39.5%  ±4cm  62.1%  |e_c| 3.34cm  min_ok  85.1  between  79.6  osc 0.26/s  완주  91.7%
+P4a_ema            ±2cm  36.2%  ±4cm  53.7%  |e_c| 5.29cm  min_ok  81.9  between  79.5  osc 0.66/s  완주 100.0%
+P4b_pred           ±2cm  36.1%  ±4cm  53.1%  |e_c| 5.25cm  min_ok  82.6  between  81.2  osc 1.08/s  완주 100.0%
+Q                  ±2cm  35.9%  ±4cm  53.7%  |e_c| 5.27cm  min_ok  82.1  between  80.4  osc 0.91/s  완주 100.0%
+P3P1_near_arcK     ±2cm  33.2%  ±4cm  47.6%  |e_c| 6.33cm  min_ok  72.7  between  71.5  osc 0.28/s  완주 100.0%
+P3_near            ±2cm  32.8%  ±4cm  50.2%  |e_c| 6.15cm  min_ok  77.3  between  76.7  osc 0.70/s  완주 100.0%
+P1_arc             ±2cm  32.7%  ±4cm  48.8%  |e_c| 5.78cm  min_ok  76.9  between  75.3  osc 0.29/s  완주 100.0%
+P5c_dr_arc_hk      ±2cm  32.0%  ±4cm  44.9%  |e_c| 3.14cm  min_ok  60.1  between  55.4  osc 0.26/s  완주  66.7%
+P5b_dr_arc         ±2cm  30.1%  ±4cm  44.8%  |e_c| 3.02cm  min_ok  63.4  between  60.8  osc 0.25/s  완주  66.7%
+P5_dr_v13          ±2cm  21.8%  ±4cm  41.5%  |e_c| 5.20cm  min_ok  74.6  between  70.0  osc 0.57/s  완주  91.7%
+P5_dr              ±2cm  16.5%  ±4cm  28.7%  |e_c| 4.00cm  min_ok  38.8  between  36.9  osc 0.65/s  완주  45.8%
+P124_arc_ax_pred   ±2cm   6.0%  ±4cm   8.8%  |e_c| 8.89cm  min_ok  13.8  between  14.0  osc 4.67/s  완주  31.2%
+P2d_arc_sm         ±2cm   1.2%  ±4cm   2.3%  |e_c| 3.61cm  min_ok   4.0  between   3.3  osc 1.22/s  완주   4.2%
+P2a_arc_ax         ±2cm   0.8%  ±4cm   1.3%  |e_c| 8.94cm  min_ok   1.9  between   1.9  osc 4.21/s  완주   4.2%
+P2c_arc_axh        ±2cm   0.0%  ±4cm   0.0%  |e_c|  nancm  min_ok   0.0  between   0.0  osc  nan/s  완주   0.0%
+P2b_near3_ax       ±2cm   0.0%  ±4cm   0.0%  |e_c|  nancm  min_ok   0.0  between   0.0  osc  nan/s  완주   0.0%
+
+# corner_R1.25
+P5c_dr_arc_hk_v13  ±2cm  51.9%  ±4cm  70.1%  |e_c| 2.84cm  min_ok  94.6  between  90.3  osc 0.36/s  완주 100.0%
+P5c_dr_arc_hk      ±2cm  48.0%  ±4cm  69.0%  |e_c| 3.02cm  min_ok  92.4  between  84.0  osc 0.23/s  완주 100.0%
+P5b_dr_arc         ±2cm  47.2%  ±4cm  76.7%  |e_c| 2.66cm  min_ok  95.7  between  91.2  osc 0.21/s  완주 100.0%
+P5b_dr_arc_v13     ±2cm  45.9%  ±4cm  71.1%  |e_c| 3.01cm  min_ok  95.6  between  90.9  osc 0.24/s  완주 100.0%
+P5_dr              ±2cm  40.7%  ±4cm  72.1%  |e_c| 3.26cm  min_ok  92.1  between  86.4  osc 0.49/s  완주 100.0%
+P4b_pred           ±2cm  34.4%  ±4cm  53.7%  |e_c| 4.98cm  min_ok  82.8  between  80.4  osc 0.61/s  완주 100.0%
+Q                  ±2cm  34.1%  ±4cm  54.1%  |e_c| 5.00cm  min_ok  82.1  between  80.1  osc 0.50/s  완주 100.0%
+P4a_ema            ±2cm  34.0%  ±4cm  54.0%  |e_c| 5.02cm  min_ok  81.5  between  79.9  osc 0.41/s  완주 100.0%
+P3P1_near_arcK     ±2cm  33.2%  ±4cm  49.5%  |e_c| 5.77cm  min_ok  74.7  between  72.0  osc 0.21/s  완주 100.0%
+P3_near            ±2cm  32.9%  ±4cm  50.6%  |e_c| 5.76cm  min_ok  78.2  between  76.7  osc 0.41/s  완주 100.0%
+P1_arc             ±2cm  32.7%  ±4cm  50.6%  |e_c| 5.27cm  min_ok  79.1  between  76.4  osc 0.22/s  완주 100.0%
+P5_dr_v13          ±2cm  29.1%  ±4cm  53.0%  |e_c| 4.33cm  min_ok  87.5  between  80.5  osc 0.47/s  완주 100.0%
+P2d_arc_sm         ±2cm  24.6%  ±4cm  45.2%  |e_c| 4.16cm  min_ok  72.1  between  63.3  osc 1.75/s  완주  83.3%
+P2c_arc_axh        ±2cm  24.1%  ±4cm  43.4%  |e_c| 4.39cm  min_ok  69.8  between  60.0  osc 3.93/s  완주  83.3%
+P124_arc_ax_pred   ±2cm  22.5%  ±4cm  39.0%  |e_c| 5.90cm  min_ok  69.7  between  59.1  osc 5.64/s  완주  95.8%
+P2a_arc_ax         ±2cm  21.6%  ±4cm  34.7%  |e_c| 6.05cm  min_ok  58.3  between  50.9  osc 5.26/s  완주  83.3%
+P2b_near3_ax       ±2cm  11.3%  ±4cm  19.8%  |e_c| 6.72cm  min_ok  26.0  between  24.0  osc 4.10/s  완주  41.7%
+
+# scurve_R1.0
+P5b_dr_arc_v13     ±2cm  31.6%  ±4cm  50.5%  |e_c| 4.22cm  min_ok  71.9  between  68.9  osc 0.47/s  완주  83.3%
+P4a_ema            ±2cm  29.8%  ±4cm  49.9%  |e_c| 5.85cm  min_ok  75.9  between  75.5  osc 0.86/s  완주 100.0%
+P5c_dr_arc_hk_v13  ±2cm  29.7%  ±4cm  44.6%  |e_c| 3.64cm  min_ok  66.6  between  60.3  osc 0.64/s  완주  72.9%
+P4b_pred           ±2cm  29.2%  ±4cm  47.9%  |e_c| 5.89cm  min_ok  77.1  between  76.5  osc 1.35/s  완주 100.0%
+Q                  ±2cm  29.2%  ±4cm  49.4%  |e_c| 5.88cm  min_ok  76.4  between  76.0  osc 1.20/s  완주 100.0%
+P5_dr_v13          ±2cm  27.2%  ±4cm  44.6%  |e_c| 6.22cm  min_ok  68.6  between  66.6  osc 0.88/s  완주 100.0%
+P1_arc             ±2cm  26.3%  ±4cm  42.7%  |e_c| 6.53cm  min_ok  70.6  between  69.9  osc 0.45/s  완주 100.0%
+P3_near            ±2cm  26.1%  ±4cm  44.3%  |e_c| 6.83cm  min_ok  70.3  between  70.0  osc 0.75/s  완주 100.0%
+P3P1_near_arcK     ±2cm  24.9%  ±4cm  40.6%  |e_c| 7.14cm  min_ok  66.1  between  64.8  osc 0.46/s  완주 100.0%
+P5c_dr_arc_hk      ±2cm  13.5%  ±4cm  20.0%  |e_c| 2.31cm  min_ok  24.5  between  23.4  osc 0.41/s  완주  25.0%
+P5b_dr_arc         ±2cm  12.6%  ±4cm  20.5%  |e_c| 3.45cm  min_ok  32.3  between  32.0  osc 0.42/s  완주  33.3%
+P2a_arc_ax         ±2cm   0.0%  ±4cm   0.0%  |e_c|  nancm  min_ok   0.0  between   0.0  osc  nan/s  완주   0.0%
+P2c_arc_axh        ±2cm   0.0%  ±4cm   0.0%  |e_c|  nancm  min_ok   0.0  between   0.0  osc  nan/s  완주   0.0%
+P2d_arc_sm         ±2cm   0.0%  ±4cm   0.0%  |e_c|  nancm  min_ok   0.0  between   0.0  osc  nan/s  완주   0.0%
+P2b_near3_ax       ±2cm   0.0%  ±4cm   0.0%  |e_c|  nancm  min_ok   0.0  between   0.0  osc  nan/s  완주   0.0%
+P124_arc_ax_pred   ±2cm   0.0%  ±4cm   0.0%  |e_c|  nancm  min_ok   0.0  between   0.0  osc  nan/s  완주   0.0%
+P5_dr              ±2cm   0.0%  ±4cm   0.0%  |e_c|  nancm  min_ok   0.0  between   0.0  osc  nan/s  완주   0.0%
+
+# corner_R0.75
+P4b_pred           ±2cm  37.1%  ±4cm  49.6%  |e_c| 5.95cm  min_ok  80.2  between  76.4  osc 1.72/s  완주 100.0%
+Q                  ±2cm  31.4%  ±4cm  44.0%  |e_c| 6.25cm  min_ok  73.7  between  69.1  osc 1.52/s  완주  93.8%
+P4a_ema            ±2cm  29.6%  ±4cm  42.4%  |e_c| 6.38cm  min_ok  70.5  between  65.8  osc 1.09/s  완주  91.7%
+P3_near            ±2cm  28.8%  ±4cm  43.4%  |e_c| 7.11cm  min_ok  68.2  between  68.3  osc 1.00/s  완주  91.7%
+P3P1_near_arcK     ±2cm  27.6%  ±4cm  41.0%  |e_c| 7.45cm  min_ok  62.4  between  62.6  osc 0.31/s  완주  91.7%
+P1_arc             ±2cm  27.3%  ±4cm  40.2%  |e_c| 6.61cm  min_ok  65.1  between  61.7  osc 0.50/s  완주  89.6%
+P5b_dr_arc         ±2cm  15.9%  ±4cm  22.4%  |e_c| 3.08cm  min_ok  32.1  between  31.5  osc 0.26/s  완주  33.3%
+P5b_dr_arc_v13     ±2cm  14.5%  ±4cm  23.5%  |e_c| 4.56cm  min_ok  35.0  between  33.6  osc 0.27/s  완주  41.7%
+P5c_dr_arc_hk_v13  ±2cm   8.9%  ±4cm  15.7%  |e_c| 3.80cm  min_ok  24.0  between  22.8  osc 0.28/s  완주  25.0%
+P5c_dr_arc_hk      ±2cm   8.5%  ±4cm  12.8%  |e_c| 2.43cm  min_ok  16.1  between  15.6  osc 0.26/s  완주  16.7%
+P5_dr_v13          ±2cm   7.0%  ±4cm  16.1%  |e_c| 8.09cm  min_ok  30.8  between  29.8  osc 0.83/s  완주  50.0%
+P2a_arc_ax         ±2cm   0.0%  ±4cm   0.0%  |e_c|  nancm  min_ok   0.0  between   0.0  osc  nan/s  완주   0.0%
+P2c_arc_axh        ±2cm   0.0%  ±4cm   0.0%  |e_c|  nancm  min_ok   0.0  between   0.0  osc  nan/s  완주   0.0%
+P2d_arc_sm         ±2cm   0.0%  ±4cm   0.0%  |e_c|  nancm  min_ok   0.0  between   0.0  osc  nan/s  완주   0.0%
+P2b_near3_ax       ±2cm   0.0%  ±4cm   0.0%  |e_c|  nancm  min_ok   0.0  between   0.0  osc  nan/s  완주   0.0%
+P124_arc_ax_pred   ±2cm   0.0%  ±4cm   0.0%  |e_c|  nancm  min_ok   0.0  between   0.0  osc  nan/s  완주   0.0%
+P5_dr              ±2cm   0.0%  ±4cm   0.0%  |e_c|  nancm  min_ok   0.0  between   0.0  osc  nan/s  완주   0.0%
+
+## 조건별 (제어기 x view x 외란, 트랙·시드 평균): ±2cm% / |e_c| cm / 완주%
+method                    base/v06/none        base/v06/asym        base/v08/none        base/v08/asym       tuned/v06/none       tuned/v06/asym       tuned/v08/none       tuned/v08/asym         ff1/v06/none         ff1/v06/asym         ff1/v08/none         ff1/v08/asym
+Q                         23.6/4.94/100        26.0/4.70/100        27.6/4.74/100        30.2/4.58/100        50.3/2.50/100        41.1/2.38/ 81        50.4/2.38/100        55.7/2.17/100        21.2/9.61/100        21.9/9.51/100        21.4/9.53/100        22.1/9.43/100
+P1_arc                    20.0/6.43/100        22.1/6.29/100        19.6/6.72/100        21.7/6.57/100        46.6/2.49/ 94        36.8/2.46/ 75        49.8/2.53/100        51.6/2.43/100        21.8/8.88/100        22.6/8.77/100        21.7/8.90/100        22.5/8.79/100
+P2a_arc_ax                 9.5/4.20/ 25         7.9/4.30/ 25        10.3/4.71/ 31         8.3/4.53/ 25         0.0/ nan/  0         0.0/ nan/  0         4.1/5.78/ 25         5.2/5.82/ 25         5.3/7.88/ 25         5.2/7.71/ 25         6.2/8.68/ 31         5.1/7.98/ 25
+P2c_arc_axh                7.4/2.97/ 25         9.8/3.07/ 25         7.9/3.25/ 25         9.8/3.33/ 25         0.0/ nan/  0         0.0/ nan/  0         4.5/5.49/ 25         5.3/5.58/ 25         6.4/4.99/ 25         7.3/4.93/ 25         6.3/5.14/ 25         7.5/5.19/ 25
+P2d_arc_sm                 7.6/2.81/ 25         9.9/2.87/ 25         9.9/3.16/ 31        11.9/3.24/ 31         0.0/ nan/  0         0.0/ nan/  0         4.8/5.16/ 25         5.5/5.24/ 25         6.0/4.89/ 25         7.6/4.74/ 25         6.4/4.86/ 25         7.7/4.85/ 25
+P2b_near3_ax               0.0/ nan/  0         0.0/ nan/  0        10.4/2.60/ 25        11.4/2.62/ 25         0.0/ nan/  0         0.0/ nan/  0         0.0/ nan/  0         0.0/ nan/  0         3.6/8.77/ 19         1.2/7.99/  6        3.3/10.09/ 25         3.9/9.72/ 25
+P3_near                   24.0/5.74/100        26.8/5.47/100        25.9/5.17/100        29.8/4.90/100        49.0/2.61/100        35.9/2.52/ 75        49.1/2.49/100        53.4/2.31/100       16.7/11.29/100       17.4/11.19/100       16.7/11.40/100       17.2/11.31/100
+P3P1_near_arcK            23.3/7.26/100        25.1/7.16/100        22.8/7.37/100        24.9/7.26/100        49.1/2.64/100        36.1/2.50/ 75        49.1/2.58/100        51.5/2.43/100       18.3/10.01/100        19.0/9.91/100        18.4/9.90/100        19.1/9.80/100
+P4a_ema                   23.4/5.06/100        25.9/4.75/100        27.6/4.86/100        30.0/4.72/100        49.9/2.49/100        37.6/2.37/ 75        50.2/2.37/100        58.7/2.13/100        21.0/9.57/100        21.7/9.47/100        21.1/9.48/100        21.8/9.37/100
+P4b_pred                  24.5/4.80/100        27.0/4.60/100        28.4/4.54/100        33.8/4.31/100        51.3/2.51/100        53.1/2.43/100        51.4/2.39/100        53.4/2.26/100        21.5/9.69/100        22.3/9.58/100        21.6/9.60/100        22.4/9.50/100
+P124_arc_ax_pred           7.8/4.25/ 25         7.2/4.40/ 25        12.8/5.51/ 50        12.6/5.61/ 50         4.6/5.16/ 25         3.2/5.22/ 12         4.5/5.50/ 25         5.8/5.56/ 25         5.2/7.82/ 25         5.0/7.77/ 25         9.4/9.54/ 50         7.5/9.59/ 44
+P5_dr                     13.3/1.76/ 25        12.5/2.54/ 25        22.4/2.12/ 50        23.8/3.05/ 50         9.8/2.61/ 25        12.4/3.05/ 25        13.4/3.10/ 38        22.3/3.70/ 50         5.4/4.32/ 25         9.3/4.31/ 25        10.2/4.91/ 50        16.7/5.13/ 50
+P5_dr_v13                 24.0/3.36/ 75        27.2/4.00/ 75        25.1/4.02/100        31.6/4.73/100        23.0/3.44/ 75        18.1/4.26/ 50        19.4/4.02/ 75        25.7/4.72/ 75        15.8/7.93/100        15.6/8.06/100        14.9/8.07/100        15.1/8.47/100
+P5b_dr_arc                15.3/1.71/ 25        12.3/2.68/ 25        24.5/1.99/ 50        22.5/3.21/ 50        10.0/2.56/ 25        11.9/3.27/ 25        18.3/2.97/ 50        20.9/3.90/ 50        55.2/2.42/100        37.5/3.39/100        54.4/2.42/100        34.4/3.74/100
+P5b_dr_arc_v13            36.7/2.08/ 75        25.8/2.84/ 50        41.6/2.47/100        32.0/3.48/ 75        36.6/2.39/ 75        13.7/2.88/ 25        31.9/2.67/ 75        35.6/3.67/ 75        48.2/4.23/100        30.5/4.89/100        32.9/4.62/100        29.0/5.39/100
+P5c_dr_arc_hk              8.3/3.16/ 25        11.1/3.69/ 25        15.1/3.53/ 50        20.5/4.31/ 50         8.1/3.31/ 25        11.0/3.85/ 25        14.7/3.79/ 50        20.1/4.55/ 50        65.3/1.10/ 75        19.5/2.58/ 50        78.0/1.22/100        34.2/3.35/100
+P5c_dr_arc_hk_v13         39.7/2.33/ 75        16.5/2.89/ 25        35.7/2.50/ 75        31.9/3.17/ 50        37.2/2.49/ 69        16.3/3.08/ 25        35.7/2.76/ 75        42.1/3.76/ 75        44.1/3.00/100        29.0/3.73/ 75        31.6/3.44/100        34.2/4.38/100
+
+## 방법 x 제어기 x 트랙 (view·외란·시드 평균) — 각 방법에 맞는 제어기로 비교
+
+# Q / base
+  corner_R1.0    ±2cm  28.4%  ±4cm  48.1%  |e_c| 4.40cm  min_ok  93.2  between  88.5  osc 1.96/s  완주 100.0%
+  corner_R1.25   ±2cm  26.9%  ±4cm  48.8%  |e_c| 4.44cm  min_ok  91.6  between  87.6  osc 0.97/s  완주 100.0%
+  scurve_R1.0    ±2cm  29.2%  ±4cm  52.4%  |e_c| 4.65cm  min_ok  87.0  between  84.4  osc 2.30/s  완주 100.0%
+  corner_R0.75   ±2cm  23.0%  ±4cm  38.7%  |e_c| 5.48cm  min_ok  88.1  between  73.9  osc 2.62/s  완주 100.0%
+
+# Q / tuned
+  corner_R1.0    ±2cm  56.0%  ±4cm  77.6%  |e_c| 2.14cm  min_ok 100.0  between 100.0  osc 0.46/s  완주 100.0%
+  corner_R1.25   ±2cm  51.6%  ±4cm  77.7%  |e_c| 2.10cm  min_ok 100.0  between 100.0  osc 0.32/s  완주 100.0%
+  scurve_R1.0    ±2cm  41.4%  ±4cm  70.4%  |e_c| 2.75cm  min_ok 100.0  between 100.0  osc 0.57/s  완주 100.0%
+  corner_R0.75   ±2cm  48.5%  ±4cm  58.6%  |e_c| 2.45cm  min_ok  81.2  between  81.2  osc 0.79/s  완주  81.2%
+
+# Q / ff1
+  corner_R1.0    ±2cm  23.2%  ±4cm  35.3%  |e_c| 9.28cm  min_ok  53.1  between  52.5  osc 0.32/s  완주 100.0%
+  corner_R1.25   ±2cm  23.9%  ±4cm  35.7%  |e_c| 8.46cm  min_ok  54.8  between  52.7  osc 0.20/s  완주 100.0%
+  scurve_R1.0    ±2cm  16.9%  ±4cm  25.4%  |e_c| 10.23cm  min_ok  42.3  between  43.6  osc 0.73/s  완주 100.0%
+  corner_R0.75   ±2cm  22.6%  ±4cm  34.7%  |e_c| 10.11cm  min_ok  51.6  between  52.3  osc 1.01/s  완주 100.0%
+
+# P1_arc / base
+  corner_R1.0    ±2cm  20.4%  ±4cm  39.8%  |e_c| 6.41cm  min_ok  75.5  between  71.9  osc 0.32/s  완주 100.0%
+  corner_R1.25   ±2cm  22.2%  ±4cm  39.6%  |e_c| 5.77cm  min_ok  80.4  between  75.3  osc 0.20/s  완주 100.0%
+  scurve_R1.0    ±2cm  21.9%  ±4cm  40.5%  |e_c| 6.94cm  min_ok  67.0  between  64.7  osc 0.50/s  완주 100.0%
+  corner_R0.75   ±2cm  19.0%  ±4cm  34.9%  |e_c| 6.90cm  min_ok  72.8  between  62.4  osc 0.80/s  완주 100.0%
+
+# P1_arc / tuned
+  corner_R1.0    ±2cm  53.7%  ±4cm  70.5%  |e_c| 2.36cm  min_ok 100.0  between 100.0  osc 0.36/s  완주 100.0%
+  corner_R1.25   ±2cm  51.7%  ±4cm  75.8%  |e_c| 2.14cm  min_ok 100.0  between 100.0  osc 0.30/s  완주 100.0%
+  scurve_R1.0    ±2cm  39.8%  ±4cm  61.8%  |e_c| 3.00cm  min_ok 100.0  between 100.0  osc 0.46/s  완주 100.0%
+  corner_R0.75   ±2cm  39.6%  ±4cm  49.7%  |e_c| 2.38cm  min_ok  68.8  between  68.8  osc 0.48/s  완주  68.8%
+
+# P1_arc / ff1
+  corner_R1.0    ±2cm  23.9%  ±4cm  36.2%  |e_c| 8.56cm  min_ok  55.3  between  53.9  osc 0.19/s  완주 100.0%
+  corner_R1.25   ±2cm  24.2%  ±4cm  36.4%  |e_c| 7.91cm  min_ok  57.0  between  54.0  osc 0.17/s  완주 100.0%
+  scurve_R1.0    ±2cm  17.1%  ±4cm  25.8%  |e_c| 9.66cm  min_ok  44.7  between  45.0  osc 0.39/s  완주 100.0%
+  corner_R0.75   ±2cm  23.4%  ±4cm  36.0%  |e_c| 9.23cm  min_ok  53.9  between  54.0  osc 0.22/s  완주 100.0%
+
+# P2a_arc_ax / base
+  corner_R1.0    ±2cm   1.5%  ±4cm   2.6%  |e_c| 5.94cm  min_ok   3.9  between   3.7  osc 3.95/s  완주   6.2%
+  corner_R1.25   ±2cm  34.4%  ±4cm  54.0%  |e_c| 4.36cm  min_ok  83.0  between  70.3  osc 5.52/s  완주 100.0%
+  scurve_R1.0    ±2cm   0.0%  ±4cm   0.0%  |e_c|  nancm  min_ok   0.0  between   0.0  osc  nan/s  완주   0.0%
+  corner_R0.75   ±2cm   0.0%  ±4cm   0.0%  |e_c|  nancm  min_ok   0.0  between   0.0  osc  nan/s  완주   0.0%
+
+# P2a_arc_ax / tuned
+  corner_R1.0    ±2cm   0.0%  ±4cm   0.0%  |e_c|  nancm  min_ok   0.0  between   0.0  osc  nan/s  완주   0.0%
+  corner_R1.25   ±2cm   9.3%  ±4cm  19.7%  |e_c| 5.80cm  min_ok  33.9  between  26.7  osc 5.07/s  완주  50.0%
+  scurve_R1.0    ±2cm   0.0%  ±4cm   0.0%  |e_c|  nancm  min_ok   0.0  between   0.0  osc  nan/s  완주   0.0%
+  corner_R0.75   ±2cm   0.0%  ±4cm   0.0%  |e_c|  nancm  min_ok   0.0  between   0.0  osc  nan/s  완주   0.0%
+
+# P2a_arc_ax / ff1
+  corner_R1.0    ±2cm   0.7%  ±4cm   1.4%  |e_c| 11.93cm  min_ok   1.7  between   2.1  osc 4.46/s  완주   6.2%
+  corner_R1.25   ±2cm  21.0%  ±4cm  30.4%  |e_c| 7.86cm  min_ok  58.0  between  55.7  osc 5.10/s  완주 100.0%
+  scurve_R1.0    ±2cm   0.0%  ±4cm   0.0%  |e_c|  nancm  min_ok   0.0  between   0.0  osc  nan/s  완주   0.0%
+  corner_R0.75   ±2cm   0.0%  ±4cm   0.0%  |e_c|  nancm  min_ok   0.0  between   0.0  osc  nan/s  완주   0.0%
+
+# P2c_arc_axh / base
+  corner_R1.0    ±2cm   0.0%  ±4cm   0.0%  |e_c|  nancm  min_ok   0.0  between   0.0  osc  nan/s  완주   0.0%
+  corner_R1.25   ±2cm  35.0%  ±4cm  62.8%  |e_c| 3.15cm  min_ok  98.9  between  87.5  osc 3.82/s  완주 100.0%
+  scurve_R1.0    ±2cm   0.0%  ±4cm   0.0%  |e_c|  nancm  min_ok   0.0  between   0.0  osc  nan/s  완주   0.0%
+  corner_R0.75   ±2cm   0.0%  ±4cm   0.0%  |e_c|  nancm  min_ok   0.0  between   0.0  osc  nan/s  완주   0.0%
+
+# P2c_arc_axh / tuned
+  corner_R1.0    ±2cm   0.0%  ±4cm   0.0%  |e_c|  nancm  min_ok   0.0  between   0.0  osc  nan/s  완주   0.0%
+  corner_R1.25   ±2cm   9.9%  ±4cm  18.3%  |e_c| 5.53cm  min_ok  35.8  between  25.2  osc 4.76/s  완주  50.0%
+  scurve_R1.0    ±2cm   0.0%  ±4cm   0.0%  |e_c|  nancm  min_ok   0.0  between   0.0  osc  nan/s  완주   0.0%
+  corner_R0.75   ±2cm   0.0%  ±4cm   0.0%  |e_c|  nancm  min_ok   0.0  between   0.0  osc  nan/s  완주   0.0%
+
+# P2c_arc_axh / ff1
+  corner_R1.0    ±2cm   0.0%  ±4cm   0.0%  |e_c|  nancm  min_ok   0.0  between   0.0  osc  nan/s  완주   0.0%
+  corner_R1.25   ±2cm  27.5%  ±4cm  49.1%  |e_c| 5.07cm  min_ok  74.7  between  67.4  osc 3.62/s  완주 100.0%
+  scurve_R1.0    ±2cm   0.0%  ±4cm   0.0%  |e_c|  nancm  min_ok   0.0  between   0.0  osc  nan/s  완주   0.0%
+  corner_R0.75   ±2cm   0.0%  ±4cm   0.0%  |e_c|  nancm  min_ok   0.0  between   0.0  osc  nan/s  완주   0.0%
+
+# P2d_arc_sm / base
+  corner_R1.0    ±2cm   3.7%  ±4cm   6.9%  |e_c| 3.61cm  min_ok  11.9  between   9.8  osc 1.22/s  완주  12.5%
+  corner_R1.25   ±2cm  35.6%  ±4cm  66.8%  |e_c| 2.97cm  min_ok  99.8  between  91.8  osc 1.83/s  완주 100.0%
+  scurve_R1.0    ±2cm   0.0%  ±4cm   0.0%  |e_c|  nancm  min_ok   0.0  between   0.0  osc  nan/s  완주   0.0%
+  corner_R0.75   ±2cm   0.0%  ±4cm   0.0%  |e_c|  nancm  min_ok   0.0  between   0.0  osc  nan/s  완주   0.0%
+
+# P2d_arc_sm / tuned
+  corner_R1.0    ±2cm   0.0%  ±4cm   0.0%  |e_c|  nancm  min_ok   0.0  between   0.0  osc  nan/s  완주   0.0%
+  corner_R1.25   ±2cm  10.3%  ±4cm  19.0%  |e_c| 5.20cm  min_ok  38.2  between  27.2  osc 1.81/s  완주  50.0%
+  scurve_R1.0    ±2cm   0.0%  ±4cm   0.0%  |e_c|  nancm  min_ok   0.0  between   0.0  osc  nan/s  완주   0.0%
+  corner_R0.75   ±2cm   0.0%  ±4cm   0.0%  |e_c|  nancm  min_ok   0.0  between   0.0  osc  nan/s  완주   0.0%
+
+# P2d_arc_sm / ff1
+  corner_R1.0    ±2cm   0.0%  ±4cm   0.0%  |e_c|  nancm  min_ok   0.0  between   0.0  osc  nan/s  완주   0.0%
+  corner_R1.25   ±2cm  27.7%  ±4cm  49.9%  |e_c| 4.84cm  min_ok  78.4  between  70.8  osc 1.64/s  완주 100.0%
+  scurve_R1.0    ±2cm   0.0%  ±4cm   0.0%  |e_c|  nancm  min_ok   0.0  between   0.0  osc  nan/s  완주   0.0%
+  corner_R0.75   ±2cm   0.0%  ±4cm   0.0%  |e_c|  nancm  min_ok   0.0  between   0.0  osc  nan/s  완주   0.0%
+
+# P2b_near3_ax / base
+  corner_R1.0    ±2cm   0.0%  ±4cm   0.0%  |e_c|  nancm  min_ok   0.0  between   0.0  osc  nan/s  완주   0.0%
+  corner_R1.25   ±2cm  21.9%  ±4cm  38.7%  |e_c| 2.61cm  min_ok  49.8  between  43.1  osc 4.80/s  완주  50.0%
+  scurve_R1.0    ±2cm   0.0%  ±4cm   0.0%  |e_c|  nancm  min_ok   0.0  between   0.0  osc  nan/s  완주   0.0%
+  corner_R0.75   ±2cm   0.0%  ±4cm   0.0%  |e_c|  nancm  min_ok   0.0  between   0.0  osc  nan/s  완주   0.0%
+
+# P2b_near3_ax / tuned
+  corner_R1.0    ±2cm   0.0%  ±4cm   0.0%  |e_c|  nancm  min_ok   0.0  between   0.0  osc  nan/s  완주   0.0%
+  corner_R1.25   ±2cm   0.0%  ±4cm   0.0%  |e_c|  nancm  min_ok   0.0  between   0.0  osc  nan/s  완주   0.0%
+  scurve_R1.0    ±2cm   0.0%  ±4cm   0.0%  |e_c|  nancm  min_ok   0.0  between   0.0  osc  nan/s  완주   0.0%
+  corner_R0.75   ±2cm   0.0%  ±4cm   0.0%  |e_c|  nancm  min_ok   0.0  between   0.0  osc  nan/s  완주   0.0%
+
+# P2b_near3_ax / ff1
+  corner_R1.0    ±2cm   0.0%  ±4cm   0.0%  |e_c|  nancm  min_ok   0.0  between   0.0  osc  nan/s  완주   0.0%
+  corner_R1.25   ±2cm  12.0%  ±4cm  20.6%  |e_c| 9.46cm  min_ok  28.2  between  28.9  osc 3.62/s  완주  75.0%
+  scurve_R1.0    ±2cm   0.0%  ±4cm   0.0%  |e_c|  nancm  min_ok   0.0  between   0.0  osc  nan/s  완주   0.0%
+  corner_R0.75   ±2cm   0.0%  ±4cm   0.0%  |e_c|  nancm  min_ok   0.0  between   0.0  osc  nan/s  완주   0.0%
+
+# P3_near / base
+  corner_R1.0    ±2cm  25.3%  ±4cm  44.6%  |e_c| 5.18cm  min_ok  84.3  between  82.4  osc 1.02/s  완주 100.0%
+  corner_R1.25   ±2cm  27.8%  ±4cm  45.1%  |e_c| 5.09cm  min_ok  85.7  between  82.2  osc 0.39/s  완주 100.0%
+  scurve_R1.0    ±2cm  25.9%  ±4cm  45.1%  |e_c| 5.67cm  min_ok  77.8  between  76.4  osc 1.01/s  완주 100.0%
+  corner_R0.75   ±2cm  27.5%  ±4cm  47.3%  |e_c| 5.33cm  min_ok  83.7  between  83.0  osc 1.49/s  완주 100.0%
+
+# P3_near / tuned
+  corner_R1.0    ±2cm  54.6%  ±4cm  74.5%  |e_c| 2.26cm  min_ok 100.0  between 100.0  osc 0.47/s  완주 100.0%
+  corner_R1.25   ±2cm  50.5%  ±4cm  73.9%  |e_c| 2.25cm  min_ok 100.0  between 100.0  osc 0.31/s  완주 100.0%
+  scurve_R1.0    ±2cm  39.2%  ±4cm  65.6%  |e_c| 2.88cm  min_ok 100.0  between 100.0  osc 0.48/s  완주 100.0%
+  corner_R0.75   ±2cm  42.9%  ±4cm  53.2%  |e_c| 2.55cm  min_ok  75.0  between  75.0  osc 0.67/s  완주  75.0%
+
+# P3_near / ff1
+  corner_R1.0    ±2cm  18.5%  ±4cm  31.6%  |e_c| 11.02cm  min_ok  47.5  between  47.7  osc 0.61/s  완주 100.0%
+  corner_R1.25   ±2cm  20.4%  ±4cm  32.8%  |e_c| 9.93cm  min_ok  48.8  between  48.0  osc 0.54/s  완주 100.0%
+  scurve_R1.0    ±2cm  13.1%  ±4cm  22.1%  |e_c| 11.93cm  min_ok  33.1  between  33.7  osc 0.76/s  완주 100.0%
+  corner_R0.75   ±2cm  15.9%  ±4cm  29.7%  |e_c| 12.30cm  min_ok  46.0  between  46.9  osc 0.76/s  완주 100.0%
+
+# P3P1_near_arcK / base
+  corner_R1.0    ±2cm  26.0%  ±4cm  37.9%  |e_c| 7.02cm  min_ok  67.1  between  63.8  osc 0.19/s  완주 100.0%
+  corner_R1.25   ±2cm  26.8%  ±4cm  39.0%  |e_c| 6.32cm  min_ok  71.7  between  65.5  osc 0.17/s  완주 100.0%
+  scurve_R1.0    ±2cm  21.3%  ±4cm  35.3%  |e_c| 7.80cm  min_ok  59.3  between  56.8  osc 0.36/s  완주 100.0%
+  corner_R0.75   ±2cm  21.9%  ±4cm  37.6%  |e_c| 7.90cm  min_ok  62.4  between  62.0  osc 0.24/s  완주 100.0%
+
+# P3P1_near_arcK / tuned
+  corner_R1.0    ±2cm  52.9%  ±4cm  70.5%  |e_c| 2.37cm  min_ok 100.0  between 100.0  osc 0.46/s  완주 100.0%
+  corner_R1.25   ±2cm  50.9%  ±4cm  74.7%  |e_c| 2.20cm  min_ok 100.0  between 100.0  osc 0.29/s  완주 100.0%
+  scurve_R1.0    ±2cm  39.3%  ±4cm  62.7%  |e_c| 2.96cm  min_ok 100.0  between 100.0  osc 0.52/s  완주 100.0%
+  corner_R0.75   ±2cm  42.7%  ±4cm  52.1%  |e_c| 2.66cm  min_ok  75.0  between  75.0  osc 0.46/s  완주  75.0%
+
+# P3P1_near_arcK / ff1
+  corner_R1.0    ±2cm  20.6%  ±4cm  34.4%  |e_c| 9.60cm  min_ok  51.1  between  50.7  osc 0.20/s  완주 100.0%
+  corner_R1.25   ±2cm  21.9%  ±4cm  34.7%  |e_c| 8.79cm  min_ok  52.4  between  50.6  osc 0.18/s  완주 100.0%
+  scurve_R1.0    ±2cm  14.1%  ±4cm  23.7%  |e_c| 10.65cm  min_ok  39.0  between  37.5  osc 0.50/s  완주 100.0%
+  corner_R0.75   ±2cm  18.2%  ±4cm  33.2%  |e_c| 10.58cm  min_ok  49.8  between  50.7  osc 0.28/s  완주 100.0%
+
+# P4a_ema / base
+  corner_R1.0    ±2cm  28.3%  ±4cm  47.5%  |e_c| 4.50cm  min_ok  92.4  between  86.1  osc 1.41/s  완주 100.0%
+  corner_R1.25   ±2cm  26.8%  ±4cm  47.6%  |e_c| 4.54cm  min_ok  89.7  between  87.0  osc 0.90/s  완주 100.0%
+  scurve_R1.0    ±2cm  29.0%  ±4cm  52.4%  |e_c| 4.72cm  min_ok  85.3  between  82.8  osc 1.54/s  완주 100.0%
+  corner_R0.75   ±2cm  22.7%  ±4cm  37.7%  |e_c| 5.63cm  min_ok  84.9  between  70.5  osc 2.17/s  완주 100.0%
+
+# P4a_ema / tuned
+  corner_R1.0    ±2cm  57.1%  ±4cm  78.3%  |e_c| 2.12cm  min_ok 100.0  between 100.0  osc 0.34/s  완주 100.0%
+  corner_R1.25   ±2cm  51.6%  ±4cm  78.7%  |e_c| 2.10cm  min_ok 100.0  between 100.0  osc 0.17/s  완주 100.0%
+  scurve_R1.0    ±2cm  43.6%  ±4cm  71.8%  |e_c| 2.68cm  min_ok 100.0  between 100.0  osc 0.37/s  완주 100.0%
+  corner_R0.75   ±2cm  44.0%  ±4cm  54.8%  |e_c| 2.48cm  min_ok  75.0  between  75.0  osc 0.55/s  완주  75.0%
+
+# P4a_ema / ff1
+  corner_R1.0    ±2cm  23.1%  ±4cm  35.3%  |e_c| 9.24cm  min_ok  53.2  between  52.3  osc 0.23/s  완주 100.0%
+  corner_R1.25   ±2cm  23.6%  ±4cm  35.7%  |e_c| 8.43cm  min_ok  54.9  between  52.7  osc 0.18/s  완주 100.0%
+  scurve_R1.0    ±2cm  16.8%  ±4cm  25.4%  |e_c| 10.16cm  min_ok  42.4  between  43.5  osc 0.66/s  완주 100.0%
+  corner_R0.75   ±2cm  22.2%  ±4cm  34.7%  |e_c| 10.06cm  min_ok  51.7  between  52.1  osc 0.42/s  완주 100.0%
+
+# P4b_pred / base
+  corner_R1.0    ±2cm  29.1%  ±4cm  48.5%  |e_c| 4.24cm  min_ok  94.8  between  90.9  osc 1.88/s  완주 100.0%
+  corner_R1.25   ±2cm  27.3%  ±4cm  49.6%  |e_c| 4.31cm  min_ok  93.9  between  88.5  osc 1.05/s  완주 100.0%
+  scurve_R1.0    ±2cm  30.3%  ±4cm  53.1%  |e_c| 4.49cm  min_ok  89.2  between  86.0  osc 2.29/s  완주 100.0%
+  corner_R0.75   ±2cm  27.1%  ±4cm  42.1%  |e_c| 5.20cm  min_ok  89.3  between  76.7  osc 2.69/s  완주 100.0%
+
+# P4b_pred / tuned
+  corner_R1.0    ±2cm  55.5%  ±4cm  75.3%  |e_c| 2.16cm  min_ok 100.0  between 100.0  osc 0.70/s  완주 100.0%
+  corner_R1.25   ±2cm  51.9%  ±4cm  75.6%  |e_c| 2.12cm  min_ok 100.0  between 100.0  osc 0.42/s  완주 100.0%
+  scurve_R1.0    ±2cm  40.3%  ±4cm  65.2%  |e_c| 2.85cm  min_ok 100.0  between 100.0  osc 0.73/s  완주 100.0%
+  corner_R0.75   ±2cm  61.4%  ±4cm  71.8%  |e_c| 2.47cm  min_ok 100.0  between 100.0  osc 1.00/s  완주 100.0%
+
+# P4b_pred / ff1
+  corner_R1.0    ±2cm  23.6%  ±4cm  35.5%  |e_c| 9.34cm  min_ok  52.9  between  52.6  osc 0.67/s  완주 100.0%
+  corner_R1.25   ±2cm  24.2%  ±4cm  35.9%  |e_c| 8.50cm  min_ok  54.6  between  52.7  osc 0.34/s  완주 100.0%
+  scurve_R1.0    ±2cm  17.1%  ±4cm  25.4%  |e_c| 10.35cm  min_ok  42.0  between  43.6  osc 1.03/s  완주 100.0%
+  corner_R0.75   ±2cm  22.9%  ±4cm  34.9%  |e_c| 10.19cm  min_ok  51.5  between  52.5  osc 1.47/s  완주 100.0%
+
+# P124_arc_ax_pred / base
+  corner_R1.0    ±2cm  11.4%  ±4cm  16.5%  |e_c| 6.60cm  min_ok  28.4  between  27.2  osc 4.74/s  완주  50.0%
+  corner_R1.25   ±2cm  28.9%  ±4cm  49.7%  |e_c| 4.42cm  min_ok  87.3  between  71.1  osc 5.58/s  완주 100.0%
+  scurve_R1.0    ±2cm   0.0%  ±4cm   0.0%  |e_c|  nancm  min_ok   0.0  between   0.0  osc  nan/s  완주   0.0%
+  corner_R0.75   ±2cm   0.0%  ±4cm   0.0%  |e_c|  nancm  min_ok   0.0  between   0.0  osc  nan/s  완주   0.0%
+
+# P124_arc_ax_pred / tuned
+  corner_R1.0    ±2cm   0.0%  ±4cm   0.0%  |e_c|  nancm  min_ok   0.0  between   0.0  osc  nan/s  완주   0.0%
+  corner_R1.25   ±2cm  18.2%  ±4cm  38.1%  |e_c| 5.38cm  min_ok  64.4  between  52.7  osc 6.11/s  완주  87.5%
+  scurve_R1.0    ±2cm   0.0%  ±4cm   0.0%  |e_c|  nancm  min_ok   0.0  between   0.0  osc  nan/s  완주   0.0%
+  corner_R0.75   ±2cm   0.0%  ±4cm   0.0%  |e_c|  nancm  min_ok   0.0  between   0.0  osc  nan/s  완주   0.0%
+
+# P124_arc_ax_pred / ff1
+  corner_R1.0    ±2cm   6.7%  ±4cm   9.9%  |e_c| 11.51cm  min_ok  12.9  between  14.7  osc 4.59/s  완주  43.8%
+  corner_R1.25   ±2cm  20.5%  ±4cm  29.3%  |e_c| 7.82cm  min_ok  57.3  between  53.4  osc 5.29/s  완주 100.0%
+  scurve_R1.0    ±2cm   0.0%  ±4cm   0.0%  |e_c|  nancm  min_ok   0.0  between   0.0  osc  nan/s  완주   0.0%
+  corner_R0.75   ±2cm   0.0%  ±4cm   0.0%  |e_c|  nancm  min_ok   0.0  between   0.0  osc  nan/s  완주   0.0%
+
+# P5_dr / base
+  corner_R1.0    ±2cm  22.8%  ±4cm  39.9%  |e_c| 2.66cm  min_ok  46.9  between  45.6  osc 0.48/s  완주  50.0%
+  corner_R1.25   ±2cm  49.3%  ±4cm  88.4%  |e_c| 2.33cm  min_ok  97.0  between  91.3  osc 0.25/s  완주 100.0%
+  scurve_R1.0    ±2cm   0.0%  ±4cm   0.0%  |e_c|  nancm  min_ok   0.0  between   0.0  osc  nan/s  완주   0.0%
+  corner_R0.75   ±2cm   0.0%  ±4cm   0.0%  |e_c|  nancm  min_ok   0.0  between   0.0  osc  nan/s  완주   0.0%
+
+# P5_dr / tuned
+  corner_R1.0    ±2cm  14.3%  ±4cm  22.8%  |e_c| 3.77cm  min_ok  31.9  between  29.3  osc 0.54/s  완주  37.5%
+  corner_R1.25   ±2cm  43.6%  ±4cm  73.1%  |e_c| 3.02cm  min_ok  91.9  between  86.6  osc 0.41/s  완주 100.0%
+  scurve_R1.0    ±2cm   0.0%  ±4cm   0.0%  |e_c|  nancm  min_ok   0.0  between   0.0  osc  nan/s  완주   0.0%
+  corner_R0.75   ±2cm   0.0%  ±4cm   0.0%  |e_c|  nancm  min_ok   0.0  between   0.0  osc  nan/s  완주   0.0%
+
+# P5_dr / ff1
+  corner_R1.0    ±2cm  12.4%  ±4cm  23.5%  |e_c| 5.51cm  min_ok  37.7  between  35.9  osc 0.91/s  완주  50.0%
+  corner_R1.25   ±2cm  29.1%  ±4cm  54.9%  |e_c| 4.42cm  min_ok  87.4  between  81.3  osc 0.80/s  완주 100.0%
+  scurve_R1.0    ±2cm   0.0%  ±4cm   0.0%  |e_c|  nancm  min_ok   0.0  between   0.0  osc  nan/s  완주   0.0%
+  corner_R0.75   ±2cm   0.0%  ±4cm   0.0%  |e_c|  nancm  min_ok   0.0  between   0.0  osc  nan/s  완주   0.0%
+
+# P5_dr_v13 / base
+  corner_R1.0    ±2cm  30.6%  ±4cm  53.8%  |e_c| 3.77cm  min_ok  96.0  between  92.0  osc 0.37/s  완주 100.0%
+  corner_R1.25   ±2cm  34.9%  ±4cm  62.7%  |e_c| 3.28cm  min_ok  97.6  between  92.0  osc 0.25/s  완주 100.0%
+  scurve_R1.0    ±2cm  31.3%  ±4cm  51.8%  |e_c| 4.80cm  min_ok  80.9  between  78.2  osc 0.78/s  완주 100.0%
+  corner_R0.75   ±2cm  11.3%  ±4cm  21.8%  |e_c| 4.84cm  min_ok  45.1  between  44.5  osc 0.37/s  완주  50.0%
+
+# P5_dr_v13 / tuned
+  corner_R1.0    ±2cm  21.7%  ±4cm  41.3%  |e_c| 3.82cm  min_ok  70.9  between  64.8  osc 0.37/s  완주  75.0%
+  corner_R1.25   ±2cm  34.8%  ±4cm  63.1%  |e_c| 3.41cm  min_ok  93.8  between  87.8  osc 0.37/s  완주 100.0%
+  scurve_R1.0    ±2cm  29.7%  ±4cm  49.9%  |e_c| 5.00cm  min_ok  77.4  between  72.6  osc 0.84/s  완주 100.0%
+  corner_R0.75   ±2cm   0.0%  ±4cm   0.0%  |e_c|  nancm  min_ok   0.0  between   0.0  osc  nan/s  완주   0.0%
+
+# P5_dr_v13 / ff1
+  corner_R1.0    ±2cm  13.3%  ±4cm  29.5%  |e_c| 7.66cm  min_ok  56.9  between  53.3  osc 0.91/s  완주 100.0%
+  corner_R1.25   ±2cm  17.7%  ±4cm  33.2%  |e_c| 6.29cm  min_ok  71.2  between  61.8  osc 0.78/s  완주 100.0%
+  scurve_R1.0    ±2cm  20.7%  ±4cm  32.1%  |e_c| 8.86cm  min_ok  47.3  between  49.0  osc 1.01/s  완주 100.0%
+  corner_R0.75   ±2cm   9.7%  ±4cm  26.4%  |e_c| 9.72cm  min_ok  47.2  between  44.8  osc 1.07/s  완주 100.0%
+
+# P5b_dr_arc / base
+  corner_R1.0    ±2cm  22.4%  ±4cm  38.1%  |e_c| 2.73cm  min_ok  46.5  between  43.9  osc 0.27/s  완주  50.0%
+  corner_R1.25   ±2cm  52.1%  ±4cm  83.2%  |e_c| 2.33cm  min_ok  95.1  between  91.0  osc 0.22/s  완주 100.0%
+  scurve_R1.0    ±2cm   0.0%  ±4cm   0.0%  |e_c|  nancm  min_ok   0.0  between   0.0  osc  nan/s  완주   0.0%
+  corner_R0.75   ±2cm   0.0%  ±4cm   0.0%  |e_c|  nancm  min_ok   0.0  between   0.0  osc  nan/s  완주   0.0%
+
+# P5b_dr_arc / tuned
+  corner_R1.0    ±2cm  19.3%  ±4cm  29.7%  |e_c| 3.70cm  min_ok  43.8  between  38.3  osc 0.27/s  완주  50.0%
+  corner_R1.25   ±2cm  41.9%  ±4cm  71.9%  |e_c| 3.04cm  min_ok  92.1  between  82.6  osc 0.25/s  완주 100.0%
+  scurve_R1.0    ±2cm   0.0%  ±4cm   0.0%  |e_c|  nancm  min_ok   0.0  between   0.0  osc  nan/s  완주   0.0%
+  corner_R0.75   ±2cm   0.0%  ±4cm   0.0%  |e_c|  nancm  min_ok   0.0  between   0.0  osc  nan/s  완주   0.0%
+
+# P5b_dr_arc / ff1
+  corner_R1.0    ±2cm  48.6%  ±4cm  66.7%  |e_c| 2.81cm  min_ok 100.0  between 100.0  osc 0.23/s  완주 100.0%
+  corner_R1.25   ±2cm  47.6%  ±4cm  75.1%  |e_c| 2.62cm  min_ok 100.0  between 100.0  osc 0.17/s  완주 100.0%
+  scurve_R1.0    ±2cm  37.8%  ±4cm  61.4%  |e_c| 3.45cm  min_ok  96.9  between  96.1  osc 0.42/s  완주 100.0%
+  corner_R0.75   ±2cm  47.6%  ±4cm  67.2%  |e_c| 3.08cm  min_ok  96.4  between  94.6  osc 0.26/s  완주 100.0%
+
+# P5b_dr_arc_v13 / base
+  corner_R1.0    ±2cm  47.4%  ±4cm  76.4%  |e_c| 2.65cm  min_ok  94.9  between  91.3  osc 0.30/s  완주 100.0%
+  corner_R1.25   ±2cm  49.6%  ±4cm  81.7%  |e_c| 2.44cm  min_ok  98.0  between  91.4  osc 0.26/s  완주 100.0%
+  scurve_R1.0    ±2cm  30.3%  ±4cm  53.5%  |e_c| 3.06cm  min_ok  71.0  between  69.4  osc 0.40/s  완주  75.0%
+  corner_R0.75   ±2cm   8.8%  ±4cm  17.3%  |e_c| 2.71cm  min_ok  25.0  between  24.3  osc 0.21/s  완주  25.0%
+
+# P5b_dr_arc_v13 / tuned
+  corner_R1.0    ±2cm  35.2%  ±4cm  56.2%  |e_c| 2.81cm  min_ok  70.6  between  64.6  osc 0.24/s  완주  75.0%
+  corner_R1.25   ±2cm  51.6%  ±4cm  77.3%  |e_c| 2.65cm  min_ok  93.1  between  89.9  osc 0.26/s  완주 100.0%
+  scurve_R1.0    ±2cm  31.0%  ±4cm  49.9%  |e_c| 3.34cm  min_ok  69.1  between  63.9  osc 0.39/s  완주  75.0%
+  corner_R0.75   ±2cm   0.0%  ±4cm   0.0%  |e_c|  nancm  min_ok   0.0  between   0.0  osc  nan/s  완주   0.0%
+
+# P5b_dr_arc_v13 / ff1
+  corner_R1.0    ±2cm  35.8%  ±4cm  53.8%  |e_c| 4.42cm  min_ok  89.8  between  82.9  osc 0.24/s  완주 100.0%
+  corner_R1.25   ±2cm  36.6%  ±4cm  54.4%  |e_c| 3.94cm  min_ok  95.7  between  91.3  osc 0.21/s  완주 100.0%
+  scurve_R1.0    ±2cm  33.5%  ±4cm  48.0%  |e_c| 5.75cm  min_ok  75.7  between  73.4  osc 0.57/s  완주 100.0%
+  corner_R0.75   ±2cm  34.7%  ±4cm  53.3%  |e_c| 5.02cm  min_ok  80.1  between  76.7  osc 0.28/s  완주 100.0%
+
+# P5c_dr_arc_hk / base
+  corner_R1.0    ±2cm  17.3%  ±4cm  28.1%  |e_c| 4.15cm  min_ok  40.4  between  35.2  osc 0.29/s  완주  50.0%
+  corner_R1.25   ±2cm  37.8%  ±4cm  60.5%  |e_c| 3.56cm  min_ok  89.5  between  76.9  osc 0.24/s  완주 100.0%
+  scurve_R1.0    ±2cm   0.0%  ±4cm   0.0%  |e_c|  nancm  min_ok   0.0  between   0.0  osc  nan/s  완주   0.0%
+  corner_R0.75   ±2cm   0.0%  ±4cm   0.0%  |e_c|  nancm  min_ok   0.0  between   0.0  osc  nan/s  완주   0.0%
+
+# P5c_dr_arc_hk / tuned
+  corner_R1.0    ±2cm  16.6%  ±4cm  24.6%  |e_c| 4.51cm  min_ok  39.7  between  33.9  osc 0.27/s  완주  50.0%
+  corner_R1.25   ±2cm  37.4%  ±4cm  61.7%  |e_c| 3.71cm  min_ok  87.6  between  75.2  osc 0.24/s  완주 100.0%
+  scurve_R1.0    ±2cm   0.0%  ±4cm   0.0%  |e_c|  nancm  min_ok   0.0  between   0.0  osc  nan/s  완주   0.0%
+  corner_R0.75   ±2cm   0.0%  ±4cm   0.0%  |e_c|  nancm  min_ok   0.0  between   0.0  osc  nan/s  완주   0.0%
+
+# P5c_dr_arc_hk / ff1
+  corner_R1.0    ±2cm  62.3%  ±4cm  82.1%  |e_c| 1.95cm  min_ok 100.0  between  97.1  osc 0.23/s  완주 100.0%
+  corner_R1.25   ±2cm  68.8%  ±4cm  84.9%  |e_c| 1.80cm  min_ok 100.0  between 100.0  osc 0.20/s  완주 100.0%
+  scurve_R1.0    ±2cm  40.5%  ±4cm  60.1%  |e_c| 2.31cm  min_ok  73.4  between  70.1  osc 0.41/s  완주  75.0%
+  corner_R0.75   ±2cm  25.5%  ±4cm  38.4%  |e_c| 2.43cm  min_ok  48.3  between  46.9  osc 0.26/s  완주  50.0%
+
+# P5c_dr_arc_hk_v13 / base
+  corner_R1.0    ±2cm  42.9%  ±4cm  53.2%  |e_c| 2.67cm  min_ok  70.4  between  60.7  osc 0.75/s  완주  75.0%
+  corner_R1.25   ±2cm  58.1%  ±4cm  71.1%  |e_c| 2.66cm  min_ok  92.1  between  89.7  osc 0.50/s  완주 100.0%
+  scurve_R1.0    ±2cm  22.8%  ±4cm  35.3%  |e_c| 2.53cm  min_ok  50.0  between  45.0  osc 0.82/s  완주  50.0%
+  corner_R0.75   ±2cm   0.0%  ±4cm   0.0%  |e_c|  nancm  min_ok   0.0  between   0.0  osc  nan/s  완주   0.0%
+
+# P5c_dr_arc_hk_v13 / tuned
+  corner_R1.0    ±2cm  41.9%  ±4cm  52.1%  |e_c| 2.92cm  min_ok  70.2  between  59.4  osc 0.38/s  완주  75.0%
+  corner_R1.25   ±2cm  57.9%  ±4cm  70.1%  |e_c| 2.83cm  min_ok  91.6  between  84.1  osc 0.35/s  완주 100.0%
+  scurve_R1.0    ±2cm  31.4%  ±4cm  44.1%  |e_c| 3.41cm  min_ok  62.3  between  54.0  osc 0.67/s  완주  68.8%
+  corner_R0.75   ±2cm   0.0%  ±4cm   0.0%  |e_c|  nancm  min_ok   0.0  between   0.0  osc  nan/s  완주   0.0%
+
+# P5c_dr_arc_hk_v13 / ff1
+  corner_R1.0    ±2cm  37.8%  ±4cm  63.2%  |e_c| 3.40cm  min_ok  99.9  between  93.4  osc 0.26/s  완주 100.0%
+  corner_R1.25   ±2cm  39.6%  ±4cm  69.1%  |e_c| 3.02cm  min_ok 100.0  between  97.0  osc 0.24/s  완주 100.0%
+  scurve_R1.0    ±2cm  34.8%  ±4cm  54.4%  |e_c| 4.35cm  min_ok  87.5  between  81.9  osc 0.53/s  완주 100.0%
+  corner_R0.75   ±2cm  26.7%  ±4cm  47.0%  |e_c| 3.80cm  min_ok  71.9  between  68.3  osc 0.28/s  완주  75.0%
+
+## R0.75 완주율 (극한)
+Q                  base 100.0%  tuned  81.2%  ff1 100.0%
+P1_arc             base 100.0%  tuned  68.8%  ff1 100.0%
+P2a_arc_ax         base   0.0%  tuned   0.0%  ff1   0.0%
+P2c_arc_axh        base   0.0%  tuned   0.0%  ff1   0.0%
+P2d_arc_sm         base   0.0%  tuned   0.0%  ff1   0.0%
+P2b_near3_ax       base   0.0%  tuned   0.0%  ff1   0.0%
+P3_near            base 100.0%  tuned  75.0%  ff1 100.0%
+P3P1_near_arcK     base 100.0%  tuned  75.0%  ff1 100.0%
+P4a_ema            base 100.0%  tuned  75.0%  ff1 100.0%
+P4b_pred           base 100.0%  tuned 100.0%  ff1 100.0%
+P124_arc_ax_pred   base   0.0%  tuned   0.0%  ff1   0.0%
+P5_dr              base   0.0%  tuned   0.0%  ff1   0.0%
+P5_dr_v13          base  50.0%  tuned   0.0%  ff1 100.0%
+P5b_dr_arc         base   0.0%  tuned   0.0%  ff1 100.0%
+P5b_dr_arc_v13     base  25.0%  tuned   0.0%  ff1 100.0%
+P5c_dr_arc_hk      base   0.0%  tuned   0.0%  ff1  50.0%
+P5c_dr_arc_hk_v13  base   0.0%  tuned   0.0%  ff1  75.0%

@@ -1,0 +1,5 @@
+results/ctrl/runs.csv
+results/bias/sweep.json
+__pycache__/
+results/percep/runs.csv
+results/redesign/runs.csv
