@@ -5,5 +5,6 @@ from launch.actions import ExecuteProcess
 
 def generate_launch_description():
     topics = ['/camera/image_raw', '/scan', '/perception/lane', '/perception/scene',
-              '/lidar/obstacle', '/lidar/walls', '/mission/cmd', '/drive', '/drive/output_us']
+              '/lidar/obstacle', '/lidar/walls', '/mission/cmd', '/drive', '/drive/output_us',
+              '/control/in_corner', '/mission/target_line']
     return LaunchDescription([ExecuteProcess(cmd=['ros2', 'bag', 'record'] + topics, output='screen')])
