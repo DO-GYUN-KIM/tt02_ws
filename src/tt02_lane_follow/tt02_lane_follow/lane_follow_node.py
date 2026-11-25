@@ -55,6 +55,7 @@ class LaneFollowNode(Node):
         P("controller", "PP2")            # PP0 / PP1 / PP2 / PP2f / S  (시뮬레이션 비교 결과 보고 고름)
         P("v_set", 0.6)
         P("timeout_s", 0.3)
+        P("enc_timeout_s", 0.5)           # 엔코더 메시지가 이만큼 끊기면 경고 + 속도 0
         P("tau_cam", 0.10)                # 영상 지연 [s] 실측해서 넣기
         # 영상 촬영 시각을 무엇으로 볼지. receive = 받은 시각 - tau_cam (기본),
         # header = 카메라가 찍은 stamp. usb_cam stamp에 일정한 어긋남(11-24 약 0.38 s)이 있어 확인 전엔 receive [기록 10-19]
@@ -87,6 +88,7 @@ class LaneFollowNode(Node):
         self.spd = SpeedFromCount()
         self.v_meas = 0.0
         self.t_last_pts = 0.0
+        self.t_enc = None                 # 마지막 엔코더 메시지 시각
         qos = QoSProfile(depth=1, reliability=ReliabilityPolicy.BEST_EFFORT, history=HistoryPolicy.KEEP_LAST)
         self.create_subscription(PointCloud2, "/lane/points", self.on_points, qos)
         self.create_subscription(Float32MultiArray, "/encoder/hz", self.on_enc, 10)
@@ -102,6 +104,7 @@ class LaneFollowNode(Node):
 
     def on_enc(self, m):
         if len(m.data) >= 3:
+            self.t_enc = self.now()
             self.v_meas = self.spd.update(float(m.data[2]), self.now())
 
     def on_side(self, m):
@@ -126,6 +129,12 @@ class LaneFollowNode(Node):
         if abs(self.F.last[0]) > float(self.get_parameter("steer_slow_frac").value) * dmax:
             v_set = min(v_set, float(self.get_parameter("v_steer").value))
         d, v, info = self.F.on_frame(pts, t_img, t_now, self.v_meas, v_set)
+        # 엔코더가 없으면 차가 움직인 만큼 차선 위치를 못 옮겨서 코너에서 거의 실패한다 [시뮬 11-25: 40회 중 39회].
+        enc_ok = self.t_enc is not None and t_now - self.t_enc < float(self.get_parameter("enc_timeout_s").value)
+        if not enc_ok:
+            self.get_logger().warn("/encoder/hz 가 안 들어옴: 엔코더 노드(song2 encoder_node)를 켜야 함. 속도 0으로 둠",
+                                   throttle_duration_sec=2.0)
+            v = 0.0
         if not self.get_parameter("enable").value:
             v = 0.0
         self.t_last_pts = t_now
