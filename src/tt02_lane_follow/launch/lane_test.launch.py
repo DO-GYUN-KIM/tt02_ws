@@ -40,7 +40,8 @@ def generate_launch_description():
         Node(package="tt02_lane_follow", executable="lane_to_drive_node", name="lane_to_drive",
              parameters=[cfg], condition=IfCondition(drive_on)),
         Node(package="tt02_drive", executable="drive_node", name="drive",
-             parameters=[bring, {"dry_run": dry_run}, drive_over], condition=IfCondition(drive_on)),
+             parameters=[bring, {"dry_run": dry_run}] + ([drive_over] if drive_over else []),
+             condition=IfCondition(drive_on)),
         Node(package="tt02_drive", executable="cmd_mux_node", name="cmd_mux",
              parameters=[bring], condition=IfCondition(drive_on)),
     ])

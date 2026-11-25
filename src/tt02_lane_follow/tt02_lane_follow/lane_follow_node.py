@@ -9,7 +9,7 @@
 출력
   /lane_follow/steer_rad   std_msgs/Float32  조향각 명령 [rad], + = 왼쪽
   /lane_follow/speed_mps   std_msgs/Float32  속도 명령 [m/s]
-  /lane_follow/debug       std_msgs/Float32MultiArray [e0, psi0, k0, k1, k_far, Ld, mode_code]
+  /lane_follow/debug       std_msgs/Float32MultiArray [e0, psi0, k0, k1, k_far, Ld, mode_code, v_enc, v_set_eff]
   ※ 기존 drive_node의 입력 토픽·형식은 이 PC에서 확인하지 못했다 [미확인]. Jetson 코드 확인 뒤 출력부만 맞춘다.
      µs 변환(조향 1345/1600(1561)/1840, 스로틀 PCA9685)은 기존 drive_node 몫으로 둔다.
 
@@ -65,6 +65,10 @@ class LaneFollowNode(Node):
         P("lpf_tau", 0.06)
         P("ff_gain", 0.5); P("ds_far", 0.5)
         P("a_lat_max", 1.2); P("v_min", 0.35)
+        P("accel", 0.8); P("decel", 1.5)          # 속도 명령 변화 한계 [m/s^2]
+        # 조향 기준 감속: 조향이 최대의 steer_slow_frac를 넘으면 목표 속도를 v_steer로 내린다.
+        # 곡률 추정이 틀려도 차가 실제로 많이 꺾고 있으면 느려지게 하는 안전장치.
+        P("steer_slow_frac", 0.7); P("v_steer", 0.45)
         P("lane_width", 0.52); P("gate", 0.12); P("hold_s", 1.0)
         g = lambda n: self.get_parameter(n).value
         name = g("controller")
@@ -76,7 +80,8 @@ class LaneFollowNode(Node):
                 delay_comp=name != "PP0", tau_cam=g("tau_cam"), tau_act=g("tau_act"),
                 lpf_tau=0.0 if name == "PP0" else g("lpf_tau"),
                 ff_on=name in ("PP2", "PP2f"), ff_gain=g("ff_gain"), ds_far=g("ds_far"),
-                slow_on=name == "PP2", a_lat_max=g("a_lat_max"), v_min=g("v_min")))
+                slow_on=name == "PP2", a_lat_max=g("a_lat_max"), v_min=g("v_min"),
+                accel=g("accel"), decel=g("decel")))
         self.F = LaneFollower(ctrl, LaneParams(lane_width=g("lane_width"), gate=g("gate"), hold_s=g("hold_s")),
                               tau_act=g("tau_act"))
         self.spd = SpeedFromCount()
@@ -116,6 +121,10 @@ class LaneFollowNode(Node):
         pts = np.array([[p[0], p[1]] for p in point_cloud2.read_points(msg, field_names=("x", "y"), skip_nans=True)],
                        dtype=float).reshape(-1, 2)
         v_set = float(self.get_parameter("v_set").value)
+        # 조향 기준 감속: 직전에 낸 조향이 크면 목표 속도부터 낮춘다 (곡률 감속과 함께 둘 중 느린 쪽)
+        dmax = float(self.get_parameter("delta_max").value)
+        if abs(self.F.last[0]) > float(self.get_parameter("steer_slow_frac").value) * dmax:
+            v_set = min(v_set, float(self.get_parameter("v_steer").value))
         d, v, info = self.F.on_frame(pts, t_img, t_now, self.v_meas, v_set)
         if not self.get_parameter("enable").value:
             v = 0.0
@@ -124,7 +133,8 @@ class LaneFollowNode(Node):
         self.pub_v.publish(Float32(data=float(v)))
         lp = info.get("lp", np.zeros(4))
         self.pub_dbg.publish(Float32MultiArray(data=[float(x) for x in lp] + [float(info.get("k_far", 0.0)),
-                                                     float(info.get("Ld", 0.0)), float(MODE_CODE.get(info["mode"], -1))]))
+                                                     float(info.get("Ld", 0.0)), float(MODE_CODE.get(info["mode"], -1)),
+                                                     float(self.v_meas), float(v_set)]))
 
     def watchdog(self):
         if self.now() - self.t_last_pts > float(self.get_parameter("timeout_s").value):

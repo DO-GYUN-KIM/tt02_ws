@@ -1,20 +1,28 @@
-"""lane_follow 출력 -> 기존 drive 입력(/drive_auto, AckermannDriveStamped) 연결 노드. 2026-11-25 실차 1차 시험용.
+"""lane_follow 출력 -> 기존 drive 입력(/drive_auto, AckermannDriveStamped) 연결 + 속도 제어. 2026-11-25.
 
 입력
   /lane_follow/steer_rad  std_msgs/Float32  조향각 [rad], + = 왼쪽
-  /lane_follow/speed_mps  std_msgs/Float32  속도 명령. 0이면 정지, 0보다 크면 "달려라"
+  /lane_follow/speed_mps  std_msgs/Float32  목표 속도 [m/s] (0이면 정지)
+  /encoder/hz             std_msgs/Float32MultiArray [hz, 마지막 에지 후 s, 누적 카운트]
 출력
-  /drive_auto  ackermann_msgs/AckermannDriveStamped -> cmd_mux -> /drive -> drive_node(µs 변환)
-  /lane_to_drive/state  std_msgs/Float32MultiArray [보낸 조향 rad, 보낸 스로틀 µs(0=정지), 입력 나이 s]
+  /drive_auto             ackermann_msgs/AckermannDriveStamped -> cmd_mux -> /drive -> drive_node(µs 출력)
+  /lane_to_drive/state    std_msgs/Float32MultiArray
+                          [조향 rad, 스로틀 µs, 목표 v, 엔코더 v, 적분항 µs, 입력 나이 s, 고장코드]
+                          고장코드 0 정상 / 1 조향 입력 끊김 / 2 엔코더 끊김 / 3 스로틀 주는데 안 움직임 / 4 과속
 
-왜 이렇게 했나
-  - 조향 rad -> µs 변환, 타임아웃 0.3 s 중립, 스로틀 상한, 방향 전환 중립은 기존 drive_node가 이미 한다 (1차 대회에서 사용).
-    그래서 이 노드는 값을 옮겨 주기만 한다.
-  - 오늘은 속도 맞추기(엔코더) 대신 스로틀 µs 하나로 고정한다 (한 번에 한 가지만 시험).
-    drive_node의 "µs 직접 지정" 방식(speed>0, acceleration=µs)을 쓴다. 상한 throttle_max_us는 그대로 걸린다.
-  - 입력이 timeout_s 넘게 끊기면 아무것도 보내지 않는다 -> drive_node 타임아웃으로 중립.
+속도 제어 (speed_mode: pi)
+  스로틀 µs = us_start + kp*(목표-실측) + 적분. us_start는 "바닥에서 겨우 움직이는 µs"로 둔다.
+  엔코더 속도 = 0.1 s 카운트 차분, 1 카운트 = k0 + k1*v mm (11-24 녹화에서 구함 [측정]).
+  speed_mode: fixed 로 두면 예전처럼 run_throttle_us 한 값만 낸다 (제어 끔).
 
-모든 숫자는 config/lane_test.yaml에 있다.
+안전 (상한 µs 대신 '속도'와 '응답'으로 막는다)
+  - 목표 속도 상한 v_max_cmd, 실측 속도가 v_fault를 넘으면 즉시 중립 + 래치 (사람이 다시 켜야 함)
+  - 스로틀이 us_start+stall_us 이상인데 enc 속도가 stall_v 아래로 stall_s 넘게 유지되면 중립 + 래치
+    (엔코더가 끊기거나 바퀴가 헛돌 때 적분이 µs를 계속 올리는 것을 막는다)
+  - 엔코더 메시지가 enc_timeout_s 넘게 없으면 중립 (래치 아님)
+  - 적분항 상한 i_max_us, µs 변화 속도 상한 us_rate
+  - 조향 입력이 timeout_s 넘게 없으면 아무것도 안 보냄 -> drive_node 타임아웃으로 중립
+모든 숫자는 config/lane_test.yaml.
 """
 import rclpy
 from rclpy.node import Node
@@ -22,23 +30,60 @@ from ackermann_msgs.msg import AckermannDriveStamped
 from std_msgs.msg import Float32, Float32MultiArray
 
 
+class SpeedFromCount:
+    """누적 카운트 -> m/s. 1 카운트 = k0 + k1*v [m] (속도가 빠를수록 카운트를 적게 셈, 11-24 [측정])."""
+
+    def __init__(self, k0, k1, win):
+        self.k0, self.k1, self.win = k0, k1, win
+        self.c_prev = None; self.t_prev = None; self.v = 0.0
+
+    def update(self, count, t):
+        if self.c_prev is None or count < self.c_prev:
+            self.c_prev, self.t_prev = count, t; return self.v
+        dt = t - self.t_prev
+        if dt >= self.win:
+            dc = max(0.0, count - self.c_prev)
+            self.v = self.k0 * dc / max(dt - self.k1 * dc, 1e-3)
+            self.c_prev, self.t_prev = count, t
+        return self.v
+
+
 class LaneToDrive(Node):
     def __init__(self):
         super().__init__("lane_to_drive")
         P = self.declare_parameter
-        P("neutral_us", 1560.0)        # 스로틀 중립 (drive와 같은 값)
-        P("run_throttle_us", 1560.0)   # 달릴 때 스로틀 µs. 중립 이하면 바퀴가 안 돈다
-        P("steer_sign", 1.0)           # 조향 방향이 반대로 나오면 -1.0
-        P("steer_trim_rad", 0.0)       # 직진인데 한쪽으로 쏠리면 보정 (+ = 왼쪽)
+        P("speed_mode", "pi")          # pi = 엔코더로 속도 맞춤 / fixed = run_throttle_us 고정
+        P("neutral_us", 1560.0)
+        P("run_throttle_us", 1560.0)   # fixed 모드에서 쓰는 µs
+        P("us_start", 1640.0)          # 바닥에서 겨우 움직이는 µs [기록 10-14] -> 오늘 4단계에서 확인
+        P("kp_us", 120.0)              # µs per (m/s) [가정]
+        P("ki_us", 150.0)              # µs per (m/s·s) [가정]
+        P("i_max_us", 40.0)            # 적분항 상한 [µs]
+        P("us_rate", 300.0)            # µs 변화 속도 상한 [µs/s]
+        P("enc_k0", 0.00294); P("enc_k1", 0.00042); P("enc_win_s", 0.1)   # [측정 11-24]
+        P("enc_timeout_s", 0.5)
+        P("v_max_cmd", 0.8)            # 목표 속도 상한 [m/s]
+        P("v_fault", 1.1)              # 실측이 이보다 빠르면 고장으로 보고 정지 [m/s]
+        P("stall_us", 30.0); P("stall_v", 0.05); P("stall_s", 1.0)
+        P("steer_sign", 1.0)
+        P("steer_trim_rad", 0.0)
         P("timeout_s", 0.3)
         P("rate_hz", 20.0)
-        self.d = None; self.v = 0.0; self.t_d = None
+        g = self.g
+        self.spd = SpeedFromCount(g("enc_k0"), g("enc_k1"), g("enc_win_s"))
+        self.d = None; self.t_d = None
+        self.v_tgt = 0.0; self.v_enc = 0.0; self.t_enc = None
+        self.i_us = 0.0; self.us_out = g("neutral_us")
+        self.t_stall = None; self.fault = 0
         self.create_subscription(Float32, "/lane_follow/steer_rad", self.on_d, 10)
         self.create_subscription(Float32, "/lane_follow/speed_mps", self.on_v, 10)
+        self.create_subscription(Float32MultiArray, "/encoder/hz", self.on_enc, 10)
         self.pub = self.create_publisher(AckermannDriveStamped, "drive_auto", 10)
         self.pub_state = self.create_publisher(Float32MultiArray, "/lane_to_drive/state", 10)
-        self.create_timer(1.0 / float(self.get_parameter("rate_hz").value), self.tick)
-        self.get_logger().info(f"lane_to_drive 시작: run_throttle_us={self.g('run_throttle_us')}")
+        self.dt = 1.0 / g("rate_hz")
+        self.create_timer(self.dt, self.tick)
+        self.get_logger().info(f"lane_to_drive 시작: mode={self.get_parameter('speed_mode').value}, "
+                               f"us_start={g('us_start')}, v_fault={g('v_fault')}")
 
     def g(self, n):
         return float(self.get_parameter(n).value)
@@ -50,28 +95,80 @@ class LaneToDrive(Node):
         self.d = float(m.data); self.t_d = self.now()
 
     def on_v(self, m):
-        self.v = float(m.data)
+        self.v_tgt = min(float(m.data), self.g("v_max_cmd"))
+
+    def on_enc(self, m):
+        if len(m.data) >= 3:
+            self.t_enc = self.now()
+            self.v_enc = self.spd.update(float(m.data[2]), self.t_enc)
+
+    def latch(self, code, why):
+        if self.fault == 0:
+            self.get_logger().error(f"정지(래치): {why}. 노드를 다시 켜야 풀린다")
+        self.fault = code
+        self.i_us = 0.0
+
+    def throttle_us(self, t):
+        """목표 속도 -> 스로틀 µs. 정지면 중립."""
+        neutral = self.g("neutral_us")
+        if self.fault:
+            return neutral
+        if self.g("v_fault") > 0 and self.v_enc > self.g("v_fault"):
+            self.latch(4, f"실측 속도 {self.v_enc:.2f} m/s > v_fault"); return neutral
+        if self.get_parameter("speed_mode").value != "pi":
+            return self.g("run_throttle_us") if self.v_tgt > 0.0 else neutral
+        if self.v_tgt <= 0.0:
+            self.i_us = 0.0; self.t_stall = None
+            return neutral
+        if self.t_enc is None or t - self.t_enc > self.g("enc_timeout_s"):
+            self.i_us = 0.0; self.fault = 2
+            return neutral                      # 엔코더 끊김: 래치 아님, 돌아오면 다시 감
+        self.fault = 0
+        e = self.v_tgt - self.v_enc
+        self.i_us += self.g("ki_us") * e * self.dt
+        self.i_us = max(-self.g("i_max_us"), min(self.g("i_max_us"), self.i_us))
+        us = self.g("us_start") + self.g("kp_us") * e + self.i_us
+        us = max(self.g("neutral_us"), us)
+        # 스로틀을 주는데 안 움직이면 (엔코더 고장 / 바퀴 헛돎) 정지
+        if us >= self.g("us_start") + self.g("stall_us") and self.v_enc < self.g("stall_v"):
+            self.t_stall = t if self.t_stall is None else self.t_stall
+            if t - self.t_stall > self.g("stall_s"):
+                self.latch(3, "스로틀을 주는데 엔코더 속도가 0"); return neutral
+        else:
+            self.t_stall = None
+        return us
 
     def tick(self):
+        t = self.now()
         if self.t_d is None:
             return
-        age = self.now() - self.t_d
+        age = t - self.t_d
         if age > self.g("timeout_s"):
-            self.pub_state.publish(Float32MultiArray(data=[0.0, 0.0, float(age)]))
+            self.i_us = 0.0; self.t_stall = None
+            self.pub_state.publish(Float32MultiArray(
+                data=[0.0, 0.0, self.v_tgt, self.v_enc, self.i_us, float(age), 1.0]))
             return                                   # 안 보냄 -> drive_node 타임아웃 -> 중립
+        us = self.throttle_us(t)
+        rate = self.g("us_rate") * self.dt
+        if us <= self.g("neutral_us"):
+            self.us_out = us                         # 중립으로 내릴 때는 바로
+        else:
+            if self.us_out <= self.g("neutral_us"):
+                self.us_out = min(us, self.g("us_start"))   # 출발은 최저 µs로 바로 (1차 drive 방식과 같음)
+            self.us_out += max(-rate, min(rate, us - self.us_out))
         steer = self.g("steer_sign") * self.d + self.g("steer_trim_rad")
         msg = AckermannDriveStamped()
         msg.header.stamp = self.get_clock().now().to_msg()
         msg.drive.steering_angle = steer
-        thr = 0.0
-        if self.v > 0.0 and self.g("run_throttle_us") > self.g("neutral_us"):
-            thr = self.g("run_throttle_us")
+        if self.us_out > self.g("neutral_us"):
             msg.drive.speed = 0.5                    # 0보다 크기만 하면 됨 (µs 직접 지정 방식)
-            msg.drive.acceleration = thr
+            msg.drive.acceleration = self.us_out
         else:
-            msg.drive.speed = 0.0                    # 중립
+            msg.drive.speed = 0.0
         self.pub.publish(msg)
-        self.pub_state.publish(Float32MultiArray(data=[float(steer), float(thr), float(age)]))
+        self.pub_state.publish(Float32MultiArray(
+            data=[float(steer), float(self.us_out), float(self.v_tgt), float(self.v_enc),
+                  float(self.i_us), float(age), float(self.fault)]))
 
 
 def main():
