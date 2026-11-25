@@ -1,0 +1,43 @@
+# 2026-11-25 실차 1차 차선추종 시험용 값. 출처 표시: [측정] [계산] [기록] [추정] [가정]
+# --symlink-install로 빌드했으면 이 파일을 고친 뒤 launch만 다시 켜면 된다 (다시 빌드 필요 없음).
+lane_points:
+  ros__parameters:
+    method: classical          # 노란 선 HSV 규칙 (sim_1124 초안)
+    image_type: raw            # raw = /camera/image_raw (JPEG 풀기 안 해서 가벼움) / compressed
+    image_topic: /camera/image_raw
+    info_topic: /camera/camera_info
+    h: 0.218                   # 카메라 렌즈 높이 [m]. [추정: 11-24 bag] -> 오늘 줄자 값으로 교체
+    pitch_deg: 20.7            # 카메라 아래로 숙인 각 [deg]. [추정: 11-24 bag 소실점]
+    x_cam: 0.30                # 뒷축 -> 렌즈 [m]. [추정] -> 0.3225(CAD 뒷축->앞범퍼) - 렌즈->앞범퍼 실측
+    x_max: 1.30                # 카메라 앞 이만큼까지만 씀 [m]
+    y_max: 0.60                # 좌우 이만큼까지만 씀 [m]
+    # 노란 선 색 기준 (OpenCV HSV, H 0~180). [기록: 11-24 검출 스레드 05_lane_classical.py 기본값]
+    y_h_min: 15
+    y_h_max: 40
+    y_s_min: 60
+    y_v_min: 110
+    horizon_frac: 0.36         # 화면 위쪽 이 비율은 버림 (벽·바깥)
+    min_area: 60               # 이보다 작은 노란 조각은 잡음 [px]
+
+lane_follow:
+  ros__parameters:
+    enable: false              # launch run:=true 일 때만 true로 덮음. false면 속도 0 (조향 계산은 계속)
+    controller: PP2f           # [시뮬] 0.6 m/s 이하에서 PP 계열 이탈 0회. 결과_요약.md
+    v_set: 0.6                 # 앞보기 거리 계산용. 실제 속도는 아래 run_throttle_us로 정해짐
+    tau_cam: 0.10              # 영상 지연 [s] [가정]
+    tau_act: 0.05              # 조향 지연 [s] [가정]
+    ff_gain: 0.5
+    lane_width: 0.52           # 선 중심 간 거리 [m]. 차로 폭 500 mm [기록] + 테이프 폭 [추정]
+    hold_s: 1.0                # 선을 이만큼 못 보면 속도 0
+
+lane_to_drive:
+  ros__parameters:
+    neutral_us: 1560.0         # [기록 10-01]
+    run_throttle_us: 1560.0    # 달릴 때 스로틀 µs. 1560 = 안 움직임. 단계 3에서 바퀴 띄우고 정함 (1차 바닥 최저 1640 [기록])
+    steer_sign: 1.0            # 단계 1에서 조향 방향이 반대면 -1.0
+    steer_trim_rad: 0.0
+    timeout_s: 0.3
+
+# launch가 읽어서 drive_node 값 위에 덮는 값 (tt02_bringup/config/tt02.yaml의 나머지 값은 그대로 씀)
+drive_override:
+  throttle_max_us: 1670.0      # 오늘 시험 안전 상한. 1차 lane 표 최고 1690 [기록]보다 낮게
