@@ -25,6 +25,7 @@ lane_follow:
     controller: PP2f           # [시뮬] 0.6 m/s 이하에서 PP 계열 이탈 0회. 결과_요약.md
     v_set: 0.6                 # 앞보기 거리 계산용. 실제 속도는 아래 run_throttle_us로 정해짐
     tau_cam: 0.10              # 영상 지연 [s] [가정]
+    stamp_source: receive      # receive = 받은 시각 - tau_cam / header = 카메라 stamp (usb_cam stamp 어긋남 확인 전엔 receive) [기록 10-19]
     tau_act: 0.05              # 조향 지연 [s] [가정]
     ff_gain: 0.5
     lane_width: 0.52           # 선 중심 간 거리 [m]. 차로 폭 500 mm [기록] + 테이프 폭 [추정]

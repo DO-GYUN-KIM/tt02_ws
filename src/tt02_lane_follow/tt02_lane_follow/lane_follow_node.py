@@ -56,6 +56,9 @@ class LaneFollowNode(Node):
         P("v_set", 0.6)
         P("timeout_s", 0.3)
         P("tau_cam", 0.10)                # 영상 지연 [s] 실측해서 넣기
+        # 영상 촬영 시각을 무엇으로 볼지. receive = 받은 시각 - tau_cam (기본),
+        # header = 카메라가 찍은 stamp. usb_cam stamp에 일정한 어긋남(11-24 약 0.38 s)이 있어 확인 전엔 receive [기록 10-19]
+        P("stamp_source", "receive")
         P("tau_act", 0.05)                # 조향 지연 [s] 벤치 측정해서 넣기
         P("delta_max", math.atan(0.257 / 0.72))
         P("Ld0", 0.40); P("kv", 0.30); P("Ld_min", 0.45); P("Ld_max", 1.10)
@@ -102,8 +105,11 @@ class LaneFollowNode(Node):
         self.F.est.prefer_force = s in ("L", "R")
 
     def on_points(self, msg):
-        t_img = msg.header.stamp.sec + msg.header.stamp.nanosec * 1e-9
         t_now = self.now()
+        if self.get_parameter("stamp_source").value == "receive":
+            t_img = t_now - float(self.get_parameter("tau_cam").value)
+        else:
+            t_img = msg.header.stamp.sec + msg.header.stamp.nanosec * 1e-9
         if t_now - t_img > 1.0 or t_img > t_now + 0.05:
             # 시계가 안 맞으면 지연 보상이 엉뚱해짐: 카메라 stamp와 노드 시계 확인 (11-24 bag: 헤더가 수신보다 0.38 s 이름)
             self.get_logger().warn(f"영상 시각 차이 {t_now - t_img:.2f} s: stamp 확인 필요", throttle_duration_sec=2.0)
