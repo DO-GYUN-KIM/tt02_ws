@@ -4,6 +4,7 @@
   ros2 launch tt02_lane_follow lane_test.launch.py drive:=true              # 단계 1: drive dry_run (µs 숫자만 확인)
   ros2 launch tt02_lane_follow lane_test.launch.py drive:=true dry_run:=false            # 단계 3: 바퀴 띄우고 조향만 (속도 0)
   ros2 launch tt02_lane_follow lane_test.launch.py drive:=true dry_run:=false run:=true  # 단계 3~5: 스로틀까지
+  ros2 launch tt02_lane_follow lane_test.launch.py lane:=false camera:=false drive:=true dry_run:=false   # 바퀴 띄움 벤치: 차선 노드 없이 lane_to_drive+drive만. 목표는 ros2 topic pub 으로
 
 카메라·drive·cmd_mux 값은 tt02_bringup/config/tt02.yaml, 차선 값은 config/lane_test.yaml.
 LiDAR·mission·1차 lane/controller 노드는 켜지 않는다. 엔코더 노드는 이 launch에 없음 (따로 켬).
@@ -25,6 +26,7 @@ def generate_launch_description():
     with open(cfg) as f:
         drive_over = yaml.safe_load(f).get("drive_override", {})
     drive_on = LaunchConfiguration("drive")
+    LaneArg = LaunchConfiguration("lane")
     dry_run = ParameterValue(LaunchConfiguration("dry_run"), value_type=bool)
     run = ParameterValue(LaunchConfiguration("run"), value_type=bool)
     return LaunchDescription([
@@ -32,11 +34,13 @@ def generate_launch_description():
         DeclareLaunchArgument("dry_run", default_value="true"),
         DeclareLaunchArgument("run", default_value="false"),
         DeclareLaunchArgument("camera", default_value="true"),
+        DeclareLaunchArgument("lane", default_value="true"),   # false면 차선 인식·추종 노드를 안 켬 (바퀴 띄움 벤치 시험: 목표를 손으로 publish)
         Node(package="usb_cam", executable="usb_cam_node_exe", name="camera", namespace="camera",
              parameters=[bring], condition=IfCondition(LaunchConfiguration("camera"))),
-        Node(package="tt02_lane_follow", executable="lane_points_node", name="lane_points", parameters=[cfg]),
+        Node(package="tt02_lane_follow", executable="lane_points_node", name="lane_points", parameters=[cfg],
+             condition=IfCondition(LaneArg)),
         Node(package="tt02_lane_follow", executable="lane_follow_node", name="lane_follow",
-             parameters=[cfg, {"enable": run}]),
+             parameters=[cfg, {"enable": run}], condition=IfCondition(LaneArg)),
         Node(package="tt02_lane_follow", executable="lane_to_drive_node", name="lane_to_drive",
              parameters=[cfg], condition=IfCondition(drive_on)),
         Node(package="tt02_drive", executable="drive_node", name="drive",
