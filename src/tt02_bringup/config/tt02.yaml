@@ -82,3 +82,15 @@ mission:
     speed.corner: 0.6
     speed.tunnel: 0.5
     speed.approach: 0.5
+    # 10번 신호등 출발 판단 (tt02_mission/light_gate.py, 도균 12-01 선택지 1번)
+    # 근거: 12-01 측정 light_eval_1201 (정지선 거리 상자 128~178 px에서 놓침 0, 색 혼동 0)
+    light.conf_min: 0.5
+    light.min_box_h_px: 100.0       # 45 px 미만은 거의 못 봄
+    light.aspect_min: 1.6           # 상자 높이/폭. 11-24 라벨 중 100 px 이상 정면 2.02~3.68
+    light.aspect_max: 4.0           # 옆면(판독불가) 2장 4.86, 5.37을 거름. 표본 2장뿐
+    light.x_center_min: 0.0         # TODO 정지선에서 본 신호등 위치 녹화 후 좁힘
+    light.x_center_max: 1.0
+    light.image_width_px: 640.0
+    light.min_go_frames: 3          # 측정된 오인식은 최대 2장 연속
+    light.min_go_duration_s: 0.2
+    light.max_gap_frames: 1
