@@ -29,3 +29,6 @@
 ## 6. 끝
 - 통과하면 config 기본값은 그대로 두고, 도균이 `planner_impl: numba`로 바꾸는 한 줄 방법을 알려 준다(빌드 필요 여부 포함).
 - 결과를 결론 먼저, 측정/추정 구분해서 짧게 보고한다.
+
+## 7. 추가: 계획 시간 벤치마크 (시뮬만, ROS·PWM 없음)
+`cd tools/avoid_numba/bench && python3 jetson_bench.py` (scipy·numba 필요). 주행 중이 아닐 때만. 결과 JSON을 그대로 보고하고, `nproc`, `nvpmodel -q`, 실행 중 다른 노드가 있었는지 함께 적는다.
