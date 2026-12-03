@@ -1,0 +1,20 @@
+[INFO] [1796192376.894971148] [park]: park 시작: 상태 SEARCH, enable=False, entry_require=both, 칸 0.5x0.6 m, obst_half 0.1
+[INFO] [1796192389.644610273] [park]: 카메라 흰 가로선: 뒷축 앞 1.15 m -> 칸 가운데(카메라) 2.49, -0.45
+Traceback (most recent call last):
+  File "/home/KNU/tt02_claude/b1_check/run_b1.py", line 5, in <module>
+    main()
+  File "/home/KNU/tt02_claude/b1_check/b1pkg/park_run_node.py", line 170, in main
+    rclpy.spin(n)
+  File "/opt/ros/jazzy/lib/python3.12/site-packages/rclpy/__init__.py", line 247, in spin
+    executor.spin_once()
+  File "/opt/ros/jazzy/lib/python3.12/site-packages/rclpy/executors.py", line 926, in spin_once
+    self._spin_once_impl(timeout_sec)
+  File "/opt/ros/jazzy/lib/python3.12/site-packages/rclpy/executors.py", line 907, in _spin_once_impl
+    handler, entity, node = self.wait_for_ready_callbacks(
+                            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/opt/ros/jazzy/lib/python3.12/site-packages/rclpy/executors.py", line 877, in wait_for_ready_callbacks
+    return next(self._cb_iter)
+           ^^^^^^^^^^^^^^^^^^^
+  File "/opt/ros/jazzy/lib/python3.12/site-packages/rclpy/executors.py", line 785, in _wait_for_ready_callbacks
+    raise ExternalShutdownException()
+rclpy.executors.ExternalShutdownException

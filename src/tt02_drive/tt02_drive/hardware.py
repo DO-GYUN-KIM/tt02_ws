@@ -55,9 +55,10 @@ class Pca9685:
         old = self.bus.read_byte_data(self.address, self.MODE1)
         self.bus.write_byte_data(self.address, self.MODE1, (old & 0x7F) | 0x10)  # sleep
         self.bus.write_byte_data(self.address, self.PRESCALE, prescale)
-        self.bus.write_byte_data(self.address, self.MODE1, old)
+        awake = old & ~0x10                                # 전원 직후 MODE1=0x11(SLEEP). 깨워야 PWM이 나온다
+        self.bus.write_byte_data(self.address, self.MODE1, awake)
         time.sleep(0.005)
-        self.bus.write_byte_data(self.address, self.MODE1, old | 0xA0)  # restart + auto-inc
+        self.bus.write_byte_data(self.address, self.MODE1, awake | 0xA0)  # restart + auto-inc
 
     def set_us(self, pulse_us):
         counts = int(round(pulse_us * self.freq * 4096 / 1e6))

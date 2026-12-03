@@ -1,120 +1,106 @@
-"""코스 순서형 상태머신.
+"""미션 노드: 차선 추종 + 직선 구간 상자 회피(차선 변경).
 
-순서(트랙 설계안 기준): ③ 회피 -> ⑤ 속도 제한 -> ⑥ 연속 코너 -> ② 터널 -> ④ 차단기 -> ① 회전 교차로
-속도 제한 구간이 ③을 포함하도록 바뀌었으므로 SPEED_LIMIT은 다른 상태와 겹칠 수 있는 '플래그'로 둔다.
+실제 트랙은 상자 장애물 + 차선뿐이다 (사용자, 2026-10-08). 예전 트랙 설계안 순서(회피 -> 코너 -> 터널 ->
+차단기 -> 회전 교차로)는 실제 트랙에 없는 단계에서 멈춰 회피가 한 번만 되었으므로 뺐다 (10-19).
+회피 판단은 avoid.py. 입력:
+  perception/lane       차선 보임/횡오차, own_line(지금 따라가는 흰선 +1 왼쪽, -1 오른쪽)
+  control/in_corner     controller 코너 판정. 회피 시작은 직선에서만 (사용자 제안 10-19: 장애물은 직선에만 있음)
+  lidar/obstacle        차로별 장애물
+출력: mission/cmd (속도, 정지), mission/target_line (따라갈 흰선)
 """
 import rclpy
 from rclpy.node import Node
-from std_msgs.msg import Int8
-from tt02_interfaces.msg import LaneInfo, MissionCmd, Obstacle, SceneInfo, Walls
+from rcl_interfaces.msg import SetParametersResult
+from std_msgs.msg import Bool, Int8
+from tt02_interfaces.msg import LaneInfo, MissionCmd, Obstacle
 
-ORDER = ['AVOID', 'CORNER', 'TUNNEL', 'BARRIER_STOP', 'ROUNDABOUT']
+from .avoid import Avoid, AvoidInput, AvoidOutput, AvoidParams
 
 
 class Mission(Node):
     def __init__(self):
         super().__init__('mission')
         p = self.declare_parameter
-        self.v = {k: p(f'speed.{k}', d).value for k, d in [
-            ('lane', 0.8), ('slow', 0.5), ('corner', 0.6), ('tunnel', 0.5), ('approach', 0.5)]}
-        self.laps_total = p('laps', 2).value
-        self.state = 'LANE'
-        self.next_idx = 0
-        self.lap = 1
-        self.speed_limit = False
-        self.sign = ''
-        self.branches_seen = 0
-        self.lane = LaneInfo(); self.obs = Obstacle(); self.scene = SceneInfo(); self.walls = Walls()
-        self.create_subscription(LaneInfo, 'perception/lane', lambda m: setattr(self, 'lane', m), 10)
-        self.create_subscription(Obstacle, 'lidar/obstacle', lambda m: setattr(self, 'obs', m), 10)
-        self.create_subscription(SceneInfo, 'perception/scene', lambda m: setattr(self, 'scene', m), 10)
-        self.create_subscription(Walls, 'lidar/walls', lambda m: setattr(self, 'walls', m), 10)
+        self.v_lane = p('speed.lane', 0.8).value
+        self.v_slow = p('speed.slow', 0.5).value
+        # 회피 중 속도 (10-21 사용자: 느린 게 아니라 민첩하게). 음수면 speed.lane과 같게
+        v_avoid = p('avoid.speed', -1.0).value
+        self.v_avoid = self.v_lane if v_avoid < 0 else v_avoid
+        self.lane_timeout_s = p('lane_timeout_s', 0.5).value
+        self.stale_s = p('input_timeout_s', 0.5).value      # in_corner, obstacle가 이보다 오래되면 없는 것으로 봄
+        d = AvoidParams()
+        ap = AvoidParams(**{k: type(getattr(d, k))(p(f'avoid.{k}', getattr(d, k)).value)
+                            for k in d.__dataclass_fields__})
+        self.avoid = Avoid(ap, log=self.get_logger().info)
+        # 회피 켜고 끄기 (10-20 사용자 요청: 주행 중 비교용). 끄면 늘 LANE, 선 바꾸기 명령 없음, 속도는 켰을 때와 같음.
+        #   ros2 param set /mission avoid.enabled false   (런치 다시 안 띄워도 바로 적용)
+        self.enabled = p('avoid.enabled', True).value
+        self.add_on_set_parameters_callback(self.on_params)
+        self.lane = LaneInfo()
+        self.lane_t = None
+        self.in_corner, self.corner_t = True, None
+        self.obs, self.obs_t = Obstacle(), None
+        self.create_subscription(LaneInfo, 'perception/lane', self.on_lane, 10)
+        self.create_subscription(Bool, 'control/in_corner', self.on_corner, 10)
+        self.create_subscription(Obstacle, 'lidar/obstacle', self.on_obs, 10)
         self.pub = self.create_publisher(MissionCmd, 'mission/cmd', 10)
         self.target_pub = self.create_publisher(Int8, 'mission/target_line', 10)
         self.create_timer(0.05, self.tick)
 
-    def go(self, state):
-        self.get_logger().info(f'{self.state} -> {state} (lap {self.lap})')
-        self.state = state
+    def on_params(self, params):
+        for q in params:
+            if q.name == 'avoid.enabled':
+                if q.type_ != q.Type.BOOL:
+                    return SetParametersResult(successful=False, reason='avoid.enabled는 true/false')
+                if q.value != self.enabled:
+                    self.get_logger().info('회피 %s' % ('켬' if q.value else '끔'))
+                    # 회피 도중에 꺼도 LANE으로 돌아가고, 차는 지금 따라가는 선을 계속 탄다
+                    self.avoid = Avoid(self.avoid.p, log=self.get_logger().info)
+                self.enabled = q.value
+        return SetParametersResult(successful=True)
 
-    def expected(self):
-        return ORDER[self.next_idx] if self.next_idx < len(ORDER) else None
+    def now(self):
+        return self.get_clock().now().nanoseconds * 1e-9
 
-    def done_mission(self):
-        self.next_idx += 1
-        self.go('LANE')
+    def on_lane(self, msg):
+        self.lane = msg
+        if msg.valid:
+            self.lane_t = self.now()
+
+    def on_corner(self, msg):
+        self.in_corner, self.corner_t = msg.data, self.now()
+
+    def on_obs(self, msg):
+        self.obs, self.obs_t = msg, self.now()
+
+    def fresh(self, t, timeout):
+        return t is not None and self.now() - t < timeout
 
     def tick(self):
+        now = self.now()
+        i = AvoidInput()
+        i.lane_ok = self.fresh(self.lane_t, self.lane_timeout_s)
+        i.lateral_m = self.lane.lateral_m
+        i.lane_side = self.lane.own_line
+        i.heading_rad = self.lane.heading_rad
+        # 코너 판정이 안 오면(controller가 정지 중 등) 직선이 아닌 것으로 봐서 회피를 시작하지 않는다
+        i.straight = self.fresh(self.corner_t, self.stale_s) and not self.in_corner
+        if self.fresh(self.obs_t, self.stale_s):
+            o = self.obs
+            i.own_x = o.x_m if o.in_lane else -1.0
+            i.left_x, i.right_x = o.left_x_m, o.right_x_m
+            i.left_beside, i.right_beside = o.left_beside, o.right_beside
+        else:
+            self.get_logger().warn('lidar/obstacle 없음: 회피 판정 불가', throttle_duration_sec=5.0)
+        out = self.avoid.step(now, i) if self.enabled else AvoidOutput()
         cmd = MissionCmd()
         cmd.header.stamp = self.get_clock().now().to_msg()
-        s = self.scene
-        # 속도 제한 플래그 (다른 상태와 동시에 켜질 수 있음)
-        self.speed_limit = s.red_ratio > 0.3        # TODO 임계값, 히스테리시스
-
-        if self.state == 'LANE':
-            exp = self.expected()
-            if exp == 'AVOID' and self.obs.in_lane:
-                self.go('AVOID')
-            elif exp == 'CORNER' and abs(self.lane.curvature) > 1.0:   # TODO
-                self.go('CORNER')
-            elif exp == 'TUNNEL' and s.brightness < 40 and self.walls.left_valid and self.walls.right_valid:
-                self.go('TUNNEL')
-            elif exp == 'BARRIER_STOP' and (s.stop_line_seen or s.barrier_closed):
-                self.go('BARRIER_STOP')
-            elif exp == 'ROUNDABOUT' and self.lane.branch_count >= 2:
-                self.branches_seen = 0
-                self.go('ROUNDABOUT')
-            elif exp is None:
-                self.lap += 1
-                if self.lap > self.laps_total:
-                    self.go('FINISH')
-                else:
-                    self.next_idx = 0
-            cmd.speed_mps = self.v['lane']
-
-        elif self.state == 'AVOID':
-            cmd.target_line = 1                       # TODO 좌/우 어느 흰선이 빈 차로인지
-            cmd.speed_mps = self.v['slow']
-            if self.obs.detected and self.obs.bearing_rad > 1.6:   # 측면을 지나 후방으로
-                cmd.target_line = 0
-                self.done_mission()
-            elif not self.obs.detected:
-                pass                                  # TODO 사라짐 vs 통과 구분
-
-        elif self.state == 'CORNER':
-            cmd.speed_mps = self.v['corner']
-            if abs(self.lane.curvature) < 0.3:        # TODO
-                self.done_mission()
-
-        elif self.state == 'TUNNEL':
-            cmd.wall_follow = True
-            cmd.speed_mps = self.v['tunnel']
-            if s.brightness > 80:                     # TODO 출구 판정
-                self.done_mission()
-
-        elif self.state == 'BARRIER_STOP':
-            cmd.speed_mps = self.v['approach']
-            if s.stop_line_seen and s.stop_line_dist_m < 0.15:    # TODO 정지 거리 표
-                cmd.stop = True
-                if s.sign:
-                    self.sign = s.sign
-                if self.sign and not s.barrier_closed:            # TODO 0.5 s 유지
-                    self.done_mission()
-
-        elif self.state == 'ROUNDABOUT':
-            cmd.speed_mps = self.v['slow']
-            need = 1 if self.sign == 'exit_now' else 2
-            # TODO 분기 이벤트 카운트(불감대 포함) 후 need번째 분기에서 탈출 가지 선택
-            cmd.branch_choice = 0
-
-        elif self.state == 'FINISH':
-            cmd.stop = True
-
-        if self.speed_limit and not cmd.stop:
-            cmd.speed_mps = min(cmd.speed_mps, self.v['slow'])
-        cmd.state = self.state
+        cmd.state = out.state
+        cmd.target_line = out.target_line
+        cmd.speed_mps = self.v_avoid if out.slow else self.v_lane
+        cmd.stop = out.stop
         self.pub.publish(cmd)
-        self.target_pub.publish(Int8(data=cmd.target_line))
+        self.target_pub.publish(Int8(data=out.target_line))
 
 
 def main():

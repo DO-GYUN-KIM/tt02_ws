@@ -4,3 +4,18 @@ log/
 __pycache__/
 *.pyc
 src/sllidar_ros2/
+# large / generated (2026-12-03)
+*.mcap
+*.db3
+*.engine
+*.onnx
+*.pt
+*.npz
+*.mp4
+*.bak*
+*.orig
+*.prev
+*.nbi
+*.nbc
+.pytest_cache/
+bags/

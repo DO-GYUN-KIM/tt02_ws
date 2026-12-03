@@ -1,0 +1,26 @@
+# LiDAR 위치 노드 (12-03): 엔코더+조향 예측 -> ICP -> 벽 각도 방향 보정. 회피·주차의 odom_source: lidar 가 이 /odom 을 씀
+# [측정 12-03] 직진 녹화 2회: 방향 오차 1° 안 (옆 벽 기준), 처리 중앙 20~34 ms / 느린 5% 70~97 ms (Jetson 1코어)
+lidar_odom:
+  ros__parameters:
+    enc_k0: 0.000887          # [측정 12-02]
+    lidar_x: 0.283            # [CAD]
+    lidar_yaw_offset: 3.14159
+    self_filter_r: 0.18
+    min_range: 0.30
+    max_range: 8.0            # 벽까지 보이게
+    icp_iters: 30
+    icp_maxd: 0.5
+    icp_min_match: 30
+    icp_rms_max: 0.03         # [가정]
+    icp_max_dxy: 0.15         # 엔코더 예측과 이보다 다르면 ICP 안 믿음 [가정]
+    icp_max_dyaw: 0.15
+    icp_gain_xy: 0.3          # ICP 위치는 30 %만 (거리는 엔코더가 더 정확) [12-03 직진 녹화]
+    icp_gain_yaw: 1.0         # 방향은 ICP 그대로
+    kf_dist: 0.25
+    kf_yaw: 0.15
+    wall: true                # 벽 각도로 방향 보정 (도균 12-02)
+    wall_min_range: 0.5
+    wall_inliers: 40
+    wall_tol: 0.02
+    wall_gate_deg: 5.0        # 지금 방향과 5° 넘게 다르면 벽 값 안 씀
+    wall_gain: 0.3

@@ -19,8 +19,10 @@ setup(
     entry_points={
         'console_scripts': [
             'drive_node = tt02_drive.drive_node:main',
+            'encoder_node = tt02_drive.encoder_node:main',
             'cmd_mux_node = tt02_drive.cmd_mux_node:main',
             'teleop_key = tt02_drive.teleop_key:main',
+            'teleop_us = tt02_drive.teleop_us:main',
         ],
     },
 )
