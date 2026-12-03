@@ -37,7 +37,7 @@
 
 | 미션 | 지금 코드 | 최근 실차 결과 | 열린 문제 |
 |---|---|---|---|
-| 차선·코너 | `tt02_lane_follow`: 학습 차선 TensorRT(fused) → perline 추적기(12-03, numba) → PP2. 코너 방식 `corner_mode` center/inside/inner. 12-03 area 모델(`lane_source: area`) 시험 중 | 12-01: center 2/2 1번 코너 이탈, inner 3/4 상자 구간까지 통과 [측정, n 작음]. 12-03 perline·area 녹화 4개 (`lane_run_1203_*`) | area 처리 53 ms vs line 21.5 ms [측정] → fused area 엔진 미완. 12-03 135426_area는 raw 영상 녹화 버그로 비교 불가(aliases 12-03 수정) |
+| 차선·코너 | `tt02_lane_follow`: 학습 차선 TensorRT(fused) → perline 추적기(12-03, numba) → PP2. 코너 방식 `corner_mode` center/inside/inner. 12-03 area 모델(`lane_source: area`) 시험 중 | 12-01: center 2/2 1번 코너 이탈, inner 3/4 상자 구간까지 통과 [측정, n 작음]. 12-03 perline·area 녹화 4개 (`lane_run_1203_*`) | area fused 엔진 적용(12-03 17:50, `area_engine_io: fused`, 녹화 200장 yolo_raw와 영역 IoU 0.998). 압축 입력·녹화·dry_run에서 area 차선 27.6 Hz(yolo_raw 25.6 Hz), CPU 3코어 부하 24.9 Hz(23.0 Hz) [측정]. 이제 lane_points가 거의 100% busy라 다음 한계. 12-03 135426_area는 raw 영상 녹화 버그로 비교 불가(aliases 12-03 수정) |
 | 회피 | `tt02_mission_test/avoid_node`: 격자 DP(E) numba, 방향 격자 sl3(기본 on), avoid B(12-03 `psi_gate_deg 10`, `edge_margin 0.05`), `odom_source: lidar` | 12-03 avoid 144046: "nosl3"인데 로그는 sl3, 47 s 동안 회피 안 끝남 [측정]. 실차에서 sl3 numba SystemError → E로 fallback | sl3 오류, nosl3 인자 미적용 |
 | 주차 | `park_run_node` 전진 한 번 + 카메라 흰 가로선 + LiDAR 옆 칸, 폐루프 | 12-01 5회 TURN→STOP (칸 안인지 [미확인]), 12-03 140647 SEARCH 29 s 머묾 | [PARKING.md](../PARKING.md) |
 | 위치 추정 | `lidar_odom_node`(12-03): 엔코더+조향 예측 → ICP → 벽 각도 보정 → `/odom` | 직진 녹화 2회 방향 오차 1° 안, 처리 중앙 20~34 ms [측정] | `/odom`, `/lidar_odom/state`가 녹화 토픽에 없음 |

@@ -11,8 +11,8 @@ lane_points:
     seg_conf: 0.3
     max_points: 300            # 11-30 도균 선택: 학습 마스크는 점이 많아 600이면 lane_follow 7.6 Hz -> 300이면 15 Hz [측정 bag dry run]
     lane_source: line          # 12-03 area 시험: line(기본, 지금 그대로) / area(주행 영역 경계) / hybrid. area 는 출발~횡단보도 구간만. 실행 중 되돌리기: ros2 param set /lane_points lane_source line
-    area_engine: /home/KNU/tt02_claude/models/trt_1203/area_v2p_fp16.engine
-    area_engine_io: yolo_raw   # 12-03: fused = area_v2p_fused_up2_fp16.engine (위 area_engine 도 같이 바꿈). 되돌릴 때 yolo_raw + area_v2p_fp16.engine
+    area_engine: /home/KNU/tt02_claude/models/trt_1203/area_v2p_fused_up2_fp16.engine
+    area_engine_io: fused      # 12-03: fused = area_v2p_fused_up2_fp16.engine (녹화 200장 yolo_raw와 IoU 0.998). 되돌릴 때 yolo_raw + area_v2p_fp16.engine
     image_type: compressed     # 12-03 도균: compressed (원본 0.9 MB 영상은 CPU 바쁘면 손실 -> 13 Hz 원인 [측정]). 되돌릴 때 raw + /camera/image_raw
     image_topic: /camera/image_raw/compressed
     info_topic: /camera/camera_info
