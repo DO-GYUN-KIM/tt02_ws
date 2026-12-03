@@ -1,0 +1,32 @@
+{
+ "A": {
+  "length_m": 30.35,
+  "min_R_m": 0.343,
+  "both_lines_found_pct": 84.7,
+  "width_med_m": 0.52,
+  "width_p5_p95": [
+   0.52,
+   0.77
+  ]
+ },
+ "B": {
+  "length_m": 30.34,
+  "min_R_m": 0.327,
+  "both_lines_found_pct": 84.7,
+  "width_med_m": 0.52,
+  "width_p5_p95": [
+   0.52,
+   0.77
+  ]
+ },
+ "C": {
+  "length_m": 30.3,
+  "min_R_m": 0.353,
+  "both_lines_found_pct": 83.3,
+  "width_med_m": 0.52,
+  "width_p5_p95": [
+   0.52,
+   0.768
+  ]
+ }
+}

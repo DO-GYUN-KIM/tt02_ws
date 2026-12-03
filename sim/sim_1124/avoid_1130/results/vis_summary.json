@@ -1,0 +1,33 @@
+{
+ "run_hi_2_143313": {
+  "n_visible_at_entry": 3,
+  "ranges_at_entry": [
+   0.99,
+   1.1,
+   1.98
+  ],
+  "max_visible": 5,
+  "median_visible": 2.0,
+  "dur_s": 4.685358047485352
+ },
+ "run_hi_3_143603": {
+  "n_visible_at_entry": 5,
+  "ranges_at_entry": [
+   1.36,
+   1.98,
+   2.61,
+   2.69,
+   3.59
+  ],
+  "max_visible": 6,
+  "median_visible": 3.0,
+  "dur_s": 8.684983730316162
+ },
+ "run_lo_3_143031": {
+  "n_visible_at_entry": 0,
+  "ranges_at_entry": [],
+  "max_visible": 2,
+  "median_visible": 0.0,
+  "dur_s": 9.3895103931427
+ }
+}
