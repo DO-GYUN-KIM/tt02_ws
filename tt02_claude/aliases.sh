@@ -606,3 +606,90 @@ _t2check_sens() {
   fi
   echo "$out"; return $rc
 }
+
+# ==== 12-03 정리판 _t2go: 명령 뒤에 붙인 값은 launch 인자로 켤 때 바로 넘김 (뒤에서 param set 하던 방식 폐기) ====
+# 붙일 수 있는 것: inner|inside|center (코너), sl3|nosl3 (회피 방향 격자 켜기/끄기), area|hybrid (차선 점 출처), 그 밖 = 녹화 이름 태그
+# 녹화 토픽은 ~/tt02_claude/rec_topics.txt 에서 매번 새로 읽음 (터미널 다시 불러오기 필요 없음)
+_t2topics() { grep -v '^#' ~/tt02_claude/rec_topics.txt | tr '\n' ' '; }
+_t2go() (
+  kind=$1; mode=$2; shift 2
+  corner=""; heading=""; lsrc=""; tag=""
+  for a in "$@"; do case "$a" in
+    inner|inside|center) corner=$a;; sl3) heading=true;; nosl3) heading=false;; area|hybrid) lsrc=$a;; *) tag="${tag}_$a";; esac; done
+  [ -n "$heading" ] && [ "$kind" != avoid ] && { echo "!! sl3/nosl3 는 회피에서만"; exit 1; }
+  p=$(ps -ef | grep -Ei 'drive_node|lane_points_node|lane_follow_node|avoid_node|park_run_node|lidar_odom_node|ros2 bag record' | grep -v grep)
+  [ -n "$p" ] && { echo "!! 이미 켜진 주행/녹화 노드가 있습니다. t2stop 으로 끄고 다시:"; echo "$p" | awk '{print "   " $2, $8, $9}'; exit 1; }
+  t2env || exit 1
+  t2lanewarm || exit 1
+  T2_REC_TOPICS=$(_t2topics)
+  if [ -n "$lsrc" ]; then
+    E=$(grep -m1 '^    area_engine:' $T2_WS/src/tt02_lane_follow/config/lane_test.yaml | awk '{print $2}')
+    [ -f "$E" ] || { echo "!! area 엔진 없음: $E (t2areaengine)"; exit 1; }
+  fi
+  echo "== 센서 확인 (4초)"
+  _t2check_sens || { echo "!! 센서가 다 안 나와서 켜지 않습니다. 터미널 1에서 t2sens"; exit 1; }
+  desc="$kind $mode${corner:+ 코너=$corner}${heading:+ 방향격자=$heading}${lsrc:+ 차선점=$lsrc}"
+  if [ "$mode" != dry ]; then
+    echo "!! 실제 PWM: $desc. $([ $mode = run ] && echo '바퀴가 돌아 차가 달립니다' || echo '조향만, 속도 0. 바퀴 띄우기')"
+    read -p "진행? [y/N] " a; [ "$a" = y ] || { echo "취소"; exit 0; }
+  fi
+  name=${kind}_${mode}_$(date +%m%d_%H%M%S)${corner:+_$corner}${heading:+_h$heading}${lsrc:+_$lsrc}$tag
+  mkdir -p $T2_BAGS
+  cp $T2_WS/src/tt02_lane_follow/config/lane_test.yaml $T2_BAGS/${name}_lane_test.yaml
+  [ $kind != lane ] && cp $T2_WS/src/tt02_mission_test/config/$kind.yaml $T2_BAGS/${name}_$kind.yaml
+  echo "$desc" > $T2_BAGS/${name}_args.txt
+  tegrastats --interval 1000 --logfile $T2_BAGS/${name}_tegrastats.txt & tpid=$!
+  setsid -w ros2 bag record -o $T2_BAGS/$name $T2_REC_TOPICS > $T2_BAGS/${name}_rec.log 2>&1 & rpid=$!
+  sleep 1; kill -0 $rpid 2>/dev/null || { echo "!! 녹화가 안 켜짐: $T2_BAGS/${name}_rec.log"; kill $tpid; exit 1; }
+  echo "== 녹화 켜짐: $T2_BAGS/$name ($desc)"
+  ( sleep 15; python3 ~/tt02_claude/tools/topic_rate.py /lane/points 5 2>/dev/null | sed 's/^/>> /' ) &
+  trap ':' INT
+  case $mode in dry) args="";; steer) args="dry_run:=false";; run) args="dry_run:=false run:=true";; esac
+  la="${corner:+corner:=$corner} ${lsrc:+lane_source:=$lsrc}"
+  if [ $kind = lane ]; then ros2 launch tt02_lane_follow lane_test.launch.py drive:=true camera:=false $args $la
+  else ros2 launch tt02_mission_test mission_test.launch.py mission:=$kind camera:=false $args $la ${heading:+heading:=$heading}; fi
+  _t2kill_group $rpid; kill $tpid 2>/dev/null
+  echo; echo "== 녹화 저장: $T2_BAGS/$name"
+  ros2 bag info $T2_BAGS/$name 2>/dev/null | grep -E "Duration|Topic: /(camera/image_raw(/compressed)?|scan|encoder/hz|lane/points|odom|avoid/state|park/state|drive) " | sed 's/Serialization Format.*//'
+  p=$(ps -ef | grep -E 'drive_node|lane_to_drive|lidar_odom_node' | grep -v grep); [ -n "$p" ] && echo "!! 아직 남은 노드가 있습니다: t2stop"
+)
+t2lane()           { _t2go lane dry "$@"; }
+t2avoid()          { _t2go avoid dry "$@"; }
+t2park()           { _t2go park dry "$@"; }
+t2PWM_lane_steer() { _t2go lane steer "$@"; }
+t2PWM_avoid_steer(){ _t2go avoid steer "$@"; }
+t2PWM_park_steer() { _t2go park steer "$@"; }
+t2PWM_lane_run()   { _t2go lane run "$@"; }
+t2PWM_avoid_run()  { _t2go avoid run "$@"; }
+t2PWM_park_run()   { _t2go park run "$@"; }
+eval "_t2rec_safe_1203() $(declare -f _t2rec_safe | tail -n +2)"
+_t2rec_safe() { T2_REC_TOPICS=$(_t2topics); _t2rec_safe_1203 "$@"; }
+eval "_t2straight_1203() $(declare -f t2PWM_straight_test | tail -n +2)"
+t2PWM_straight_test() { T2_REC_TOPICS=$(_t2topics); _t2straight_1203 "$@"; }
+
+# ---- 12-03 원 돌기 시험 (조향 각도 표 다시 재기): t2PWM_circle_test left|right [거리 m=5] [속도=0.3]. 최대 조향으로 원을 돌며 녹화, LiDAR 로 실제 반경을 잼 ----
+t2PWM_circle_test() (
+  side=${1:-left}; dist=${2:-5.0}; v=${3:-0.3}
+  case $side in left) st=0.33;; right) st=-0.33;; *) echo "사용: t2PWM_circle_test left|right [거리 m] [속도]"; exit 1;; esac
+  echo "== 원 돌기: $side 최대 조향($st rad), ${dist} m, ${v} m/s. 주변 반경 1.5 m 비우기"
+  T2_REC_TOPICS=$(_t2topics)
+  p=$(ps -ef | grep -Ei 'drive_node|lane_to_drive|lane_points_node|lane_follow_node|avoid_node|park_run_node|ros2 bag record' | grep -v grep)
+  [ -n "$p" ] && { echo "!! 이미 켜진 노드가 있습니다 (t2stop)"; exit 1; }
+  t2env || exit 1
+  _t2check_sens || { echo "!! 센서가 다 안 나와서 출발하지 않습니다 (t2sens)"; exit 1; }
+  read -p "!! 실제 PWM. 진행? [y/N] " a; [ "$a" = y ] || { echo "취소"; exit 0; }
+  name=circle_${side}_$(date +%m%d_%H%M%S); mkdir -p $T2_BAGS
+  cp $T2_WS/src/tt02_bringup/config/tt02.yaml $T2_BAGS/${name}_tt02.yaml
+  setsid -w ros2 bag record -o $T2_BAGS/$name $T2_REC_TOPICS > $T2_BAGS/${name}_rec.log 2>&1 & rpid=$!
+  setsid -w ros2 launch tt02_lane_follow lane_test.launch.py lane:=false camera:=false drive:=true dry_run:=false > $T2_BAGS/${name}_launch.log 2>&1 & lpid=$!
+  trap '_t2kill_group $lpid; _t2kill_group $rpid' EXIT
+  sleep 5; trap ':' INT
+  python3 ~/tt02_claude/tools/straight_test.py $dist $v 0.000887 $st
+  sleep 1; _t2kill_group $lpid; sleep 1; _t2kill_group $rpid; trap - EXIT
+  echo "== 녹화 저장: $T2_BAGS/$name (끝나면 '원 끝'이라고 알려 주세요)"
+)
+
+# ---- 12-03 출발까지 빠르게: 센서 확인을 노드 하나로 약 3초 (예전 10~25초), 차선 추적기 미리 번역은 동시에 ----
+_t2check_sens() { python3 ~/tt02_claude/tools/sens_check.py 2.5 2>/dev/null; }
+eval "_t2lanewarm_1203() $(declare -f t2lanewarm | tail -n +2)"
+t2lanewarm() { _t2lanewarm_1203 > /tmp/t2lanewarm_$$.log 2>&1 & echo "== 차선 추적기 미리 번역 (뒤에서)"; }

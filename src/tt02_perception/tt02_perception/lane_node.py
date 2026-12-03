@@ -12,7 +12,7 @@ import cv2
 import numpy as np
 import rclpy
 from rclpy.node import Node
-from sensor_msgs.msg import CameraInfo, Image
+from sensor_msgs.msg import CameraInfo, CompressedImage, Image
 from std_msgs.msg import Int8
 from cv_bridge import CvBridge
 from tt02_interfaces.msg import LaneInfo
@@ -64,7 +64,8 @@ class LaneNode(Node):
         self.undistort = None
         self.info_seen = False
         self.create_subscription(CameraInfo, 'camera/camera_info', self.on_info, 1)
-        self.create_subscription(Image, 'camera/image_raw', self.on_image, 1)
+        # 12-03 도균 규칙: 카메라는 압축 영상이 기본 (원본 0.9 MB는 CPU가 바쁘면 손실 [측정 12-03])
+        self.create_subscription(CompressedImage, 'camera/image_raw/compressed', self.on_image, 1)
         self.create_subscription(Int8, 'mission/target_line', self.on_target, 10)
         self.pub = self.create_publisher(LaneInfo, 'perception/lane', 10)
         self.dbg = self.create_publisher(Image, 'perception/lane_debug', 1)
@@ -85,7 +86,7 @@ class LaneNode(Node):
     def on_image(self, msg):
         if not self.info_seen:
             return
-        img = self.bridge.imgmsg_to_cv2(msg, 'bgr8')
+        img = self.bridge.compressed_imgmsg_to_cv2(msg, 'bgr8')
         if self.undistort is not None:
             img = self.undistort(img)
         bev = self.bev.warp(img)

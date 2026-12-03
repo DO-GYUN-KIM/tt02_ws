@@ -76,7 +76,10 @@ class LaneToDrive(Node):
         P("steer_sign", 1.0)
         P("steer_trim_rad", 0.0)
         P("timeout_s", 0.3)
-        P("rate_hz", 20.0)
+        P("rate_hz", 20.0)             # trigger: timer 일 때만 씀
+        # 12-03 도균: steer = /lane_follow/steer_rad 받을 때마다 바로 냄 (출력 Hz = 입력 Hz, 20 Hz 타이머 대기 없음)
+        #             timer = 12-03까지 방식 (rate_hz 타이머가 최신 값을 가져감). 되돌릴 때 timer
+        P("trigger", "steer")
         # 출발 단계 (11-30, 도균: 엔코더를 보며 올리기)
         P("kick_rate_us", 150.0)      # 출발 때 µs 올리는 속도 [µs/s]
         P("kick_max_us", 2000.0)      # 출발 때 이 µs까지 올림 (= drive throttle_max_us). 여기서 stall_s 더 기다려도 안 움직이면 래치
@@ -99,7 +102,12 @@ class LaneToDrive(Node):
         self.pub = self.create_publisher(AckermannDriveStamped, "drive_auto", 10)
         self.pub_state = self.create_publisher(Float32MultiArray, "/lane_to_drive/state", 10)
         self.dt = 1.0 / g("rate_hz")
-        self.create_timer(self.dt, self.tick)
+        self.event = self.get_parameter("trigger").value == "steer"
+        self.t_tick = None
+        if self.event:
+            self.create_timer(0.1, self.watchdog)    # 조향 입력이 끊겼을 때 상태(고장 1)만 냄. 명령은 안 보냄 -> drive 타임아웃 중립
+        else:
+            self.create_timer(self.dt, self.tick)
         self.get_logger().info(f"lane_to_drive 시작: mode={self.get_parameter('speed_mode').value}, "
                                f"us_start={g('us_start')}, v_fault={g('v_fault')}")
 
@@ -111,6 +119,12 @@ class LaneToDrive(Node):
 
     def on_d(self, m):
         self.d = float(m.data); self.t_d = self.now()
+        if self.event:
+            self.tick()
+
+    def watchdog(self):
+        if self.t_d is not None and self.now() - self.t_d > self.g("timeout_s"):
+            self.tick()                              # tick 의 타임아웃 쪽만 탐
 
     def on_v(self, m):
         self.v_tgt = min(float(m.data), self.g("v_max_cmd"))
@@ -193,6 +207,9 @@ class LaneToDrive(Node):
                 data=[0.0, 0.0, self.v_tgt, self.v_enc, self.i_us, float(age), 1.0, self.spd.hz,
                       float(self.base_us), 0.0]))
             return                                   # 안 보냄 -> drive_node 타임아웃 -> 중립
+        if self.event:                               # 적분·출발 올림·µs 변화 한계에 쓰는 dt = 실제 간격 (5~100 ms로 자름)
+            self.dt = 1.0 / self.g("rate_hz") if self.t_tick is None else min(0.1, max(0.005, t - self.t_tick))
+            self.t_tick = t
         us = self.throttle_us(t)
         rate = self.g("us_rate") * self.dt
         if us <= self.g("neutral_us"):

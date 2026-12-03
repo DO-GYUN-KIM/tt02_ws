@@ -98,6 +98,14 @@ ros2 launch tt02_mission_test mission_test.launch.py mission:=park camera:=false
 - 녹화 폴더 `~/tt02_claude/bags/<미션>_<모드>_<MMDD_HHMMSS>[_태그]/` 옆에 그때 쓴 `*_lane_test.yaml`, `*_park.yaml`/`*_avoid.yaml`, `*_tegrastats.txt`, `*_rec.log`가 같이 저장됩니다. 설정 재현은 이 yaml로 합니다.
 - 리모컨 수동 주행 녹화: `t2rec 이름`.
 
+### 카메라는 압축 영상이 기본 (도균 규칙 12-03)
+
+- 카메라를 받는 노드(`lane_points`, `tt02_perception` lane/scene, 녹화)는 **`/camera/image_raw/compressed`만** 받습니다. 원본 `/camera/image_raw`(한 장 0.9 MB)는 쓰지 않습니다.
+- 이유 [측정 12-03, 차 정지·dry_run]: 원본 영상은 CPU가 바쁘면 노드에 닿기 전에 사라집니다. 부하 없음 29.6 Hz → CPU 3코어 부하 23.9 Hz → 같은 부하에서 원본 구독이 하나 더 있으면 7.9 Hz. 압축 영상은 같은 부하에서도 29.8 Hz. 12-03 오전 차선이 13 Hz였던 원인입니다. 압축으로 바꾼 뒤 녹화 + CPU 3코어 부하에서 차선 29.8 Hz, /drive 29.4 Hz.
+- `lane_points`는 yaml에 `image_type: raw`가 있어도 **무시하고 압축으로 받으며 시작할 때 ERROR 로그를 냅니다.** 원본을 꼭 써야 할 때만 `allow_raw: true`(그때도 ERROR 로그).
+- 녹화도 원본으로 바꾸지 않습니다(`_t2check_sens` 12-03 수정: 압축 토픽이 잠깐 안 보여도 5번 다시 확인, 원본으로 대체하지 않음).
+- 경위: 11-25 실차 1차 시험 패키지(커밋 e336571)에서 코드 기본값은 compressed였지만 `lane_test.yaml`이 `image_type: raw`("JPEG 풀기 안 해서 가벼움")로 덮어썼고, 12-03까지 그대로였습니다. JPEG 풀기는 한 장 약 333 Hz 상당이라 부담이 작습니다 [측정].
+
 ## 6. bag 보는 법
 
 ```bash

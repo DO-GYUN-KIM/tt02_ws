@@ -12,8 +12,9 @@ lane_points:
     max_points: 300            # 11-30 도균 선택: 학습 마스크는 점이 많아 600이면 lane_follow 7.6 Hz -> 300이면 15 Hz [측정 bag dry run]
     lane_source: line          # 12-03 area 시험: line(기본, 지금 그대로) / area(주행 영역 경계) / hybrid. area 는 출발~횡단보도 구간만. 실행 중 되돌리기: ros2 param set /lane_points lane_source line
     area_engine: /home/KNU/tt02_claude/models/trt_1203/area_v2p_fp16.engine
-    image_type: raw            # raw = /camera/image_raw (JPEG 풀기 안 해서 가벼움) / compressed
-    image_topic: /camera/image_raw
+    area_engine_io: yolo_raw   # 12-03: fused = area_v2p_fused_up2_fp16.engine (위 area_engine 도 같이 바꿈). 되돌릴 때 yolo_raw + area_v2p_fp16.engine
+    image_type: compressed     # 12-03 도균: compressed (원본 0.9 MB 영상은 CPU 바쁘면 손실 -> 13 Hz 원인 [측정]). 되돌릴 때 raw + /camera/image_raw
+    image_topic: /camera/image_raw/compressed
     info_topic: /camera/camera_info
     h: 0.218                   # 카메라 렌즈 높이 [m]. [추정: 11-24 bag] -> 오늘 줄자 값으로 교체
     pitch_deg: 20.7            # 카메라 아래로 숙인 각 [deg]. [추정: 11-24 bag 소실점]
@@ -99,6 +100,7 @@ lane_to_drive:
     steer_sign: 1.0            # 단계 1에서 조향 방향이 반대면 -1.0
     steer_trim_rad: 0.0
     timeout_s: 0.3
+    trigger: steer             # 12-03 도균: steer = 조향 받을 때마다 바로 냄 / timer = 예전 20 Hz 타이머 (되돌릴 때)
 
 # launch가 읽어서 drive_node 값 위에 덮는 값 (tt02_bringup/config/tt02.yaml의 나머지 값은 그대로 씀)
 # launch가 읽어서 drive_node 값 위에 덮는 값. 오늘은 덮을 값 없음 (tt02_bringup/config/tt02.yaml의 drive 값 그대로).

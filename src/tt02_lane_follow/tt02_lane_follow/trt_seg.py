@@ -126,7 +126,9 @@ class TrtSegFused:
             self.ctx.set_tensor_address(n, p.value)
             self.io[n] = (host, p.value)
         st = ctypes.c_void_p(); _ck(_cud.cudaStreamCreate(ctypes.byref(st))); self.stream = st.value
-        self.roi0 = 480 - self.io["lane_mask"][0].shape[1]     # 300행 -> 180
+        mh, mw = self.io["lane_mask"][0].shape[1:]
+        self.st = 640 // mw                                    # 12-03: line fused 1 / area fused up2 2 (mask 1px = 원본 2px)
+        self.roi0 = 480 - mh * self.st                         # 둘 다 180
         self.want_dets = False   # 12-01: true면 검출 상자도 받음 (흰 가로선 = stop_line, 주차 시험). 기본 false = 11-30과 같음
 
     def infer(self, rgb, classes=None, roi_row=None, conf=None, iou=None, up=None):
@@ -147,4 +149,5 @@ class TrtSegFused:
             info["boxes"] = self.io["det_boxes"][0].reshape(-1, 4)[:nd].astype(float)
             info["scores"] = self.io["det_scores"][0].reshape(-1)[:nd].astype(float)
             info["classes"] = self.io["det_classes"][0].reshape(-1)[:nd].astype(int)
-        return (u.astype(float), (v + self.roi0).astype(float)), info
+        st = self.st                                           # st 1 = 11-30 그대로 / 2 = TrtSeg(up=2) 점 (2u+1, 2v+181)과 같음
+        return ((u * st + st // 2).astype(float), (v * st + st // 2 + self.roi0).astype(float)), info

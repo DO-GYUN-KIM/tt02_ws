@@ -46,3 +46,7 @@
 ## Jetson 부하
 
 12-03 기준 CPU 위주(GPU 여유). 주행 중 Firefox·update-manager를 끄면 카메라 Hz가 20 이상으로 회복됨 [측정 12-03]. 누가 주행 중이면 빌드·bag 분석 금지.
+
+**카메라는 압축 영상이 기본 (도균 규칙 12-03).** 12-03 오전 차선 13 Hz의 원인은 원본 영상(0.9 MB/장)이 CPU 부하에서 손실되는 것이었습니다 [확인됨: 부하 시 원본 23.9 Hz, 원본 구독 2개면 7.9 Hz, 압축 29.8 Hz]. 노드 처리 속도와 DDS 설정(공유메모리 크기, 조각, 전송 방식)은 원인이 아니었습니다 [측정]. 지금은 `lane_points`·perception 노드·녹화가 모두 압축 영상만 받고, `lane_points`는 원본 설정을 무시하며 ERROR를 냅니다(`allow_raw: true`일 때만 원본). 압축 + 녹화 + CPU 3코어 부하에서 차선 29.8 Hz, /drive 29.4 Hz [측정 dry_run]. 자세한 것은 README 5절.
+
+**lane_to_drive 출력 (12-03).** `trigger: steer`: 조향이 들어올 때마다 바로 /drive_auto를 냅니다(전에는 20 Hz 타이머, /drive 상한 19.8 Hz). 재생 시험에서 조향 27.6 Hz → /drive 27.6 Hz [측정]. 되돌릴 때 `trigger: timer`. 다음 한계는 lane_follow(28 Hz 입력에서 CPU 한 코어 100%) [측정].

@@ -64,6 +64,7 @@ class LanePointsNode(Node):
         # 12-03 area model: line = 지금 그대로 / area = 주행 영역 경계 점 / hybrid = 영역 안의 노란 선 점만 (jetson_area_1203)
         P("lane_source", "line"); P("area_engine", ""); P("area_names", ["drivable_area"])
         P("area_conf", 0.3); P("area_up", 2)
+        P("area_engine_io", "yolo_raw")   # 12-03: fused = area_v2p_fused_up2 engine (conf 0.3·ROI 180·up 2 는 engine 에 고정)
         P("area_w_min", 0.35); P("area_w_max", 0.85)   # 0.45~0.95 m 앞 영역 폭이 이 밖이면 이번 frame 은 line 점 사용
         P("area_band_px", 10)                          # hybrid: 영역 밖 몇 px 까지 노란 점을 인정할지
         self.K = None; self.D = None; self.maps = None; self.rgb_in = None
@@ -84,10 +85,10 @@ class LanePointsNode(Node):
                 else:
                     self.get_logger().warn("white_line_pub: fused 엔진에서만 됨. 흰 가로선 안 냄")
             if g("lane_source") in ("area", "hybrid"):
-                from .trt_seg import TrtSeg as _AreaSeg
+                _AreaSeg = TrtSegFused if g("area_engine_io") == "fused" else TrtSeg
                 try:
                     self.area = _AreaSeg(g("area_engine"), names=list(g("area_names")))
-                    self.get_logger().info(f"area model {g('lane_source')}: {g('area_engine')}")
+                    self.get_logger().info(f"area model {g('lane_source')} ({g('area_engine_io')}): {g('area_engine')}")
                 except Exception as e:     # 엔진이 없거나 못 읽으면 죽지 않고 line 으로
                     self.area = None
                     self.get_logger().error(f"area 엔진을 못 읽음 -> line 으로 동작: {e}")
@@ -96,6 +97,18 @@ class LanePointsNode(Node):
             self.get_logger().info(f"trt_seg {g('engine_io')}: {g('seg_engine')} 클래스 {list(g('seg_classes'))} ROI {g('seg_roi_row')}행~")
         self.pub_n = self.create_publisher(Float32, "/lane/seg_n", 10)   # 이번 프레임에 쓴 검출(선) 수
         self.create_subscription(CameraInfo, self.get_parameter("info_topic").value, self.on_info, 10)
+        # 12-03 도균 규칙: 카메라는 압축 영상이 기본. 원본(0.9 MB/장)은 CPU가 바쁘면 노드에 닿기 전에 사라짐
+        # (부하 시 29.6 -> 16~24 Hz, 원본 구독 하나 더면 7.9 Hz [측정 12-03]). 원본은 allow_raw: true 일 때만 씀
+        P("allow_raw", False)
+        if self.get_parameter("image_type").value != "compressed" or not self.get_parameter("image_topic").value.endswith("/compressed"):
+            if self.get_parameter("allow_raw").value:
+                self.get_logger().error("!!!!! 원본 영상(raw) 구독 중 (allow_raw: true). CPU가 바쁘면 차선 Hz가 절반 아래로 떨어짐 !!!!!")
+            else:
+                self.get_logger().error(f"!!!!! image_type={self.get_parameter('image_type').value} / "
+                                        f"{self.get_parameter('image_topic').value} 설정 무시 -> 압축 영상으로 받음. "
+                                        "원본을 꼭 써야 하면 allow_raw: true !!!!!")
+                self.set_parameters([rclpy.parameter.Parameter("image_type", value="compressed"),
+                                     rclpy.parameter.Parameter("image_topic", value="/camera/image_raw/compressed")])
         typ = CompressedImage if self.get_parameter("image_type").value == "compressed" else Image
         self.create_subscription(typ, self.get_parameter("image_topic").value, self.on_img, qos_profile_sensor_data)
         self.pub = self.create_publisher(PointCloud2, "/lane/points", 1)
