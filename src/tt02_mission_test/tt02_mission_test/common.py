@@ -5,7 +5,9 @@ import math
 
 class LaneObs:
     """/lane_follow/debug = [e0, psi0, k0, k1, k_far, Ld, mode_code, v_enc, v_set]
-    e0 = 차 기준 차로 가운데 옆 위치 (왼쪽 +) [m], psi0 = 차 방향 대비 차로 방향 (왼쪽 +) [rad].
+    e0 = 차 기준 차로 가운데 옆 위치 (왼쪽 +) [m], psi0 [rad].
+    psi0 부호 (12-04 측정, 12-03 회피 녹화 5개를 LiDAR 벽 방향과 비교): 차가 차선보다 왼쪽으로 틀어지면 + (차 기준 차선 방향 = -psi0).
+    예전 주석은 '차 방향 대비 차로 방향 왼쪽 +' 로 반대였음. avoid_node 의 lane_fix 방향 보정(-psi0 를 차 방향으로 씀)은 옛 부호 그대로 (지금 꺼짐).
     mode_code 1 두 선 / 2 왼쪽만 / 3 오른쪽만 = 쓸 만함, 0 시작 / 4 유지 / 5 놓침 = 안 씀."""
 
     def __init__(self):
