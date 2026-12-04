@@ -4,7 +4,7 @@ Tamiya TT-02 autonomous RC car on a Jetson Orin Nano (user `KNU`, workspace `~/t
 Design discussion happens in the claude.ai project "TT-02"; this repo is the code source of truth.
 
 ## Hardware facts (from Sep–Oct 2026 records; re-verify on the device before relying on them)
-- Steering: Jetson physical pin 33, 500 Hz, right 1345 / center 1604 (12-02; was 1600, 1561) / left 1840 µs.
+- Steering: Jetson physical pin 33, 500 Hz. Current steer table (µs<->rad) lives ONLY in src/tt02_bringup/config/vehicle.yaml (12-04: right 1335 / center 1602 / left 1860 µs). Older values (1604, 1840, 1345) are outdated. Current project status: docs/STATUS.md.
 - Throttle: PCA9685 CH0, 247 Hz, neutral 1560 µs. Wheel encoder since Nov (tt02_drive encoder_node/speed_loop); fwd<->rev needs neutral.
 - Pololu mux SEL: physical pin 32, 50 Hz, M(manual) 1500 / S(Jetson) 1900 µs. Selecting M is not a stop.
 - Old values (throttle on pin 15, neutral 1500, receiver AUX on SEL) are outdated — do not reuse.
