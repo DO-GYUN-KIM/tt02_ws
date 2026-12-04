@@ -50,7 +50,7 @@ class AvoidNode(MissionNode):
         P('lane_fix_gate', 0.12)
         # 12-04 도균 A+B: 회피 좌표 방향 = LiDAR 벽 방향, 카메라 psi0(부호 바로잡음)와 agree_deg 넘게 다르면 시작 보류
         P('start_heading', 'wall_cam')     # wall_cam = A+B / car = 12-03까지 방식(시작 순간 차 방향)
-        P('heading_disagree', 'hold')      # hold = 회피 시작 미룸 / warn = 경고만 남기고 벽 방향으로 시작
+        P('heading_disagree', 'warn')      # 12-04 도균: warn = 벽 방향으로 바로 시작, 카메라 차이는 로그만 / hold = 회피 시작 미룸
         P('heading_hold_max_s', 0.3)       # 보류가 이보다 길면 벽 > 카메라 > 차 방향 순으로 시작 (상자에 그대로 다가가는 것 막기)
         for k, v in LH.DEFAULT_CFG.items():
             P('heading_' + k, v)
@@ -182,6 +182,7 @@ class AvoidNode(MissionNode):
             self.head_info = f'방향: 벽 ({info})'
             return -e['lane_rel']
         if self.g('heading_disagree') == 'warn' and e['wall'] is not None:
+            self.get_logger().warn(f"회피 방향: 벽 방향으로 시작, {e['why']} ({info})")
             self.head_info = f"방향: 벽, 경고 {e['why']} ({info})"
             return -e['wall']
         if self.hold_t is None:

@@ -27,8 +27,8 @@ avoid:
     # 12-04 도균 A+B: 회피 시작 때 회피 좌표 방향을 차 방향 대신 '차선 방향'으로 (lane_heading.py)
     #   12-03 저녁 5회: 차 방향으로 잡아 실제 차선보다 +3~+21° 틀어짐 -> 왼쪽 노란선 이탈. 녹화 재생: 벽 방향 오차 -2.8~+0.4°
     start_heading: wall_cam      # wall_cam = A(LiDAR 벽) + B(카메라 확인) / car = 12-03까지 방식
-    heading_disagree: hold       # hold = 벽·카메라가 agree_deg 넘게 다르면 회피 시작 미룸 / warn = 경고만, 벽으로 시작
-    heading_hold_max_s: 0.3      # [가정] 보류 최대. 넘으면 벽 > 카메라 > 차 방향 순으로 시작 (상자 앞까지 미루지 않게)
+    heading_disagree: warn       # 12-04 도균: 기다리지 않음. 벽 방향으로 바로 시작하고 카메라와 차이는 로그만 (카메라 값이 1 s 안에서 7~22° 흔들려 기다려도 결국 벽 방향). hold = 회피 시작 미룸
+    heading_hold_max_s: 0.3      # hold 일 때만 씀 (근거 없는 값)
     heading_window_s: 1.0        # 최근 이 시간 값의 중앙값
     heading_max_dev_deg: 35.0    # 차 방향 ±이 안의 직선만 벽 후보 (12-03 최대 틀어짐 21°, 옆 벽 90°는 버림)
     heading_wall_min_len: 1.5    # 벽 직선 최소 길이 [m] (상자 20~30 cm [측정])
