@@ -24,6 +24,22 @@ avoid:
     lane_fix_gain_d: 0.2     # [가정]
     lane_fix_gain_th: 0.2    # [가정]
     cam_heading_with_lidar: false   # 12-03 도균: LiDAR 위치일 때 카메라 차선 방향으로 방향 고치지 않음 (시작 방향 포함). 되돌리기 true
+    # 12-04 도균 A+B: 회피 시작 때 회피 좌표 방향을 차 방향 대신 '차선 방향'으로 (lane_heading.py)
+    #   12-03 저녁 5회: 차 방향으로 잡아 실제 차선보다 +3~+21° 틀어짐 -> 왼쪽 노란선 이탈. 녹화 재생: 벽 방향 오차 -2.8~+0.4°
+    start_heading: wall_cam      # wall_cam = A(LiDAR 벽) + B(카메라 확인) / car = 12-03까지 방식
+    heading_disagree: warn       # 12-04 도균: 기다리지 않음. 벽 방향으로 바로 시작하고 카메라와 차이는 로그만 (카메라 값이 1 s 안에서 7~22° 흔들려 기다려도 결국 벽 방향). hold = 회피 시작 미룸
+    heading_hold_max_s: 0.3      # hold 일 때만 씀 (근거 없는 값)
+    heading_window_s: 1.0        # 최근 이 시간 값의 중앙값
+    heading_max_dev_deg: 35.0    # 차 방향 ±이 안의 직선만 벽 후보 (12-03 최대 틀어짐 21°, 옆 벽 90°는 버림)
+    heading_wall_min_len: 1.5    # 벽 직선 최소 길이 [m] (상자 20~30 cm [측정])
+    heading_wall_min_pts: 40
+    heading_wall_tol: 0.02
+    heading_wall_min_range: 0.5
+    heading_wall_tries: 80
+    heading_min_wall_n: 3        # 1 s 안 벽 값 최소 개수 (10 Hz 스캔 -> 최대 10)
+    heading_min_cam_n: 8         # 1 s 안 카메라 값 최소 개수 (12-03: 15~27개)
+    heading_cam_max_deg: 40.0    # |psi0| 이보다 큰 값은 버림
+    heading_agree_deg: 8.0       # 12-04 도균 선택: 벽·카메라 차이 이 이하면 시작
     lane_fix_gate: 0.12      # [가정] 차선 값과 추정이 이보다 다르면 안 씀
     psi_gate_deg: 10.0       # 12-03 도균 B: 차선 방향 값이 10° 넘으면 회피 시작 방향·방향 보정에 안 씀 (12-02 회피 녹화에서 61 %가 10° 초과, 최대 60°). 끄기: 0
     lane_timeout_s: 0.3
@@ -43,7 +59,7 @@ avoid:
     kv: 0.5
     Ld_min: 0.35
     # E 플래너 (avoid_sim_1130 값 그대로)
-    kappa_frac: 0.80         # 12-03 도균 1-D: 좌우 실제 최소 반경(vehicle.yaml 조향 표 끝)의 80 % 까지만 계획 (계획 반경 왼쪽 1.05 m / 오른쪽 0.99 m). 전: 0.70 x r_min 0.74 = 좌우 모두 1.06 m (백업 avoid.yaml.bak_1203_kside)
+    kappa_frac: 1.0          # 12-04 도균: 실제 최소 반경 그대로 계획 (좌 0.80 / 우 0.76 m, vehicle.yaml 조향 표 끝). 12-03 상자 배치 시뮬: 0.80이면 5개 중 3개 닿음, 1.0이면 1개. 되돌리기 0.80
     lane_w: 0.52             # [도면]
     yellow: 0.78             # [도면]
     edge_margin: 0.05        # 12-03 도균 B: 차체가 바깥 노란 선에서 5 cm 안쪽까지만 계획. 끄기: 0

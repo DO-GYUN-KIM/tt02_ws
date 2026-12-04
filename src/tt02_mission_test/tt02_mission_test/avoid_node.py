@@ -4,7 +4,7 @@
   lane_follow의 /lane_follow/steer_rad·speed_mps 는 launch에서 /lane_follow_raw/... 로 바꿔 받고,
   이 노드가 /lane_follow/steer_rad·speed_mps 로 내서 기존 lane_to_drive -> cmd_mux -> drive 로 감 (기존 노드 수정 없음).
 회피(AVOID): 내 차선 앞 trigger_x 안에 LiDAR 점이 trigger_min_pts 개 이상, trigger_scans 번 연속이면 시작.
-  그 순간 차로 기준 좌표(s 앞, d 왼쪽, 가운데 차선 d=0)를 잡고, lidar_odom 의 /odom 으로 위치를 이어 감 (12-04: 엔코더 적분 사본 없앰).
+  그 순간 차로 기준 좌표(s 앞, d 왼쪽, 가운데 차선 d=0)를 잡고 (12-04 A+B: 방향은 LiDAR 벽, 카메라와 agree_deg 넘게 다르면 시작 보류 -> lane_heading.py), lidar_odom 의 /odom 으로 위치를 이어 감 (12-04: 엔코더 적분 사본 없앰).
   차선이 보이면 차로 기준 옆 위치·방향을 조금씩 고침 (차선 한 칸 차이는 가까운 쪽으로 맞춤).
   LiDAR 점을 격자에 기억하고 plan_hz 로 E 경로를 다시 계획, ctrl_hz 로 pure pursuit.
   길이 없으면 충돌을 벌점으로 바꿔 다시 계획(진행), 그래도 없으면 직전 경로 유지.
@@ -25,6 +25,7 @@ from std_msgs.msg import Float32MultiArray
 
 from tt02_common.geom import to_frame
 from .avoid_core import AvoidPlanner, DEFAULT_CFG
+from . import lane_heading as LH
 from .mission_base import MissionNode
 
 
@@ -47,6 +48,12 @@ class AvoidNode(MissionNode):
         P('cam_heading_with_lidar', False)  # 12-03 도균: 카메라 차선 방향(psi0)으로 방향을 고치지 않음(시작 방향 포함). true = 예전처럼
         P('psi_gate_deg', 10.0)            # 12-03 B: 차선 방향 값(psi0)이 이 각도를 넘으면 회피 시작·방향 보정에 안 씀. 0 = 끔
         P('lane_fix_gate', 0.12)
+        # 12-04 도균 A+B: 회피 좌표 방향 = LiDAR 벽 방향, 카메라 psi0(부호 바로잡음)와 agree_deg 넘게 다르면 시작 보류
+        P('start_heading', 'wall_cam')     # wall_cam = A+B / car = 12-03까지 방식(시작 순간 차 방향)
+        P('heading_disagree', 'warn')      # 12-04 도균: warn = 벽 방향으로 바로 시작, 카메라 차이는 로그만 / hold = 회피 시작 미룸
+        P('heading_hold_max_s', 0.3)       # 보류가 이보다 길면 벽 > 카메라 > 차 방향 순으로 시작 (상자에 그대로 다가가는 것 막기)
+        for k, v in LH.DEFAULT_CFG.items():
+            P('heading_' + k, v)
         P('plan_hz', 10.0); P('ctrl_hz', 20.0)
         P('max_avoid_len', 7.0)
         P('end_margin', 0.3)
@@ -70,6 +77,8 @@ class AvoidNode(MissionNode):
         self.goal = 0.0
         self.path = None
         self.trig_n = 0
+        self.hold_t = None; self.head_info = ''
+        self.lh = LH.LaneHeading({k: self.g('heading_' + k) for k in LH.DEFAULT_CFG})
         self.plan_ms = 0.0; self.n_soft = 0; self.n_keep = 0; self.n_fix = 0; self.n_psi_rej = 0
         self.pub_st = self.create_publisher(Float32MultiArray, '/avoid/state', 10)
         self.pub_path = self.create_publisher(Path, '/avoid/path', 2)
@@ -84,6 +93,8 @@ class AvoidNode(MissionNode):
 
     def on_lane_obs(self):
         t = self.now()
+        if self.mode == 0 and self.lane.mode in (1, 2, 3) and self.of.o is not None:
+            self.lh.add_cam(t, self.of.o[2], self.lane.psi0)
         if self.mode != 1 or not self.g('lane_fix') or not self.lane.good(t, self.g('lane_timeout_s')):
             return
         s, d, th = self.pose
@@ -115,6 +126,8 @@ class AvoidNode(MissionNode):
     # ---------------- LiDAR ----------------
     def on_points(self, P):
         if self.mode == 0:
+            if self.g('start_heading') == 'wall_cam' and self.odom_ok():
+                self.lh.add_scan(self.now(), self.of.o[2], P)
             self.check_trigger(P)
         else:
             F = to_frame(P, self.pose)
@@ -137,17 +150,49 @@ class AvoidNode(MissionNode):
         hit = (x > self.g('trigger_x_min')) & (x < self.g('trigger_x')) & (np.abs(P[:, 1] - yc) < self.g('corridor_half'))
         self.trig_n = self.trig_n + 1 if hit.sum() >= self.g('trigger_min_pts') else 0
         if self.trig_n < self.g('trigger_scans'):
+            self.hold_t = None
             return
+        th0 = self.start_heading(t, -psi0)
+        if th0 is None:
+            return                              # 보류: 다음 스캔에 다시 봄 (차선 추종 계속)
         # 회피 시작: 차로 기준 좌표를 지금 잡음
-        self.reanchor([0.0, self.g('entry_lane_d') - e0 * math.cos(psi0), -psi0])   # 회피 좌표계 새로 시작
+        self.reanchor([0.0, self.g('entry_lane_d') - e0 * math.cos(psi0), th0])   # 회피 좌표계 새로 시작
         self.pl.reset(); self.path = None; self.n_soft = self.n_keep = self.n_fix = self.n_psi_rej = 0
         F = to_frame(P, self.pose)
         self.remember(F)
         self.mode = 1
         self.get_logger().info(f"계획 방식: {'3D sl3 (방향 격자)' if self.impl() == 'sl3' else '2D ' + self.impl()}, /odom {'정상' if self.odom_ok() else '끊김 (속도 0)'}")
+        o = self.of.o or (float('nan'),) * 3
         self.get_logger().info(f"회피 시작: 앞 점 {int(hit.sum())}개, 최근 x {float(x[hit].min()):.2f} m, "
-                               f"d {self.pose[1]:+.2f} 방향 {math.degrees(self.pose[2]):+.1f}°, 차선 {'봄' if self.lane.good(t, 1.0) else '못 봄'}")
+                               f"d {self.pose[1]:+.2f} 방향 {math.degrees(self.pose[2]):+.1f}°, 차선 {'봄' if self.lane.good(t, 1.0) else '못 봄'}, "
+                               f"{self.head_info}, 원점 odom ({o[0]:.3f}, {o[1]:.3f}, {math.degrees(o[2]):+.1f}°)")
+        self.hold_t = None
         self.replan()
+
+    def start_heading(self, t, th_old):
+        """회피 좌표에서 지금 차 방향 (= -차 기준 차선 방향). None 이면 시작 보류"""
+        if self.g('start_heading') != 'wall_cam' or self.of.o is None:
+            self.head_info = '방향: 차 방향(옛 방식)'
+            return th_old
+        yaw = self.of.o[2]
+        e = self.lh.estimate(t, yaw)
+        deg = lambda v: '-' if v is None else f'{math.degrees(v):+.1f}°'
+        info = f"벽 {deg(e['wall'])}({e['n_wall']}) 카메라 {deg(e['cam'])}({e['n_cam']})"
+        if e['ok']:
+            self.head_info = f'방향: 벽 ({info})'
+            return -e['lane_rel']
+        if self.g('heading_disagree') == 'warn' and e['wall'] is not None:
+            self.get_logger().warn(f"회피 방향: 벽 방향으로 시작, {e['why']} ({info})")
+            self.head_info = f"방향: 벽, 경고 {e['why']} ({info})"
+            return -e['wall']
+        if self.hold_t is None:
+            self.hold_t = t
+        if t - self.hold_t < self.g('heading_hold_max_s'):
+            self.get_logger().warn(f"회피 시작 보류: {e['why']} ({info})", throttle_duration_sec=0.2)
+            return None
+        rel, src = self.lh.fallback(t, yaw)
+        self.head_info = f"방향: {src} (보류 {t - self.hold_t:.2f} s 넘음, {e['why']}, {info})"
+        return -rel
 
     # ---------------- 계획 ----------------
     def replan(self):
