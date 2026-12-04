@@ -19,11 +19,11 @@ def veh():
 
 
 def test_yaml_matches_measured(veh):
-    # 12-04 조향각 매칭 [측정]: 좌 0.88 m, 우 0.76 m, 중앙 1602 µs
-    assert veh.r_min_left() == pytest.approx(0.88, abs=0.01)
+    # 12-04 조향각 매칭 [측정]: 좌 0.80 m (1860), 우 0.76 m, 중앙 1602 µs
+    assert veh.r_min_left() == pytest.approx(0.80, abs=0.01)
     assert veh.r_min_right() == pytest.approx(0.76, abs=0.01)
     assert veh.center_us == 1602.0
-    assert veh.to_us(veh.max_left) == 1850.0 and veh.to_us(-veh.max_right) == 1335.0
+    assert veh.to_us(veh.max_left) == 1860.0 and veh.to_us(-veh.max_right) == 1335.0
     assert veh.wb == 0.257 and veh.enc_m_per_count == 0.000887
 
 
