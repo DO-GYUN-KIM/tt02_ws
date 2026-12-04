@@ -19,7 +19,7 @@ except Exception:
 
 DEFAULT_CFG = dict(
     # 휠베이스·좌우 최소 반경은 vehicle.yaml (12-04 정리 C, 전: wb·r_min 0.74·r_left·r_right 가 여기 따로)
-    kappa_frac=0.80,        # 계획 곡률 한계 = 좌우 실제 최대 곡률의 80 % (12-03 도균 1-D)
+    kappa_frac=1.0,         # 계획 곡률 한계 = 좌우 실제 최대 곡률 x 이 값 (12-04 도균: 1.0, 전 0.80)
     lane_w=0.52,            # 차선 가운데 간격 [대회 도면]
     yellow=0.78,            # 가운데 차선 중심 -> 바깥 노란 선 [대회 도면]
     circ_off=[0.03, 0.135, 0.24],   # 차체 근사 원 3개 (뒷축 앞) [CAD 기반]
