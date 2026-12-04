@@ -32,6 +32,10 @@ park:
     white_line_min: 0.30     # [가정] 이 범위 밖 가로선 거리는 버림
     white_line_max: 1.40
     odom_timeout_s: 0.3      # 위치 = lidar_odom /odom 하나 (12-04). 끊기면 꺾는 중 속도 0
+    # 12-04: LiDAR 끊김 정지. RPLIDAR C1 = 10 Hz (0.1 s). 1203_144046 녹화 470장 [측정, 녹화 1개]: 수신 간격 최대 0.126 s,
+    # 유효 점 최소 454점. 0.3 s = 연속 2장 누락까지 허용, 3장째(3.3 Hz 아래로 떨어짐)에 속도 0. 0.4 m/s면 그동안 12 cm.
+    scan_timeout_s: 0.3
+    scan_min_points: 30      # 정상 스캔 기준 = 유효 점 30 이상 (lidar_odom icp_min_match 와 같음. 정상 스캔의 1/15)
     lane_timeout_s: 0.3
     ctrl_hz: 20.0
 

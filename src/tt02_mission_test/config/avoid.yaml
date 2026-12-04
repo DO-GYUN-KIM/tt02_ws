@@ -20,6 +20,10 @@ avoid:
     zone_len: 4.8            # [가정] 회피 시작점 앞 이 거리까지만 장애물로 기억. 상자 구간 약 3 m [시뮬 가정] + 시작 거리 1.6 m
     # 위치: lidar_odom 의 /odom 하나 (12-04 정리 C, 엔코더 적분 사본 없앰). 끊기면 회피 중 속도 0
     odom_timeout_s: 0.3
+    # 12-04: LiDAR 끊김 정지. RPLIDAR C1 = 10 Hz (0.1 s). 1203_144046 녹화 470장 [측정, 녹화 1개]: 수신 간격 최대 0.126 s,
+    # 유효 점 최소 454점. 0.3 s = 연속 2장 누락까지 허용, 3장째(3.3 Hz 아래로 떨어짐)에 속도 0. 0.4 m/s면 그동안 12 cm.
+    scan_timeout_s: 0.3
+    scan_min_points: 30      # 정상 스캔 기준 = 유효 점 30 이상 (lidar_odom icp_min_match 와 같음. 정상 스캔의 1/15)
     lane_fix: false          # 12-03 도균: 회피 중 카메라 차선으로 위치(옆·방향) 보정 안 함, LiDAR 위치만 (보정 켜면 위치 오차 5~63 cm, 끄면 1~10 cm [학교컴 분석]). 되돌리기 true
     lane_fix_gain_d: 0.2     # [가정]
     lane_fix_gain_th: 0.2    # [가정]
