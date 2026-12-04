@@ -1,0 +1,10 @@
+# mask_calib 자동 생성 (2026-10-19 14:20). tt02.yaml의 lane 값 위에 덮어 쓴다. 직전 파일은 lane_mask.yaml.prev
+# 통계: frames=133, line_px=162635, white_px=105683, yellow_px=56952, tophat_otsu=57.0, mat_v_med=144.0, mat_b=2.0, b_split=11.0, b_gap=23.0, mat_V_p95=212, mat_tophat_p99_5=47, white_V_p2_50=[171, 235], white_S_p50_99=[7, 25], yellow_V_p2_50=[209, 239], yellow_S_p5_50=[36, 54], yellow_H_p2_98=[28, 33]
+lane:
+  ros__parameters:
+    tophat_min: 52
+    white_v_min: 212
+    white_s_max: 35
+    yellow_h_range: [23, 38]
+    yellow_s_min: 30
+    yellow_v_min: 213
