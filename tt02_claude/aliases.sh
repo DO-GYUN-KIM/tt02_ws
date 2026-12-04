@@ -169,7 +169,8 @@ t2mrec() (   # 회피·주차 녹화: t2mrec avoid / t2mrec park [태그]. Ctrl+
   ros2 bag record -o $T2_BAGS/$name /camera/image_raw/compressed /camera/camera_info /scan /encoder/hz \
     /lane/points /lane/proc_ms /lane/seg_n /lane/white_line_dist /lane_follow/debug \
     /lane_follow_raw/steer_rad /lane_follow_raw/speed_mps /lane_follow/steer_rad /lane_follow/speed_mps \
-    /avoid/state /avoid/path /park/state /lane_to_drive/state /drive_auto /drive /drive/output_us /estop /rosout
+    /avoid/state /avoid/path /park/state /lane_to_drive/state /drive_auto /drive /drive/output_us /estop /rosout \
+    /odom /lidar_odom/state /lane/det_boxes /lane/white_line_cands /lane/entry_line /park/slot_dbg
 )
 t2avoidbag() {   # PWM 없음. 11-24 상자 녹화를 재생해 회피 노드 확인 (차 없이). 다른 터미널에서: t2env; ros2 topic echo /avoid/state
   t2env || return
@@ -588,6 +589,7 @@ _t2kill_group() {
   pgrep -g $g -a | grep -v drive_node | awk '{print $1}' | xargs -r kill -KILL
 }
 T2_REC_TOPICS="$T2_REC_TOPICS /odom /lidar_odom/state"   # 12-03 LiDAR 위치
+T2_REC_TOPICS="$T2_REC_TOPICS /lane/det_boxes /lane/white_line_cands /lane/entry_line /park/slot_dbg"   # 12-04 주차 칸 검증용
 
 # ---- 12-03 녹화가 원본 영상으로 바뀌던 문제 고침 (도균 요청) ----
 # 원인 [측정 12-03]: 카메라가 압축 영상을 내는 중에도 'ros2 topic list --no-daemon' 이 5번 중 2번 그 토픽을 못 봄
