@@ -4,7 +4,7 @@ setup(
     name=pkg, version="0.0.1", packages=[pkg],
     data_files=[("share/ament_index/resource_index/packages", ["resource/" + pkg]),
                 ("share/" + pkg, ["package.xml"]),
-                ("share/" + pkg + "/config", ["config/avoid.yaml", "config/park.yaml", "config/replay_1124.yaml", "config/lidar_odom.yaml"]),
+                ("share/" + pkg + "/config", ["config/avoid.yaml", "config/park.yaml", "config/replay_1124.yaml", "config/lidar_odom.yaml", "config/replay_now.yaml"]),
                 ("share/" + pkg + "/launch", ["launch/mission_test.launch.py"])],
     install_requires=["setuptools"], zip_safe=True,
     entry_points={"console_scripts": [

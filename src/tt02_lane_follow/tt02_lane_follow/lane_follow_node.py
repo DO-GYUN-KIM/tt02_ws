@@ -81,6 +81,8 @@ class LaneFollowNode(Node):
         #   inside = B (곡률만큼 안쪽으로 옮김) / inner = F (안쪽 선에서 d_in). 주행 중 ros2 param set 으로 바꿀 수 있음
         # 12-03 차선 추적기: old = lane_core.LaneEstimator (12-02까지) / perline = 선별 추적기 guard2 + numba(plfast)
         P("tracker", "old")
+        P("lat_offset", 0.0)              # 12-03 도균: 차로 가운데에서 옆으로 옮겨 달림 [m], + 왼쪽 / - 오른쪽. 직선·코너 모두
+        P("lat_total_max", 0.12)          # 코너 B 옮김과 합쳐 이 이상 안 옮김 [m] (노란 선 닿는 한계 약 0.145 [계산])
         P("corner_mode", "center")
         P("dmax", 0.125); P("k_ref", 1.0); P("d_in", 0.15); P("in_k_min", 0.4); P("in_min_pts", 10)
         P("in_min_span", 0.15); P("in_gate_in", 0.10); P("in_gate_out", 0.18); P("in_extrap", 0.3); P("in_lim", 0.23)
@@ -144,10 +146,16 @@ class LaneFollowNode(Node):
         if m != self.c_mode:
             self.get_logger().info(f"corner_mode = {m} (center 가운데 / inside B / inner F d_in {g('d_in')})")
             self.c_mode = m; self.cstat = {}
+        off = float(g("lat_offset"))
+        if off != 0.0:                    # 차로 가운데 곡선을 옆으로 평행 이동 (차 기준 옆 위치 e0 에 더함, psi 는 그대로)
+            lp = np.array(lp, float).copy(); lp[0] += off / max(math.cos(lp[1]), 0.5)
         if m == "center":
             return lp
         q = {k: g(k) for k in ("dmax", "k_ref", "d_in", "in_k_min", "in_min_pts", "in_min_span", "in_gate_in",
                                "in_gate_out", "in_extrap", "in_lim")}
+        if off != 0.0:                    # 코너 옮김 + 옆 이동 합이 lat_total_max 를 넘지 않게
+            q["dmax"] = max(0.0, min(q["dmax"], float(g("lat_total_max")) - abs(off)))
+            q["in_lim"] = max(0.0, min(q["in_lim"], float(g("lat_total_max")) - abs(off)))
         q["corner_mode"] = m
         c0, i0 = self.cstat.get("corner", 0), self.cstat.get("inner", 0)
         t0 = time.perf_counter()

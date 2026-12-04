@@ -1,0 +1,5 @@
+# 12-03 이후 녹화 재생용 (지금 차 설정 그대로, 영상만 압축으로)
+lane_points:
+  ros__parameters:
+    image_type: compressed
+    image_topic: /camera/image_raw/compressed

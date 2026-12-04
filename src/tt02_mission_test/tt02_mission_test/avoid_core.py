@@ -21,6 +21,8 @@ DEFAULT_CFG = dict(
     wb=0.257,               # 휠베이스 [CAD]
     r_min=0.74,             # 최소 회전반경 [bag 11-24]
     kappa_frac=0.85,        # 계획 곡률 한계 = 최소 반경의 85 % [가정, 시뮬 값]
+    r_left=0.0,             # 12-03 1-D: 실제 왼쪽 최소 반경 [m]. 0 이하면 r_min 사용 (좌우 같음)
+    r_right=0.0,            # 12-03 1-D: 실제 오른쪽 최소 반경 [m]. 한계 = kappa_frac / 반경
     lane_w=0.52,            # 차선 가운데 간격 [대회 도면]
     yellow=0.78,            # 가운데 차선 중심 -> 바깥 노란 선 [대회 도면]
     circ_off=[0.03, 0.135, 0.24],   # 차체 근사 원 3개 (뒷축 앞) [CAD 기반]
@@ -51,7 +53,9 @@ class AvoidPlanner:
         if cfg:
             self.c.update(cfg)
         c = self.c
-        self.klim = c['kappa_frac'] / c['r_min']
+        self.klim_l = c['kappa_frac'] / (c['r_left'] if c.get('r_left', 0) > 0 else c['r_min'])    # 12-03: 좌우 따로
+        self.klim_r = c['kappa_frac'] / (c['r_right'] if c.get('r_right', 0) > 0 else c['r_min'])
+        self.klim = max(self.klim_l, self.klim_r)
         self.dlim = c['yellow'] - c['circ_r'] - c.get('edge_margin', 0.0)   # 12-03 B: 노란 선 안쪽 여유
         self.co = np.asarray(c['circ_off'], float)
         self.dset = np.linspace(-c['lane_w'], c['lane_w'], int(c['n_lat']))
@@ -120,13 +124,14 @@ class AvoidPlanner:
     def _cost(self, S, D, dD, ddD, vmax, Dprev, soft):
         c = self.c
         ds = (S[-1] - S[0]) / (len(S) - 1)
-        k = np.abs(ddD) / (1 + dD * dD) ** 1.5
+        ks = ddD / (1 + dD * dD) ** 1.5     # + 왼쪽
+        k = np.abs(ks)
         psi = np.arctan(dD); cs, sn = np.cos(psi), np.sin(psi)
         clr = None
         for off in self.co:
             v = self._lookup(S + off * cs, D + off * sn) - c['circ_r']
             clr = v if clr is None else np.minimum(clr, v)
-        bad = (k.max(-1) > self.klim) | (np.abs(D).max(-1) > self.dlim)
+        bad = (ks.max(-1) > self.klim_l) | ((-ks).max(-1) > self.klim_r) | (np.abs(D).max(-1) > self.dlim)
         if not soft:
             bad = bad | (clr.min(-1) < c['m_hard'])
         vl = np.minimum(vmax, np.sqrt(c['a_lat'] / np.maximum(k, 1e-6)))
@@ -202,7 +207,7 @@ class AvoidPlanner:
         pS, pD = (np.ascontiguousarray(prev[0], float), np.ascontiguousarray(prev[1], float)) if up else (np.zeros(1), np.zeros(1))
         return NB.dp(float(s0), float(d0), float(p0), np.ascontiguousarray(st, float), np.ascontiguousarray(self.dset, float),
                      float(c['max_span']), self.edt, float(c['grid_s0']), float(-c['grid_d']), float(c['res']), self.NS, self.ND,
-                     pS, pD, up, float(vmax), float(self.klim), float(self.dlim), float(c['m_hard']), bool(soft),
+                     pS, pD, up, float(vmax), float(self.klim_l), float(self.klim_r), float(self.dlim), float(c['m_hard']), bool(soft),
                      float(c['w_t']), float(c['w_c']), float(c['w_d']), float(c['w_cons']), float(c['w_k']), float(c['w_coll']),
                      float(c['a_lat']), np.ascontiguousarray(self.co, float), float(c['circ_r']))
 
@@ -215,7 +220,7 @@ class AvoidPlanner:
         pS, pD = (np.ascontiguousarray(prev[0], float), np.ascontiguousarray(prev[1], float)) if up else (np.zeros(1), np.zeros(1))
         cost, pi, pa, ph = SL.dp(float(s0), float(d0), float(p0), np.ascontiguousarray(st, float), np.ascontiguousarray(self.dset, float),
                                  pset, float(c['max_span']), self.edt, float(c['grid_s0']), float(-c['grid_d']), float(c['res']),
-                                 self.NS, self.ND, pS, pD, up, float(vmax), float(self.klim), float(self.dlim), float(c['m_hard']),
+                                 self.NS, self.ND, pS, pD, up, float(vmax), float(self.klim_l), float(self.klim_r), float(self.dlim), float(c['m_hard']),
                                  bool(soft), float(c['w_t']), float(c['w_c']), float(c['w_d']), float(c['w_cons']), float(c['w_k']),
                                  float(c['w_coll']), float(c['a_lat']), np.ascontiguousarray(self.co, float), float(c['circ_r']))
         gb = int(np.argmin(np.abs(self.dset - c['goal_d']))); gh = int(np.argmin(np.abs(pset)))

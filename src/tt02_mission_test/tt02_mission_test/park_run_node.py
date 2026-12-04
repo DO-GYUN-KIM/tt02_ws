@@ -43,6 +43,7 @@ class ParkRunNode(Node):
         P('lane_timeout_s', 0.3)
         P('white_line_min', 0.30); P('white_line_max', 1.40)   # 이 범위 밖 가로선 거리는 안 믿음 [가정]
         P('ctrl_hz', 20.0)
+        P('lane_yaw_src', 'psi')           # 12-03 시험: 차로 방향을 psi = 차 방향 + 카메라 psi0 (12-01) / car = 차 방향만 (카메라 psi0 안 씀)
         P('odom_source', 'internal')       # 12-03: internal = 엔코더+낸 조향 / lidar = lidar_odom 노드 /odom. 끊기면 엔코더로 이어감
         g = self.g
         cfg = {k: (tuple(g(k)) if isinstance(DEFAULT_CFG[k], tuple) else g(k)) for k in DEFAULT_CFG}
@@ -112,7 +113,7 @@ class ParkRunNode(Node):
         if not self.lane.good(self.now(), self.g('lane_timeout_s')):
             return None
         x, y, th = self.car; e0 = self.lane.e0
-        return x - e0 * math.sin(th), y + e0 * math.cos(th), th + self.lane.psi0
+        return x - e0 * math.sin(th), y + e0 * math.cos(th), th + (0.0 if self.g('lane_yaw_src') == 'car' else self.lane.psi0)
 
     def on_line(self, m):
         dist = float(m.data)

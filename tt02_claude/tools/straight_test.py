@@ -10,6 +10,7 @@ from std_msgs.msg import Float32, Float32MultiArray
 dist = float(sys.argv[1]) if len(sys.argv) > 1 else 2.0
 v = float(sys.argv[2]) if len(sys.argv) > 2 else 0.35
 k0 = float(sys.argv[3]) if len(sys.argv) > 3 else 0.000887
+steer = float(sys.argv[4]) if len(sys.argv) > 4 else 0.0     # 12-03: 원 돌기 시험용 고정 조향 [rad] (+ 왼쪽)
 
 
 class Straight(Node):
@@ -20,7 +21,7 @@ class Straight(Node):
         self.create_subscription(Float32MultiArray, '/encoder/hz', self.on_enc, 20)
         self.c0 = None; self.c = None; self.t_enc = None; self.t0 = time.time(); self.done = False
         self.create_timer(0.05, self.tick)
-        self.get_logger().info(f'직진 시험: {dist} m, {v} m/s, 조향 0 (+trim)')
+        self.get_logger().info(f'직진/원 시험: {dist} m, {v} m/s, 조향 {steer:+.2f} rad (+trim)')
 
     def on_enc(self, m):
         if len(m.data) >= 3:
@@ -40,7 +41,7 @@ class Straight(Node):
             why = f'{moved:.2f} m 도착'
         if now - self.t0 > dist / max(v, 0.05) * 3 + 5:
             why = '시간 초과'
-        self.pd.publish(Float32(data=0.0))
+        self.pd.publish(Float32(data=steer))
         if why:
             self.pv.publish(Float32(data=0.0)); self.done = True
             self.get_logger().info(f'끝: {why}. 3초 동안 정지 명령 후 종료')

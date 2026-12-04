@@ -52,6 +52,7 @@ class AvoidNode(Node):
         P('enc_k0', 0.000887); P('enc_timeout_s', 0.5)
         P('lane_fix', True); P('lane_fix_gain_d', 0.2); P('lane_fix_gain_th', 0.2)
         P('odom_source', 'internal')       # 12-03: internal = 엔코더+낸 조향 / lidar = lidar_odom 노드 /odom (ICP+벽 각도). 끊기면 엔코더로 이어감
+        P('cam_heading_with_lidar', False)  # 12-03 도균: LiDAR 위치일 때 카메라 차선 방향(psi0)으로 방향을 고치지 않음(시작 방향 포함). true = 예전처럼
         P('psi_gate_deg', 0.0)             # 12-03 B: 차선 방향 값(psi0)이 이 각도를 넘으면 회피 시작·방향 보정에 안 씀. 0 = 끔
         P('lane_fix_gate', 0.12); P('lane_timeout_s', 0.3)
         P('plan_hz', 5.0); P('ctrl_hz', 20.0)
@@ -99,7 +100,7 @@ class AvoidNode(Node):
         self.create_timer(1.0 / g('plan_hz'), self.replan)
         self.create_timer(1.0 / g('ctrl_hz'), self.control)
         self.get_logger().info(f"avoid 시작: enable={g('enable')} v_avoid={g('v_avoid')} trigger_x={g('trigger_x')} "
-                               f"fallback={g('fallback')} (평소엔 차선 추종 그대로)")
+                               f"fallback={g('fallback')}, 계획 방식 {'3D sl3' if g('use_heading') else '2D ' + g('planner_impl')} (평소엔 차선 추종 그대로)")
 
     def g(self, n):
         return self.get_parameter(n).value
@@ -133,12 +134,17 @@ class AvoidNode(Node):
             return
         self.pose[1] = d + self.g('lane_fix_gain_d') * (d_obs - d)
         self.of.shift(dd=self.pose[1] - d)
-        if self.psi_ok(self.lane.psi0):
+        if self.lidar_heading():
+            pass                                   # 방향은 LiDAR(ICP+벽)만 믿음
+        elif self.psi_ok(self.lane.psi0):
             self.pose[2] = th + self.g('lane_fix_gain_th') * (-self.lane.psi0 - th)
             self.of.shift(dth=self.pose[2] - th)
         else:
             self.n_psi_rej += 1
         self.n_fix += 1
+
+    def lidar_heading(self):
+        return self.g('odom_source') == 'lidar' and not self.g('cam_heading_with_lidar')
 
     def psi_ok(self, psi0):
         g = float(self.g('psi_gate_deg'))
@@ -184,8 +190,9 @@ class AvoidNode(Node):
         t = self.now()
         if self.lane.good(t, 1.0):
             e0, psi0 = self.lane.e0, self.lane.psi0
-            if not self.psi_ok(psi0):          # 12-03 B: 틀린 차로 방향(23~65° 실측)으로 시작 방향을 잡지 않음
-                psi0 = 0.0
+            if not self.psi_ok(psi0) or self.lidar_heading():   # 12-03 B / 도균: 카메라 방향으로 시작 방향을 잡지 않음
+                e0, psi0 = 0.0, 0.0            # 12-03 (가): 방향을 안 믿으면 옆 위치도 안 믿음 -> 통로는 차 정면, 회피 좌표는 가운데 차선에서 시작
+                                               # (18:58·18:59 코너에서 e0 -0.7 m 로 통로가 벽 쪽으로 옮겨져 벽을 상자로 잡음)
         else:
             e0, psi0 = 0.0, 0.0
         x = P[:, 0]; yc = e0 + x * math.tan(psi0)
@@ -200,7 +207,7 @@ class AvoidNode(Node):
         F = to_frame(P, self.pose)
         self.remember(F)
         self.mode = 1
-        self.get_logger().info(f"계획 방식: {self.impl()}, 위치: {'LiDAR odom' if self.use_odom() else ('엔코더 (LiDAR odom 끊김)' if self.g('odom_source') == 'lidar' else '엔코더')}")
+        self.get_logger().info(f"계획 방식: {'3D sl3 (방향 격자)' if self.impl() == 'sl3' else '2D ' + self.impl()}, 위치: {'LiDAR odom' if self.use_odom() else ('엔코더 (LiDAR odom 끊김)' if self.g('odom_source') == 'lidar' else '엔코더')}")
         self.get_logger().info(f"회피 시작: 앞 점 {int(hit.sum())}개, 최근 x {float(x[hit].min()):.2f} m, "
                                f"d {self.pose[1]:+.2f} 방향 {math.degrees(self.pose[2]):+.1f}°, 차선 {'봄' if self.lane.good(t, 1.0) else '못 봄'}")
         self.replan()

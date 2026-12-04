@@ -56,6 +56,8 @@ lane_follow:
     v_steer: 0.45
     tracker: perline           # 12-03 도균 승인: perline = 선별 추적기 guard2 + numba / old = 12-02까지 쓰던 LaneEstimator (되돌릴 때 old)
     # 12-01 코너 길 (lane_eval_1130/F_port f_params.yaml). 주행 중 바꾸기: t2corner center|inside|inner
+    lat_offset: -0.08          # 12-03 도균: 안쪽(오른쪽) 8 cm (5 cm 에서 코너 바깥으로 바퀴 하나 넘음). 직선 여유: 0.26-0.105-0.01-0.08 = 6.5 cm [계산]. + 왼쪽 / - 오른쪽
+    lat_total_max: 0.12        # 코너 B 옮김과 합친 최대 [m]
     corner_mode: inside        # 12-02 도균 결정: B(inside, dmax 0.125) 기본 [시뮬: 감속 코너 이탈 24/24 -> 1/24]. center = 11-30 방식 / inner = F. 바꾸기: t2PWM_lane_run center|inner
     dmax: 0.125                # B 옮김 최대 [m] [계산]
     k_ref: 1.0                 # [가정]

@@ -693,3 +693,19 @@ t2PWM_circle_test() (
 _t2check_sens() { python3 ~/tt02_claude/tools/sens_check.py 2.5 2>/dev/null; }
 eval "_t2lanewarm_1203() $(declare -f t2lanewarm | tail -n +2)"
 t2lanewarm() { _t2lanewarm_1203 > /tmp/t2lanewarm_$$.log 2>&1 & echo "== 차선 추적기 미리 번역 (뒤에서)"; }
+
+# ---- 12-03 조향 서보 끝값 찾기 (도균): t2steer_limit_test left|right. 차를 들어 올리고! 스로틀 중립, 녹화 없음 ----
+t2steer_limit_test() (
+  side=${1:-left}; case $side in left|right) ;; *) echo "사용: t2steer_limit_test left|right"; exit 1;; esac
+  p=$(ps -ef | grep -Ei 'drive_node|lane_to_drive|lane_follow_node|avoid_node|park_run_node' | grep -v grep)
+  [ -n "$p" ] && { echo "!! 이미 켜진 주행 노드가 있습니다 (t2stop)"; exit 1; }
+  t2env || exit 1
+  echo "!! 실제 조향 PWM (스로틀 중립). 차를 들어 올려 바퀴가 바닥에 안 닿게. 1840/1345 µs 밖으로 10 µs씩 감 (한계 1950/1250)"
+  read -p "진행? [y/N] " a; [ "$a" = y ] || { echo "취소"; exit 0; }
+  Y=$T2_WS/src/tt02_bringup/config/tt02.yaml
+  setsid -w ros2 run tt02_drive drive_node --ros-args --params-file $Y -r __node:=drive -p dry_run:=false \
+    -p "steer_us:=[1250.0, 1604.0, 1950.0]" -p "steer_angle_rad:=[-1.0, 0.0, 1.0]" > /tmp/t2steer_limit_drive.log 2>&1 & dpid=$!
+  trap '_t2kill_group $dpid' EXIT
+  sleep 3; kill -0 $dpid 2>/dev/null || { echo "!! drive 가 안 켜짐: /tmp/t2steer_limit_drive.log"; exit 1; }
+  python3 ~/tt02_claude/tools/steer_limit_test.py $side 1.5
+)
