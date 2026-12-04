@@ -22,7 +22,9 @@ from rclpy.qos import qos_profile_sensor_data
 import time
 from sensor_msgs.msg import CompressedImage, Image, CameraInfo, PointCloud2, PointField
 from sensor_msgs_py import point_cloud2
-from std_msgs.msg import Header, Float32
+from std_msgs.msg import Header, Float32, Float32MultiArray
+
+from . import park_vision
 
 # 05_lane_classical.py 기본값 (검출 스레드, 2026-11-24)
 P_CLASSICAL = dict(y_h=(15, 40), y_s_min=60, y_v_min=110, horizon_frac=0.36, min_area=60)
@@ -62,6 +64,17 @@ class LanePointsNode(Node):
         # 12-01 주차 시험: 학습 모델 stop_line 상자 -> 흰 가로선까지 뒷축 앞 거리 /lane/white_line_dist (fused 엔진만).
         # 기본 false = 11-30 동작 그대로. 주차 모델이 칸 앞 가로선을 stop_line으로 잡는지는 [미확인]
         P("white_line_pub", False); P("white_line_class", 2); P("white_line_conf", 0.4)
+        # 12-04 주차 카메라 고침 (결과_주차_1203저녁.md 10절). white_line_pub 일 때:
+        #  /lane/white_line_cands  [X 가운데, Y 가운데, X 아래끝, X 위끝, 점수] x N  (stop_line 상자 모두, 뒷축 기준 바닥 m)
+        #  /lane/det_boxes         [x1, y1, x2, y2, 점수, 클래스] x N  (엔진 검출 상자 원본 픽셀, 녹화·검증용)
+        # entry_line_pub 일 때 /lane/entry_line [n, a, b, x_lo, x_hi, rms]: 차 오른쪽 칸 입구선(= 차로 오른쪽 경계선, 이 트랙은 노란 선) Y = a + b X (못 찾으면 [0])
+        P("entry_line_pub", False); P("entry_line_every", 2)          # 몇 장에 한 번 (Jetson 부하)
+        P("entry_x_range", [0.45, 1.25])    # [가정] 바닥 투영을 믿는 앞 거리 (카메라 바닥 시야 0.53 m~, 12-04 9절 ±3 cm 는 1.3 m 안)
+        P("entry_y_range", [-0.9, -0.02])   # [가정] 차 오른쪽 띠. 칸 입구선은 차로 가운데 -0.2725 [도면] 근처
+        P("entry_max_angle_deg", 15.0)      # [가정] 차 방향과 나란한 선만 (칸 나눔 선·가로선 끝과 이어진 비스듬한 선은 뺌, 12-01 bag 에서 24° 가짜 선 [측정])
+        P("entry_tol", 0.015)               # [가정] 선폭 0.02 [도면] + 투영 잡음
+        P("entry_min_inliers", 40)          # [가정]
+        P("white_contrast", 35.0); P("white_v_min", 150); P("white_s_max", 255)   # [가정, 12-04 모자이크] 밝은 선 픽셀. 칸 입구 쪽 차로 경계는 이 트랙에서 노란 선이라 색(채도)으로 거르지 않음 (255 = 끔) [측정 12-01·12-03 영상]
         # 12-03 area model: line = 지금 그대로 / area = 주행 영역 경계 점 / hybrid = 영역 안의 노란 선 점만 (jetson_area_1203)
         P("lane_source", "line"); P("area_engine", ""); P("area_names", ["drivable_area"])
         P("area_conf", 0.3); P("area_up", 2)
@@ -115,6 +128,10 @@ class LanePointsNode(Node):
         self.pub = self.create_publisher(PointCloud2, "/lane/points", 1)
         self.pub_ms = self.create_publisher(Float32, "/lane/proc_ms", 10)   # 처리 시간 기록용 (부하 확인)
         self.pub_wl = self.create_publisher(Float32, "/lane/white_line_dist", 10)
+        self.pub_wlc = self.create_publisher(Float32MultiArray, "/lane/white_line_cands", 10)
+        self.pub_det = self.create_publisher(Float32MultiArray, "/lane/det_boxes", 10)
+        self.pub_entry = self.create_publisher(Float32MultiArray, "/lane/entry_line", 10)
+        self.n_img = 0
 
     def on_info(self, m):
         if self.K is None:
@@ -149,6 +166,9 @@ class LanePointsNode(Node):
         img = self.decode(msg)
         if img is None:
             return
+        self.n_img += 1
+        if self.get_parameter("entry_line_pub").value and self.n_img % max(1, int(self.get_parameter("entry_line_every").value)) == 0:
+            self.entry_line(img)
         if self.maps is None:
             h, w = img.shape[:2]
             self.maps = cv2.initUndistortRectifyMap(self.K, self.D, None, self.K, (w, h), cv2.CV_16SC2)
@@ -199,8 +219,13 @@ class LanePointsNode(Node):
         self.pub_ms.publish(Float32(data=float((time.perf_counter() - t0) * 1e3)))
 
     def white_line(self, det):
-        """stop_line 상자 중 가장 가까운(아래쪽) 것의 가운데 -> 바닥 투영 x (뒷축 앞 m)"""
+        """stop_line 상자 중 가장 가까운(아래쪽) 것의 가운데 -> 바닥 투영 x (뒷축 앞 m). (예전 그대로, 비교용으로 남김)
+        12-04: 상자 전부를 바닥 투영해 /lane/white_line_cands 로, 엔진 상자 원본을 /lane/det_boxes 로 같이 냄"""
         g = lambda n: self.get_parameter(n).value
+        B = np.asarray(det["boxes"], float).reshape(-1, 4); S = np.asarray(det["scores"], float); C = np.asarray(det["classes"], float)
+        self.pub_det.publish(Float32MultiArray(data=[float(v) for v in np.c_[B, S, C].ravel()]))
+        cands = park_vision.stop_line_cands(B, S, C, self.K, self.D, self.ground, int(g("white_line_class")), float(g("white_line_conf")))
+        self.pub_wlc.publish(Float32MultiArray(data=[float(v) for c in cands for v in c]))
         ok = (det["classes"] == int(g("white_line_class"))) & (det["scores"] >= float(g("white_line_conf")))
         if not ok.any():
             return
@@ -209,6 +234,18 @@ class LanePointsNode(Node):
         X, _ = self.ground(np.array([q[0]], float), np.array([q[1]], float))
         if np.isfinite(X[0]):
             self.pub_wl.publish(Float32(data=float(X[0])))
+
+    def entry_line(self, img):
+        """칸 입구선 (차 오른쪽, 차로와 나란한 가장 가까운 흰 선). img 는 decode 결과 (seg 경로면 RGB 일 수 있음)"""
+        g = lambda n: self.get_parameter(n).value
+        bgr = img if self.rgb_in is None else cv2.cvtColor(img, cv2.COLOR_RGB2BGR)
+        P = park_vision.white_ground_points(bgr, self.K, self.D, self.ground, int(g("seg_roi_row")),
+                                            float(g("white_contrast")), int(g("white_v_min")), int(g("white_s_max")))
+        xr, yr = list(g("entry_x_range")), list(g("entry_y_range"))
+        L = park_vision.entry_line(P, xr[0], xr[1], yr[0], yr[1], float(g("entry_max_angle_deg")), float(g("entry_tol")),
+                                   int(g("entry_min_inliers")))
+        data = [0.0] if L is None else [float(L["n"]), L["a"], L["b"], L["x_lo"], L["x_hi"], L["rms"]]
+        self.pub_entry.publish(Float32MultiArray(data=data))
 
     def decode(self, msg):
         self.rgb_in = None

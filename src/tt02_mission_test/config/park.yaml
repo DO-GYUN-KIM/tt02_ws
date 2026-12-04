@@ -4,7 +4,7 @@ park:
   ros__parameters:
     enable: false            # launch run:=true 일 때만 true. false면 꺾는 중 속도 0
     start_active: true       # 미션 관리자 없음: 켜자마자 칸 찾기
-    entry_require: both      # 도균 12-01: 카메라 흰 가로선 + LiDAR 옆 칸 둘 다. 카메라가 선을 못 잡으면 lidar 로 바꿔 시험
+    entry_require: lidar     # 도균 12-04: LiDAR 칸만으로 TURN 가능, 카메라 칸이 있으면 검산(cam_lidar_check) 통과해야 TURN. 예전(12-01): both
     # 지도
     slot_w: 0.50             # [측정 12-01 도균 줄자 50 cm, 도면과 같음] 칸 안쪽 가로 (차로 방향)
     slot_d: 0.60             # [측정 12-01 도균 줄자 60 cm, 도면과 같음] 칸 안쪽 세로. 칸 실제 '깊이' 위치는 [미확인]
@@ -34,6 +34,32 @@ park:
     odom_timeout_s: 0.3      # 위치 = lidar_odom /odom 하나 (12-04). 끊기면 꺾는 중 속도 0
     lane_timeout_s: 0.3
     ctrl_hz: 20.0
+    # --- 12-04 칸 추정 고침 (결과_주차_1203저녁.md 9·10절). 되돌리기: slot_estimator: v1 (아래 값은 모두 무시됨) ---
+    slot_estimator: v2
+    line_w: 0.02             # [도면] 칸·가로선 선폭 (map.pdf 6.606~6.626)
+    cam_corridor: true       # 가로선 후보는 차로 안만 (12-03: 트랙 밖 왼쪽 흰 줄을 가로선으로 씀 [측정 9.2])
+    cam_continuous: true     # 첫 검출 한 번 대신 계속 다시 재서 중앙값 [측정 9.2: 다가간 뒤 검출 ±3 cm]
+    cam_min_obs: 3           # [가정] 가로선 관측 3개 이상이어야 카메라 칸 (1장짜리 오검출 막기)
+    stop_line_max_extent: 0.25   # [가정] 상자 위·아래 끝 바닥 거리 차 상한. 실제 가로선 0.08~0.09, 왼쪽 줄 0.16 [측정 12-03 CPU 재검출]
+    cam_depth_from_entry: true   # 칸 깊이 = 칸 입구선 (psi0 연장은 +21~23 cm 얕음 [측정 9.3])
+    entry_min_obs: 3         # [가정]
+    entry_keep: 300          # [가정] 입구선 관측 최근 300개 (15 Hz 면 20 s)
+    entry_fit_len: 0.5       # [가정] 관측 점이 차로방향 0.5 m 넘게 퍼지면 점들로 직선 맞춤. 한 장 방향은 ±3° 흔들림 [측정 12-03 run1·2]
+    entry_gate: 0.05         # [측정 12-03 run1 출발 직후 입구선 관측 흩어짐 1~2 cm 의 약 3배] 잡은 입구선과 다른 선(지나가며 보이는 선)은 버림
+    entry_gate_deg: 8.0      # [측정 12-03: 직진 중 차선 방향 ±4° 의 2배]
+    entry_lane_tol: 0.10     # [측정 12-03: 차로 가운데↔입구선 실측 0.23~0.24 m vs 도면 0.2725 (4 cm) + e0 흔들림] 이 밖의 선은 입구선 아님
+    entry_prior_deg: 15.0    # [측정 12-03: psi0 치우침 +5~+12°] 차선 추종 차로 방향과 이 각 안인 선만 입구선 후보
+    lidar_depth_from_entry: true # LiDAR 칸 깊이도 입구선 (상자 앞면+obst_half 는 약 10 cm 얕음 [측정 8.4], 상자가 칸 가운데에 있지 않음)
+    lidar_confirm: true      # [B, 도균 확인 필요] 쌍이 연속 N scan 같은 자리(obst_half 안)여야 인정
+    lidar_confirm_n: 3       # [가정] 10 Hz scan 3장 = 0.3 s
+    lidar_near_exclude: true # [B, 도균 확인 필요] LiDAR 가까운 물체 제외
+    lidar_near_r: 0.30       # [가정] 12-03 run3·4 오인 물체 0.18~0.25 m [측정]. 옆 칸 상자는 TURN 전 0.5 m 넘게 떨어짐 [측정 12-03]
+    require_ahead: true      # [A, 도균 확인 필요] 칸이 차체 가운데보다 stop_dist 이상 앞이어야 TURN (아니면 그 LiDAR 칸 버리고 계속 찾기)
+    cam_lidar_check: true    # 카메라·LiDAR 칸 차로방향 차이 <= 문턱일 때만 TURN
+    sigma_cam: 0.03          # [측정 12-03 run1·2 재생: 차로방향 오차 +2.0/+3.5 cm, 표본 2 -> 다음 시험으로 갱신]
+    sigma_lidar: 0.12        # [측정 12-03 run1·2: LiDAR 칸 차로방향 -9.8/-13.8 cm 의 RMS. 상자 놓인 위치 오차]
+    gate_k: 2.0              # [가정] 문턱 = 2 * hypot(0.03, 0.12) = 0.25 m (정규분포 약 95 %)
+    cam_latency_s: 0.08      # [측정 12-03 latency_1203] 촬영->수신 52.6 ms + lane proc 21.5 ms. 카메라 관측을 이만큼 전 자세에 붙임
 
 # 주차 모드에서 lane_points에 덮는 값 (흰 가로선 내기)
 lane_points:
@@ -41,3 +67,4 @@ lane_points:
     white_line_pub: true
     white_line_class: 2      # lane_seg_v4: 0 lane_yellow / 1 lane_white_dashed / 2 stop_line
     white_line_conf: 0.4     # [가정]
+    entry_line_pub: true     # 12-04: 칸 입구선 /lane/entry_line (흰 픽셀 RANSAC, 2장에 1번)

@@ -46,3 +46,15 @@ class OdomFollow:
         """카메라 차선 보정 등으로 내 자세를 옮길 때 anchor 쪽을 같이 옮김"""
         if self.p0 is not None:
             self.p0 = (self.p0[0], self.p0[1] + dd, self.p0[2] + dth)
+
+
+def cluster_centroids(pts, gap, min_pts, max_size):
+    """이웃 점 간격 gap 보다 멀면 다른 물체. 점 min_pts 이상, 양 끝 거리 max_size 이하 물체의 가운데 (park_run_node 에서 옮김 12-04)"""
+    clusters, cur = [], []
+    for pt in pts:
+        if cur and math.dist(pt, cur[-1]) > gap:
+            clusters.append(cur); cur = []
+        cur.append(pt)
+    if cur:
+        clusters.append(cur)
+    return [tuple(np.mean(c, 0)) for c in clusters if len(c) >= min_pts and math.dist(c[0], c[-1]) <= max_size]
