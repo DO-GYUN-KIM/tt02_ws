@@ -704,7 +704,7 @@ t2steer_limit_test() (
   read -p "진행? [y/N] " a; [ "$a" = y ] || { echo "취소"; exit 0; }
   Y=$T2_WS/src/tt02_bringup/config/tt02.yaml
   setsid -w ros2 run tt02_drive drive_node --ros-args --params-file $Y --params-file $T2_WS/src/tt02_bringup/config/vehicle.yaml -r __node:=drive -p dry_run:=false \
-    -p "vehicle.steer_us:=[1250.0, 1604.0, 1950.0]" -p "vehicle.steer_angle_rad:=[-1.0, 0.0, 1.0]" > /tmp/t2steer_limit_drive.log 2>&1 & dpid=$!
+    -p "vehicle.steer_us:=[1250.0, 1602.0, 1950.0]" -p "vehicle.steer_angle_rad:=[-1.0, 0.0, 1.0]" > /tmp/t2steer_limit_drive.log 2>&1 & dpid=$!
   trap '_t2kill_group $dpid' EXIT
   sleep 3; kill -0 $dpid 2>/dev/null || { echo "!! drive 가 안 켜짐: /tmp/t2steer_limit_drive.log"; exit 1; }
   python3 ~/tt02_claude/tools/steer_limit_test.py $side 1.5

@@ -19,11 +19,11 @@ from tt02_mission_test.lidar_odom_core import LidarOdom                     # no
 VEH = load_yaml(os.path.join(HERE, '..', '..', 'tt02_bringup', 'config', 'vehicle.yaml'))
 
 
-def test_avoid_planner_limits_same_as_1203():
-    # 12-03 avoid.yaml: kappa_frac 0.80, r_left 0.84, r_right 0.79 -> 계획 반경 좌 1.05 / 우 0.99 m
+def test_avoid_planner_limits_from_vehicle():
+    # 계획 반경 = 실측 최소 반경 / kappa_frac (12-03 식과 같음: r_left/0.80, r_right/0.80)
     pl = AvoidPlanner(dict(AV_CFG, planner_impl='python'), VEH)
-    assert 1 / pl.klim_l == pytest.approx(0.84 / 0.80, rel=0.01)
-    assert 1 / pl.klim_r == pytest.approx(0.79 / 0.80, rel=0.01)
+    assert 1 / pl.klim_l == pytest.approx(VEH.r_min_left() / AV_CFG['kappa_frac'], rel=1e-9)
+    assert 1 / pl.klim_r == pytest.approx(VEH.r_min_right() / AV_CFG['kappa_frac'], rel=1e-9)
 
 
 def test_avoid_pursuit_clips_each_side():
@@ -37,8 +37,8 @@ def test_avoid_pursuit_clips_each_side():
 def test_park_uses_vehicle():
     c = ParkController(dict(PK_CFG), VEH)
     assert c.c['body_center_ahead'] == VEH.body_center_ahead
-    assert 1 / c.k_left == pytest.approx(0.84, abs=0.005)
-    assert 1 / c.k_right == pytest.approx(0.79, abs=0.005)   # 전: 좌우 모두 r_min 0.74
+    assert 1 / c.k_left == pytest.approx(VEH.r_min_left())
+    assert 1 / c.k_right == pytest.approx(VEH.r_min_right())   # 전: 좌우 모두 r_min 0.74
 
 
 def test_lidar_odom_predict_bicycle():
