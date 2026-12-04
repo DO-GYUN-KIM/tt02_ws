@@ -67,4 +67,9 @@ lane_points:
     white_line_pub: true
     white_line_class: 2      # lane_seg_v4: 0 lane_yellow / 1 lane_white_dashed / 2 stop_line
     white_line_conf: 0.4     # [가정]
-    entry_line_pub: true     # 12-04: 칸 입구선 /lane/entry_line (흰 픽셀 RANSAC, 2장에 1번)
+    entry_line_pub: false    # 12-04: 입구선은 entry_line 노드가 따로 냄 (여기서 계산하면 차선 21.8 Hz [측정])
+
+# 칸 입구선 노드 (mission:=park 일 때 launch 가 켬)
+entry_line:
+  ros__parameters:
+    max_hz: 15.0             # [가정] 입구선 관측 주기 상한

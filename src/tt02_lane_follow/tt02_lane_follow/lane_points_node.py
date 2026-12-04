@@ -68,7 +68,8 @@ class LanePointsNode(Node):
         #  /lane/white_line_cands  [X 가운데, Y 가운데, X 아래끝, X 위끝, 점수] x N  (stop_line 상자 모두, 뒷축 기준 바닥 m)
         #  /lane/det_boxes         [x1, y1, x2, y2, 점수, 클래스] x N  (엔진 검출 상자 원본 픽셀, 녹화·검증용)
         # entry_line_pub 일 때 /lane/entry_line [n, a, b, x_lo, x_hi, rms]: 차 오른쪽 칸 입구선(= 차로 오른쪽 경계선, 이 트랙은 노란 선) Y = a + b X (못 찾으면 [0])
-        P("entry_line_pub", False); P("entry_line_every", 2)          # 몇 장에 한 번 (Jetson 부하)
+        P("entry_line_pub", False); P("entry_line_every", 2)          # 몇 장에 한 번. 12-04: 기본은 따로 떼어 낸 entry_line_node 를 씀
+        #   (여기서 켜면 그 장마다 +43 ms, 차선 29.8 -> 21.8 Hz [측정 12-04]). 비교·재생용으로만 남김
         P("entry_x_range", [0.45, 1.25])    # [가정] 바닥 투영을 믿는 앞 거리 (카메라 바닥 시야 0.53 m~, 12-04 9절 ±3 cm 는 1.3 m 안)
         P("entry_y_range", [-0.9, -0.02])   # [가정] 차 오른쪽 띠. 칸 입구선은 차로 가운데 -0.2725 [도면] 근처
         P("entry_max_angle_deg", 15.0)      # [가정] 차 방향과 나란한 선만 (칸 나눔 선·가로선 끝과 이어진 비스듬한 선은 뺌, 12-01 bag 에서 24° 가짜 선 [측정])
@@ -262,17 +263,7 @@ class LanePointsNode(Node):
         return cv2.cvtColor(a, cv2.COLOR_RGB2BGR) if enc == "rgb8" else a.copy()
 
     def ground(self, u, v):
-        fx, fy, cx, cy = self.K[0, 0], self.K[1, 1], self.K[0, 2], self.K[1, 2]
-        V = self.veh
-        p = math.radians(V.cam_pitch_deg); yaw = math.radians(V.cam_yaw_deg)
-        xo = (u - cx) / fx; yo = (v - cy) / fy            # 광학 좌표 (오른쪽, 아래, 앞=1)
-        fwd = math.cos(p) - yo * math.sin(p)               # 차 기준 앞 성분
-        down = math.sin(p) + yo * math.cos(p)              # 아래 성분
-        left = -xo
-        t = np.where(down > 1e-3, V.cam_h / np.maximum(down, 1e-3), np.nan)
-        Xc, Yc = t * fwd, t * left
-        cs, sn = math.cos(yaw), math.sin(yaw)
-        return V.cam_x + Xc * cs - Yc * sn, V.cam_y + Xc * sn + Yc * cs
+        return park_vision.ground_xy(self.K, self.veh, u, v)
 
 
 def main():

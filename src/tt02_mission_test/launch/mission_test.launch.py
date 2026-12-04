@@ -47,6 +47,9 @@ def setup(context):
         Node(package="tt02_mission_test", executable="lidar_odom_node", name="lidar_odom",     # 12-03 LiDAR 위치
              parameters=[veh, os.path.join(share, "config", "lidar_odom.yaml")] + rep, **down),
     ]
+    if mission == "park":   # 12-04: 칸 입구선은 따로 (lane_points 안에서 하면 차선 Hz 가 떨어짐)
+        nodes.append(Node(package="tt02_lane_follow", executable="entry_line_node", name="entry_line",
+                          parameters=[veh, lane_cfg, mcfg] + rep, **down))
     if not replay and a("camera") == "true":   # 12-02: t2sens 가 카메라를 먼저 켜면 camera:=false
         nodes.append(Node(package="usb_cam", executable="usb_cam_node_exe", name="camera", namespace="camera",
                           parameters=[bring], **down))

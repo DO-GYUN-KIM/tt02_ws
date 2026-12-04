@@ -98,7 +98,8 @@ class ParkRunNode(MissionNode):
             return
         had = self.ctl.est.entry_frame() is not None
         good = self.lane.good(self.now(), self.g('lane_timeout_s'))
-        self.ctl.est.on_entry_line(self.pose_at(self.now() - self.g('cam_latency_s')), *[float(v) for v in m.data[1:5]],
+        age = float(m.data[6]) if len(m.data) > 6 and math.isfinite(m.data[6]) else self.g('cam_latency_s')   # 12-04: entry_line 노드가 영상 나이를 붙임
+        self.ctl.est.on_entry_line(self.pose_at(self.now() - age), *[float(v) for v in m.data[1:5]],
                                    lane_psi0=self.lane.psi0 if good else None,
                                    lane_e0=self.lane.e0 if good else None)
         if not had and self.ctl.est.entry_frame() is not None:

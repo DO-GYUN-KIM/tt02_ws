@@ -14,6 +14,21 @@ import numpy as np
 import cv2
 
 
+def ground_xy(K, veh, u, v):
+    """왜곡 보정된 픽셀 (u, v) -> 바닥 (X 앞, Y 왼쪽) [m], 뒷축 기준. 카메라 장착값은 vehicle.yaml (veh).
+    lane_points_node 와 entry_line_node 가 같이 씀."""
+    fx, fy, cx, cy = K[0, 0], K[1, 1], K[0, 2], K[1, 2]
+    p = math.radians(veh.cam_pitch_deg); yaw = math.radians(veh.cam_yaw_deg)
+    xo = (u - cx) / fx; yo = (v - cy) / fy            # 광학 좌표 (오른쪽, 아래, 앞=1)
+    fwd = math.cos(p) - yo * math.sin(p)               # 차 기준 앞 성분
+    down = math.sin(p) + yo * math.cos(p)              # 아래 성분
+    left = -xo
+    t = np.where(down > 1e-3, veh.cam_h / np.maximum(down, 1e-3), np.nan)
+    Xc, Yc = t * fwd, t * left
+    cs, sn = math.cos(yaw), math.sin(yaw)
+    return veh.cam_x + Xc * cs - Yc * sn, veh.cam_y + Xc * sn + Yc * cs
+
+
 def stop_line_cands(boxes, scores, classes, K, D, ground, cls_id=2, conf=0.4):
     """반환 list of [X 가운데, Y 가운데, X 아래끝(가까운 쪽), X 위끝(먼 쪽), 점수]. 투영이 안 되는 상자는 뺌."""
     out = []

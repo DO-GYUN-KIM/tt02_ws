@@ -60,3 +60,14 @@ def test_cluster_centroids_runs():
     pts = [(1.0, -0.4), (1.01, -0.41), (1.02, -0.42), (2.0, -0.4), (2.01, -0.41), (2.02, -0.42)]
     c = cluster_centroids(pts, 0.06, 3, 0.5)
     assert len(c) == 2 and abs(c[0][0] - 1.01) < 1e-6
+
+
+def test_ground_xy_center_ray_ahead():
+    # entry_line_node 와 lane_points 가 같이 쓰는 바닥 투영: 영상 가운데 아래쪽 픽셀은 차 앞 바닥
+    import numpy as np
+    sys.path.insert(0, os.path.normpath(os.path.join(HERE, '../../tt02_lane_follow')))
+    from tt02_lane_follow.park_vision import ground_xy
+    K = np.array([[400.0, 0, 320], [0, 400.0, 240], [0, 0, 1]])
+    X, Y = ground_xy(K, VEH, np.array([320.0, 320.0]), np.array([400.0, 300.0]))
+    assert np.all(np.isfinite(X)) and X[0] > VEH.cam_x and X[1] > X[0]   # 아래 픽셀일수록 가까움
+    assert abs(Y[0] - VEH.cam_y) < 0.05
