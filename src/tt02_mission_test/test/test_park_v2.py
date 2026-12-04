@@ -52,3 +52,11 @@ def test_pair_ahead_turns():
             break
     assert state == 'TURN'
     assert 1.5 < c.est.lidar[0] < 2.6
+
+
+def test_cluster_centroids_runs():
+    # 12-04 Jetson 첫 실행: common.py 에 numpy import 가 빠져 park 노드가 첫 scan 에서 죽었음
+    from tt02_mission_test.common import cluster_centroids
+    pts = [(1.0, -0.4), (1.01, -0.41), (1.02, -0.42), (2.0, -0.4), (2.01, -0.41), (2.02, -0.42)]
+    c = cluster_centroids(pts, 0.06, 3, 0.5)
+    assert len(c) == 2 and abs(c[0][0] - 1.01) < 1e-6

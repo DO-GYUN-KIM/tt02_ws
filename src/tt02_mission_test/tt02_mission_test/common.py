@@ -1,6 +1,7 @@
 """회피·주차 노드 공통: 차선 추정값 읽기, /odom 이어 붙이기. 2026-12-01.
 12-04: 엔코더 거리·스캔 변환은 tt02_common(encoder, geom) 한 곳으로 옮김."""
 import math
+import numpy as np
 
 
 class LaneObs:
