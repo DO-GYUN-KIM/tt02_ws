@@ -32,6 +32,9 @@ def v(M):
 
 
 def normals(P, tree, k=6):
+    """점마다 법선과 '직선 위 점인가' (12-04: 점이 k 개보다 적으면 이웃 질의가 범위 밖을 가리켜 노드가 죽었음 -> 쓸 점 없음으로 반환)"""
+    if len(P) < k:
+        return np.zeros((len(P), 2)), np.zeros(len(P), bool)
     d, idx = tree.query(P, k=k)
     Q = P[idx] - P[idx].mean(1, keepdims=True)                     # (N,k,2)
     C = np.einsum('nki,nkj->nij', Q, Q)
@@ -94,7 +97,8 @@ class LidarOdom:
         self.kf = None; self.kf_pose = None; self.tree = None; self.N = None; self.good = None
         self.last_pose_at_scan = np.zeros(3)
         self.wall0 = None                  # 처음 벽 각도 (차 기준) + 그때 방향
-        self.info = dict(icp_ok=0, nm=0, rms=float('nan'), wall_used=0, wall_dev=float('nan'), kf=0)
+        self.info = dict(icp_ok=0, nm=0, rms=float('nan'), wall_used=0, wall_dev=float('nan'), kf=0, scan_ok=0)
+        self.n_bad = 0                     # 점이 모자라 버린 스캔 수 (12-04)
 
     def predict(self, ds, steer):
         """엔코더 거리 ds [m] + 조향 [rad] 로 위치를 미리 옮김 (스캔 사이)"""
@@ -107,10 +111,15 @@ class LidarOdom:
         """P = 뒷축 기준 점 (N,2). 반환 info"""
         c = self.c
         r = np.hypot(P[:, 0], P[:, 1]); P = P[(r > c['min_range']) & (r < c['max_range'])]
-        info = dict(icp_ok=0, nm=0, rms=float('nan'), wall_used=0, wall_dev=float('nan'), kf=self.info['kf'])
+        info = dict(icp_ok=0, nm=0, rms=float('nan'), wall_used=0, wall_dev=float('nan'), kf=self.info['kf'],
+                    scan_ok=int(len(P) >= c['icp_min_match']))
+        if not info['scan_ok']:
+            # 12-04: 쓸 점이 ICP 최소 매칭 수보다 적은 스캔(빈 스캔, 1~5점)은 버림. 기준 스캔(키프레임)은 그대로 두고
+            # 위치는 엔코더 예측만으로 이어 감. 멈추는 판단은 미션 노드(mission_base)가 '마지막 정상 스캔 시각'으로 함
+            self.n_bad += 1
+            self.info = info; return info
         if self.kf is None:
-            if len(P) > c['icp_min_match']:
-                self._set_kf(P)
+            self._set_kf(P)
             self.info = info; return info
         # 엔코더 예측 = 지금 pose (predict 가 이미 옮김). 키프레임 기준 상대 위치로 바꿔 ICP 시작점으로
         guess = v(np.linalg.inv(T(self.kf_pose)) @ T(self.pose))
@@ -136,10 +145,17 @@ class LidarOdom:
                         self.pose[2] = wrap(self.pose[2] + c['wall_gain'] * dev); info['wall_used'] = 1
         d = v(np.linalg.inv(T(self.kf_pose)) @ T(self.pose))
         if math.hypot(d[0], d[1]) > c['kf_dist'] or abs(d[2]) > c['kf_yaw'] or not ok:
-            self._set_kf(P); info['kf'] = self.info['kf'] + 1
+            # ICP 실패 때도 새 기준으로 바꾸는 건 그대로 (안 바꾸면 예측이 기준에서 멀어져 계속 실패).
+            # 단 새 스캔에 직선 위 점이 최소 매칭 수보다 적으면 기준으로 못 쓰니 옛 기준 유지 (12-04)
+            if self._set_kf(P):
+                info['kf'] = self.info['kf'] + 1
         self.info = info
         return info
 
     def _set_kf(self, P):
-        self.kf = P; self.kf_pose = self.pose.copy(); self.tree = cKDTree(P)
-        self.N, self.good = normals(P, self.tree)
+        """P 를 기준 스캔으로. 직선 위 점이 icp_min_match 보다 적으면 바꾸지 않고 False"""
+        tree = cKDTree(P); N, good = normals(P, tree)
+        if int(good.sum()) < self.c['icp_min_match']:
+            return False
+        self.kf = P; self.kf_pose = self.pose.copy(); self.tree = tree; self.N, self.good = N, good
+        return True

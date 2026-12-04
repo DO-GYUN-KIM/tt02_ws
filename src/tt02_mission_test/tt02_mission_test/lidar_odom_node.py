@@ -74,7 +74,7 @@ class LidarOdomNode(Node):
     def report(self):
         if self.ms:
             a = np.array(self.ms[-100:])
-            self.get_logger().info(f'ICP 성공 {self.n_ok}/{self.n_scan}, 처리 중앙 {np.median(a):.1f} / 최대 {a.max():.1f} ms, '
+            self.get_logger().info(f'ICP 성공 {self.n_ok}/{self.n_scan}, 점 모자란 스캔 {self.lo.n_bad}, 처리 중앙 {np.median(a):.1f} / 최대 {a.max():.1f} ms, '
                                    f'위치 ({self.lo.pose[0]:.2f}, {self.lo.pose[1]:.2f}) 방향 {math.degrees(self.lo.pose[2]):.1f}°')
 
 
