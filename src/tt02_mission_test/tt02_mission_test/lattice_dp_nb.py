@@ -27,7 +27,7 @@ def _interp(x, xp, fp):
 
 @njit(cache=True, fastmath=False)
 def edge_cost(sa, da, pa, sb, db, n, edt, GS0, GD0, RES, NS, ND, pS, pD, use_prev,
-              vmax, KL, DL, MH, soft, wt, wc, wd, wcons, wk, wcoll, ALAT, co, CR):
+              vmax, KL, KR, DL, MH, soft, wt, wc, wd, wcons, wk, wcoll, ALAT, co, CR):
     L = sb - sa; J = 0.0; bad = False
     for q in range(n):
         t = q / (n - 1)
@@ -37,8 +37,9 @@ def edge_cost(sa, da, pa, sb, db, n, edt, GS0, GD0, RES, NS, ND, pS, pD, use_pre
         dD = ((6 * t2 - 6 * t) * da + (3 * t2 - 4 * t + 1) * L * pa + (-6 * t2 + 6 * t) * db) / L
         ddD = ((12 * t - 6) * da + (6 * t - 4) * L * pa + (-12 * t + 6) * db) / (L * L)
         ds = L / (n - 1)
-        k = abs(ddD) / (1 + dD * dD) ** 1.5
-        if k > KL or abs(D) > DL:
+        ks = ddD / (1 + dD * dD) ** 1.5      # + 왼쪽으로 꺾임. 12-03: 좌 KL / 우 KR 따로
+        k = abs(ks)
+        if ks > KL or -ks > KR or abs(D) > DL:
             return np.inf
         psi = math.atan(dD); c = math.cos(psi); s_ = math.sin(psi)
         clr = 1e9
@@ -62,7 +63,7 @@ def edge_cost(sa, da, pa, sb, db, n, edt, GS0, GD0, RES, NS, ND, pS, pD, use_pre
 
 @njit(cache=True)
 def dp(s0, d0, p0, st, dset, max_span, edt, GS0, GD0, RES, NS, ND, pS, pD, use_prev,
-       vmax, KL, DL, MH, soft, wt, wc, wd, wcons, wk, wcoll, ALAT, co, CR):
+       vmax, KL, KR, DL, MH, soft, wt, wc, wd, wcons, wk, wcoll, ALAT, co, CR):
     nS = len(st); nD = len(dset)
     cost = np.full((nS, nD), np.inf); pi = -np.ones((nS, nD), np.int64); pa = -np.ones((nS, nD), np.int64)
     for i in range(nS):
@@ -71,7 +72,7 @@ def dp(s0, d0, p0, st, dset, max_span, edt, GS0, GD0, RES, NS, ND, pS, pD, use_p
         n = max(int((st[i] - s0) / 0.05) + 1, 3)
         for b in range(nD):
             J = edge_cost(s0, d0, p0, st[i], dset[b], n, edt, GS0, GD0, RES, NS, ND, pS, pD, use_prev,
-                          vmax, KL, DL, MH, soft, wt, wc, wd, wcons, wk, wcoll, ALAT, co, CR)
+                          vmax, KL, KR, DL, MH, soft, wt, wc, wd, wcons, wk, wcoll, ALAT, co, CR)
             if J < cost[i, b]:
                 cost[i, b] = J
     for i in range(nS):
@@ -93,7 +94,7 @@ def dp(s0, d0, p0, st, dset, max_span, edt, GS0, GD0, RES, NS, ND, pS, pD, use_p
                         if b == a:
                             continue
                     J = cost[i, a] + edge_cost(st[i], dset[a], 0.0, st[j], dset[b], n, edt, GS0, GD0, RES, NS, ND, pS, pD, use_prev,
-                                               vmax, KL, DL, MH, soft, wt, wc, wd, wcons, wk, wcoll, ALAT, co, CR)
+                                               vmax, KL, KR, DL, MH, soft, wt, wc, wd, wcons, wk, wcoll, ALAT, co, CR)
                     if J < cost[j, b]:
                         cost[j, b] = J; pi[j, b] = i; pa[j, b] = a
     return cost, pi, pa

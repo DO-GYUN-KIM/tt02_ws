@@ -5,7 +5,7 @@
 avoid:
   ros__parameters:
     enable: false            # launch run:=true 일 때만 true (회피 중 속도). false면 회피 계획·조향만, 속도 0
-    v_avoid: 0.35            # 회피 중 목표 속도 [m/s]. 첫 시험 0.3~0.4 (조정관 안전 지시)
+    v_avoid: 0.25            # 12-03 도균: 0.35 -> 0.25 (계획보다 20 cm 밀림이 속도 때문인지 확인용)
     # 시작 조건: 내 차선 가운데 +-corridor_half, 뒷축 앞 trigger_x_min~trigger_x 안 LiDAR 점
     trigger_x: 1.9           # [가정] 앞범퍼 앞 약 1.58 m. 시뮬 A안 1.5 m보다 조금 멀리
     trigger_x_min: 0.35
@@ -13,20 +13,17 @@ avoid:
     trigger_min_pts: 4       # [가정]
     trigger_scans: 2         # [가정] 연속 스캔 수 (잡음 거르기)
     entry_lane_d: 0.0        # [가정] 회피 구간에 가운데 차선으로 들어감. 다른 차선이면 -0.52(오른쪽)/+0.52(왼쪽)
+    # 차 모델(휠베이스, 조향 한계·반경, LiDAR 장착값, 엔코더 환산)은 12-04부터 tt02_bringup/config/vehicle.yaml 한 곳
     # LiDAR
-    lidar_x: 0.283           # [CAD] 뒷축 -> LiDAR
-    lidar_yaw_offset: 3.14159  # [기록 10-20] LiDAR 앞 = laser -x. bag dry run에서 상자가 앞(+x)에 찍히는지 확인
-    self_filter_r: 0.18      # [측정 12-01 주차 녹화분석] LiDAR가 차 자기 몸을 이 거리 안에서 봄 -> 버림
     scan_max_range: 3.5
     track_margin: 0.03       # 바깥 노란 선(+-0.78) 밖 이만큼 넘는 점은 버림 (벽·사람)
     zone_len: 4.8            # [가정] 회피 시작점 앞 이 거리까지만 장애물로 기억. 상자 구간 약 3 m [시뮬 가정] + 시작 거리 1.6 m
-    # 위치 (엔코더 + 내 조향, 차선이 보이면 보정)
-    enc_k0: 0.000887         # 12-02 도균: 0.868 -> 0.887 mm/카운트 (앞 벽 LiDAR 대비 -2.2 % 보정 [측정]). 11-30 손밀기 0.868
-    enc_timeout_s: 0.5
-    odom_source: lidar       # 12-03 도균: LiDAR 위치(ICP+벽 각도, lidar_odom 노드). 되돌리기: internal (엔코더+조향)
-    lane_fix: true
+    # 위치: lidar_odom 의 /odom 하나 (12-04 정리 C, 엔코더 적분 사본 없앰). 끊기면 회피 중 속도 0
+    odom_timeout_s: 0.3
+    lane_fix: false          # 12-03 도균: 회피 중 카메라 차선으로 위치(옆·방향) 보정 안 함, LiDAR 위치만 (보정 켜면 위치 오차 5~63 cm, 끄면 1~10 cm [학교컴 분석]). 되돌리기 true
     lane_fix_gain_d: 0.2     # [가정]
     lane_fix_gain_th: 0.2    # [가정]
+    cam_heading_with_lidar: false   # 12-03 도균: LiDAR 위치일 때 카메라 차선 방향으로 방향 고치지 않음 (시작 방향 포함). 되돌리기 true
     lane_fix_gate: 0.12      # [가정] 차선 값과 추정이 이보다 다르면 안 씀
     psi_gate_deg: 10.0       # 12-03 도균 B: 차선 방향 값이 10° 넘으면 회피 시작 방향·방향 보정에 안 씀 (12-02 회피 녹화에서 61 %가 10° 초과, 최대 60°). 끄기: 0
     lane_timeout_s: 0.3
@@ -39,16 +36,14 @@ avoid:
     fallback: proceed        # [시뮬 11-30] 정지 = 주행 실패, 충돌 = -5점 -> 진행
     planner_impl: numba      # 12-02 도균: numba로 바꿈 (bag 재생 132회 경로 차이 0, 중앙 10.7 -> 0.3 ms). python = 12-01 실차 판. numba 못 불러오면 자동 python
     planner_compare: false   # 시험용: 매 계획마다 두 판을 다 돌려 /avoid/compare 와 로그로 비교 (bag 재생 때만)
-    use_heading: true        # 12-02 도균: 격자 점 방향(방향 3개 상태 격자) 기본 켜짐. 끄고 달릴 때: t2PWM_avoid_run nosl3 (주행 중: ros2 param set /avoid use_heading false)
+    use_heading: false       # 12-03 도균 1B: 방향 격자(sl3) 끔 = 2D(numba E). 실차에서 sl3 가 계획을 0.3~0.6초 막아 조향이 2.5 Hz까지 떨어짐 [학교컴 분석]. 켜기: t2PWM_avoid_run sl3
     sl3_angles_deg: [-20.0, 0.0, 20.0]   # [시뮬 회피 연구 스레드] 격자 점 방향
     sl3_threads: 4           # 병렬 코어 수. Jetson 4코어 최대 128 ms [측정 12-02, 다른 노드 없음]
     Ld0: 0.3
     kv: 0.5
     Ld_min: 0.35
     # E 플래너 (avoid_sim_1130 값 그대로)
-    wb: 0.257                # [CAD]
-    r_min: 0.74              # [bag 11-24]
-    kappa_frac: 0.85         # [시뮬 가정]
+    kappa_frac: 0.80         # 12-03 도균 1-D: 좌우 실제 최소 반경(vehicle.yaml 조향 표 끝)의 80 % 까지만 계획 (계획 반경 왼쪽 1.05 m / 오른쪽 0.99 m). 전: 0.70 x r_min 0.74 = 좌우 모두 1.06 m (백업 avoid.yaml.bak_1203_kside)
     lane_w: 0.52             # [도면]
     yellow: 0.78             # [도면]
     edge_margin: 0.05        # 12-03 도균 B: 차체가 바깥 노란 선에서 5 cm 안쪽까지만 계획. 끄기: 0

@@ -8,8 +8,7 @@ import math
 import numpy as np
 from scipy.spatial import cKDTree
 
-DEFAULT_CFG = dict(
-    wb=0.257,
+DEFAULT_CFG = dict(                        # 휠베이스는 vehicle.yaml (Vehicle) 에서 받음 (12-04 정리 C)
     icp_iters=30, icp_maxd=0.5, icp_min_match=30, icp_rms_max=0.03,
     icp_max_dxy=0.15, icp_max_dyaw=0.15,   # 엔코더 예측과 이만큼 넘게 다르면 ICP 결과를 안 믿음 [가정]
     icp_gain_xy=0.3, icp_gain_yaw=1.0,     # ICP 결과를 얼마나 믿을지: 거리는 엔코더가 정확(-2 % 보정 후)해서 위치는 조금만, 방향은 전부 [12-03 직진 녹화로 정함]
@@ -85,7 +84,8 @@ def wall_angle(P, min_range=0.5, inliers=40, tol=0.02, tries=60, rng=np.random.d
 
 
 class LidarOdom:
-    def __init__(self, cfg=None):
+    def __init__(self, cfg, veh):
+        self.veh = veh                     # tt02_common.vehicle.Vehicle
         self.c = dict(DEFAULT_CFG)
         if cfg:
             self.c.update(cfg)
@@ -98,7 +98,7 @@ class LidarOdom:
 
     def predict(self, ds, steer):
         """엔코더 거리 ds [m] + 조향 [rad] 로 위치를 미리 옮김 (스캔 사이)"""
-        dyaw = ds / self.c['wb'] * math.tan(steer)
+        dyaw = self.veh.yaw_rate_step(ds, steer)
         th = self.pose[2] + dyaw / 2
         self.pose = self.pose + np.array([ds * math.cos(th), ds * math.sin(th), dyaw])
         self.pose[2] = wrap(self.pose[2])

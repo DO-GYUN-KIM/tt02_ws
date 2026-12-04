@@ -4,8 +4,7 @@ drive:
     dry_run: false                      # 실제 출력 전 반드시 false로 바꾸고 바퀴를 띄운 상태에서 시험
     steer_pwm_path: /sys/class/pwm/pwmchip2/pwm0   # 미확인 (9월 기록 기준)
     steer_pwm_hz: 500.0                 # 10-01 기록
-    steer_angle_rad: [-0.33, 0.0, 0.33] # 최저속 회전 지름 1.5 m에서 역산(추정), 좌우 끝 µs에 대응
-    steer_us: [1345.0, 1604.0, 1840.0]  # 우, 중앙, 좌. 12-02 도균: 중앙 1561->1604 (벽 옆 직진 3회, 1561에서 반경 약 5 m로 오른쪽 쏠림, 필요 +0.051 rad = +43 µs [측정]). 10-20엔 1600->1561 (그땐 왼쪽 쏠림). 백업 tt02.yaml.bak_1202_center
+    # 조향 표(steer_angle_rad, steer_us)는 12-04부터 vehicle.yaml 로 옮김 (차 모델 한 곳). 전 값: angle ±0.33 [추정], us [1335, 1604, 1860]
     sel_pwm_path: /sys/class/pwm/pwmchip3/pwm0   # 물리 pin 32 (jetson-pwm-prepare 주석 기준), Pololu SEL
     sel_pwm_hz: 50.0
     sel_manual_us: 1500.0               # M (리시버)

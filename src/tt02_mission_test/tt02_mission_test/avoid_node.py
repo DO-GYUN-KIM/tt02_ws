@@ -4,7 +4,7 @@
   lane_follow의 /lane_follow/steer_rad·speed_mps 는 launch에서 /lane_follow_raw/... 로 바꿔 받고,
   이 노드가 /lane_follow/steer_rad·speed_mps 로 내서 기존 lane_to_drive -> cmd_mux -> drive 로 감 (기존 노드 수정 없음).
 회피(AVOID): 내 차선 앞 trigger_x 안에 LiDAR 점이 trigger_min_pts 개 이상, trigger_scans 번 연속이면 시작.
-  그 순간 차로 기준 좌표(s 앞, d 왼쪽, 가운데 차선 d=0)를 잡고, 엔코더 거리 + 내가 낸 조향으로 위치를 이어 감.
+  그 순간 차로 기준 좌표(s 앞, d 왼쪽, 가운데 차선 d=0)를 잡고, lidar_odom 의 /odom 으로 위치를 이어 감 (12-04: 엔코더 적분 사본 없앰).
   차선이 보이면 차로 기준 옆 위치·방향을 조금씩 고침 (차선 한 칸 차이는 가까운 쪽으로 맞춤).
   LiDAR 점을 격자에 기억하고 plan_hz 로 E 경로를 다시 계획, ctrl_hz 로 pure pursuit.
   길이 없으면 충돌을 벌점으로 바꿔 다시 계획(진행), 그래도 없으면 직전 경로 유지.
@@ -19,42 +19,35 @@ import math
 import time
 import numpy as np
 import rclpy
-from rclpy.node import Node
-from rclpy.qos import qos_profile_sensor_data
-from nav_msgs.msg import Path, Odometry
+from nav_msgs.msg import Path
 from geometry_msgs.msg import PoseStamped
-from sensor_msgs.msg import LaserScan
-from std_msgs.msg import Float32, Float32MultiArray
+from std_msgs.msg import Float32MultiArray
 
+from tt02_common.geom import to_frame
 from .avoid_core import AvoidPlanner, DEFAULT_CFG
-from .common import EncDist, scan_xy, to_frame, LaneObs, OdomFollow
+from .mission_base import MissionNode
 
 
-class AvoidNode(Node):
+class AvoidNode(MissionNode):
     def __init__(self):
-        super().__init__('avoid')
+        super().__init__('avoid', scan_max_range=3.5)
         for k, v in DEFAULT_CFG.items():
             self.declare_parameter(k, v)
         P = self.declare_parameter
-        P('enable', False)                 # launch run:=true 일 때만 true. false면 회피 중 속도 0
-        P('v_avoid', 0.35)                 # 회피 중 목표 속도 [m/s]
+        P('v_avoid', 0.25)                 # 회피 중 목표 속도 [m/s] (12-03 도균 0.35 -> 0.25)
         P('trigger_x', 1.9)                # 뒷축 앞 이 거리 안 [m] (앞범퍼 앞 약 1.58 m)
         P('trigger_x_min', 0.35)
         P('corridor_half', 0.22)           # 내 차선 가운데에서 좌우 이 안 [m] (상자 반 0.15 + 여유)
         P('trigger_min_pts', 4)
         P('trigger_scans', 2)
         P('entry_lane_d', 0.0)             # 회피 시작 때 차가 있는 차선 (0 = 가운데) [가정: 가운데로 진입]
-        P('lidar_x', 0.283); P('lidar_yaw_offset', math.pi)
-        P('self_filter_r', 0.18)           # LiDAR에서 이 거리 안은 차 자기 몸 [측정 12-01 녹화분석]
-        P('scan_max_range', 3.5)
         P('track_margin', 0.03)            # 바깥 노란 선 밖 이만큼 넘은 점은 버림 (벽·사람)
         P('zone_len', 4.8)                 # 회피 시작점에서 이 앞까지만 장애물로 기억 (구간 뒤 코너 벽이 차로 안에 찍히는 것 막기)
-        P('enc_k0', 0.000887); P('enc_timeout_s', 0.5)
-        P('lane_fix', True); P('lane_fix_gain_d', 0.2); P('lane_fix_gain_th', 0.2)
-        P('odom_source', 'internal')       # 12-03: internal = 엔코더+낸 조향 / lidar = lidar_odom 노드 /odom (ICP+벽 각도). 끊기면 엔코더로 이어감
-        P('psi_gate_deg', 0.0)             # 12-03 B: 차선 방향 값(psi0)이 이 각도를 넘으면 회피 시작·방향 보정에 안 씀. 0 = 끔
-        P('lane_fix_gate', 0.12); P('lane_timeout_s', 0.3)
-        P('plan_hz', 5.0); P('ctrl_hz', 20.0)
+        P('lane_fix', False); P('lane_fix_gain_d', 0.2); P('lane_fix_gain_th', 0.2)
+        P('cam_heading_with_lidar', False)  # 12-03 도균: 카메라 차선 방향(psi0)으로 방향을 고치지 않음(시작 방향 포함). true = 예전처럼
+        P('psi_gate_deg', 10.0)            # 12-03 B: 차선 방향 값(psi0)이 이 각도를 넘으면 회피 시작·방향 보정에 안 씀. 0 = 끔
+        P('lane_fix_gate', 0.12)
+        P('plan_hz', 10.0); P('ctrl_hz', 20.0)
         P('max_avoid_len', 7.0)
         P('end_margin', 0.3)
         P('done_d', 0.08)
@@ -62,7 +55,7 @@ class AvoidNode(Node):
         P('Ld0', 0.3); P('kv', 0.5); P('Ld_min', 0.35)
         P('planner_compare', False)        # 12-02 시험용: 매 계획마다 python·numba 두 판을 모두 돌려 /avoid/compare 로 냄
         g = self.g
-        self.pl = AvoidPlanner({k: g(k) for k in DEFAULT_CFG})
+        self.pl = AvoidPlanner({k: g(k) for k in DEFAULT_CFG}, self.veh)
         from . import avoid_core
         if g('planner_impl') == 'numba' or g('use_heading') or g('planner_compare'):
             if avoid_core.SL is None:
@@ -73,54 +66,24 @@ class AvoidNode(Node):
                 self.get_logger().info(f'numba 판 미리 번역: {self.pl.warmup():.0f} ms')
         self.cmp = []
         self.pub_cmp = self.create_publisher(Float32MultiArray, '/avoid/compare', 10)
-        self.enc = EncDist(float(g('enc_k0')))
-        self.lane = LaneObs()
         self.mode = 0
-        self.pose = [0.0, 0.0, 0.0]
         self.goal = 0.0
         self.path = None
-        self.steer = 0.0
-        self.v_out = 0.0
-        self.t_enc = -1e9
         self.trig_n = 0
         self.plan_ms = 0.0; self.n_soft = 0; self.n_keep = 0; self.n_fix = 0; self.n_psi_rej = 0
-        self.raw_v = 0.0
-        self.pub_d = self.create_publisher(Float32, '/lane_follow/steer_rad', 10)
-        self.pub_v = self.create_publisher(Float32, '/lane_follow/speed_mps', 10)
         self.pub_st = self.create_publisher(Float32MultiArray, '/avoid/state', 10)
         self.pub_path = self.create_publisher(Path, '/avoid/path', 2)
-        self.create_subscription(Float32, '/lane_follow_raw/steer_rad', self.on_raw_d, 10)
-        self.create_subscription(Float32, '/lane_follow_raw/speed_mps', self.on_raw_v, 10)
-        self.create_subscription(Float32MultiArray, '/lane_follow/debug', self.on_lane, 10)
-        self.create_subscription(Float32MultiArray, '/encoder/hz', self.on_enc, 20)
-        self.of = OdomFollow()
-        self.create_subscription(Odometry, '/odom', self.on_odom, 20)
-        self.create_subscription(LaserScan, '/scan', self.on_scan, qos_profile_sensor_data)
         self.create_timer(1.0 / g('plan_hz'), self.replan)
         self.create_timer(1.0 / g('ctrl_hz'), self.control)
         self.get_logger().info(f"avoid 시작: enable={g('enable')} v_avoid={g('v_avoid')} trigger_x={g('trigger_x')} "
-                               f"fallback={g('fallback')} (평소엔 차선 추종 그대로)")
+                               f"fallback={g('fallback')}, 계획 방식 {'3D sl3' if g('use_heading') else '2D ' + g('planner_impl')} (평소엔 차선 추종 그대로)")
 
-    def g(self, n):
-        return self.get_parameter(n).value
+    # ---------------- 평소: 차선 추종 그대로 (MissionNode 가 통과시킴) ----------------
+    def driving_lane(self):
+        return self.mode == 0
 
-    def now(self):
-        return self.get_clock().now().nanoseconds * 1e-9
-
-    # ---------------- 평소: 차선 추종 그대로 ----------------
-    def on_raw_d(self, m):
-        if self.mode == 0:
-            self.steer = float(m.data)
-            self.pub_d.publish(m)
-
-    def on_raw_v(self, m):
-        self.raw_v = float(m.data)
-        if self.mode == 0:
-            self.pub_v.publish(m)
-
-    def on_lane(self, m):
+    def on_lane_obs(self):
         t = self.now()
-        self.lane.update(m.data, t)
         if self.mode != 1 or not self.g('lane_fix') or not self.lane.good(t, self.g('lane_timeout_s')):
             return
         s, d, th = self.pose
@@ -133,43 +96,24 @@ class AvoidNode(Node):
             return
         self.pose[1] = d + self.g('lane_fix_gain_d') * (d_obs - d)
         self.of.shift(dd=self.pose[1] - d)
-        if self.psi_ok(self.lane.psi0):
+        if self.lidar_heading():
+            pass                                   # 방향은 LiDAR(ICP+벽)만 믿음
+        elif self.psi_ok(self.lane.psi0):
             self.pose[2] = th + self.g('lane_fix_gain_th') * (-self.lane.psi0 - th)
             self.of.shift(dth=self.pose[2] - th)
         else:
             self.n_psi_rej += 1
         self.n_fix += 1
 
+    def lidar_heading(self):
+        return not self.g('cam_heading_with_lidar')            # 방향은 /odom(ICP+벽)만 믿음
+
     def psi_ok(self, psi0):
         g = float(self.g('psi_gate_deg'))
         return g <= 0 or abs(psi0) <= math.radians(g)
 
-    # ---------------- 위치 ----------------
-    def on_enc(self, m):
-        if len(m.data) < 3:
-            return
-        self.t_enc = self.now()
-        ds = self.enc.step(float(m.data[2]))
-        if self.mode == 1 and ds > 0 and not self.use_odom():
-            s, d, th = self.pose
-            self.pose = [s + ds * math.cos(th), d + ds * math.sin(th), th + ds / self.g('wb') * math.tan(self.steer)]
-
-    def use_odom(self):
-        return self.g('odom_source') == 'lidar' and self.of.fresh(self.now())
-
-    def on_odom(self, m):
-        q = m.pose.pose.orientation
-        was = self.of.fresh(self.now())
-        self.of.update(m.pose.pose.position.x, m.pose.pose.position.y, 2 * math.atan2(q.z, q.w), self.now())
-        if self.mode != 1 or self.g('odom_source') != 'lidar':
-            return
-        if not was or self.of.p0 is None:      # 처음이거나 끊겼다 다시 들어옴: 지금 자세에서 이어 붙임
-            self.of.anchor(self.pose)
-        self.pose = self.of.pose()
-
     # ---------------- LiDAR ----------------
-    def on_scan(self, msg):
-        P = scan_xy(msg, self.g('lidar_x'), self.g('lidar_yaw_offset'), self.g('self_filter_r'), self.g('scan_max_range'))
+    def on_points(self, P):
         if self.mode == 0:
             self.check_trigger(P)
         else:
@@ -184,8 +128,9 @@ class AvoidNode(Node):
         t = self.now()
         if self.lane.good(t, 1.0):
             e0, psi0 = self.lane.e0, self.lane.psi0
-            if not self.psi_ok(psi0):          # 12-03 B: 틀린 차로 방향(23~65° 실측)으로 시작 방향을 잡지 않음
-                psi0 = 0.0
+            if not self.psi_ok(psi0) or self.lidar_heading():   # 12-03 B / 도균: 카메라 방향으로 시작 방향을 잡지 않음
+                e0, psi0 = 0.0, 0.0            # 12-03 (가): 방향을 안 믿으면 옆 위치도 안 믿음 -> 통로는 차 정면, 회피 좌표는 가운데 차선에서 시작
+                                               # (18:58·18:59 코너에서 e0 -0.7 m 로 통로가 벽 쪽으로 옮겨져 벽을 상자로 잡음)
         else:
             e0, psi0 = 0.0, 0.0
         x = P[:, 0]; yc = e0 + x * math.tan(psi0)
@@ -194,13 +139,12 @@ class AvoidNode(Node):
         if self.trig_n < self.g('trigger_scans'):
             return
         # 회피 시작: 차로 기준 좌표를 지금 잡음
-        self.pose = [0.0, self.g('entry_lane_d') - e0 * math.cos(psi0), -psi0]
-        self.of.p0 = None                          # 회피 좌표계 새로 시작 -> 다음 /odom 에서 anchor
+        self.reanchor([0.0, self.g('entry_lane_d') - e0 * math.cos(psi0), -psi0])   # 회피 좌표계 새로 시작
         self.pl.reset(); self.path = None; self.n_soft = self.n_keep = self.n_fix = self.n_psi_rej = 0
         F = to_frame(P, self.pose)
         self.remember(F)
         self.mode = 1
-        self.get_logger().info(f"계획 방식: {self.impl()}, 위치: {'LiDAR odom' if self.use_odom() else ('엔코더 (LiDAR odom 끊김)' if self.g('odom_source') == 'lidar' else '엔코더')}")
+        self.get_logger().info(f"계획 방식: {'3D sl3 (방향 격자)' if self.impl() == 'sl3' else '2D ' + self.impl()}, /odom {'정상' if self.odom_ok() else '끊김 (속도 0)'}")
         self.get_logger().info(f"회피 시작: 앞 점 {int(hit.sum())}개, 최근 x {float(x[hit].min()):.2f} m, "
                                f"d {self.pose[1]:+.2f} 방향 {math.degrees(self.pose[2]):+.1f}°, 차선 {'봄' if self.lane.good(t, 1.0) else '못 봄'}")
         self.replan()
@@ -256,7 +200,6 @@ class AvoidNode(Node):
             self.publish_state()
             return
         s, d, th = self.pose
-        t = self.now()
         if s > self.g('max_avoid_len'):
             self.finish(f'최대 길이 {self.g("max_avoid_len")} m 넘음')
             return
@@ -269,11 +212,7 @@ class AvoidNode(Node):
             v_ref = self.pl.speed_at(self.path, s, float(self.g('v_avoid')))
             d_cmd = self.pl.pursuit(self.path, self.pose, v_ref, self.g('Ld0'), self.g('kv'), self.g('Ld_min'))
             v = v_ref
-        if not self.g('enable') or t - self.t_enc > self.g('enc_timeout_s'):
-            v = 0.0
-        self.steer, self.v_out = d_cmd, v
-        self.pub_d.publish(Float32(data=float(d_cmd)))
-        self.pub_v.publish(Float32(data=float(v)))
+        self.send(d_cmd, v)                  # enable 꺼짐·/odom 끊김이면 속도 0
         self.publish_state()
 
     def finish(self, why):
@@ -315,10 +254,7 @@ def main():
     except KeyboardInterrupt:
         pass
     finally:
-        try:
-            n.pub_v.publish(Float32(data=0.0))
-        except Exception:
-            pass
+        n.stop_output()
         n.destroy_node(); rclpy.try_shutdown()
 
 

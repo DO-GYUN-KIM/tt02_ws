@@ -8,7 +8,7 @@ from .lattice_dp_nb import _interp
 
 
 @njit(cache=True)
-def ecost(sa,da,pa,sb,db,pb,n,edt,GS0,GD0,RES,NS,ND,pS,pD,use_prev,vmax,KL,DL,MH,soft,wt,wc,wd,wcons,wk,wcoll,ALAT,co,CR):
+def ecost(sa,da,pa,sb,db,pb,n,edt,GS0,GD0,RES,NS,ND,pS,pD,use_prev,vmax,KL,KR,DL,MH,soft,wt,wc,wd,wcons,wk,wcoll,ALAT,co,CR):
     L=sb-sa;J=0.0;ds=L/(n-1)
     for q in range(n):
         t=q/(n-1);t2=t*t;t3=t2*t
@@ -16,8 +16,8 @@ def ecost(sa,da,pa,sb,db,pb,n,edt,GS0,GD0,RES,NS,ND,pS,pD,use_prev,vmax,KL,DL,MH
         D=(2*t3-3*t2+1)*da+(t3-2*t2+t)*L*pa+(-2*t3+3*t2)*db+(t3-t2)*L*pb
         dD=((6*t2-6*t)*da+(3*t2-4*t+1)*L*pa+(-6*t2+6*t)*db+(3*t2-2*t)*L*pb)/L
         ddD=((12*t-6)*da+(6*t-4)*L*pa+(-12*t+6)*db+(6*t-2)*L*pb)/(L*L)
-        k=abs(ddD)/(1+dD*dD)**1.5
-        if k>KL or abs(D)>DL: return np.inf
+        ks=ddD/(1+dD*dD)**1.5;k=abs(ks)   # + 왼쪽. 12-03: 좌 KL / 우 KR
+        if ks>KL or -ks>KR or abs(D)>DL: return np.inf
         psi=math.atan(dD);c=math.cos(psi);s_=math.sin(psi);clr=1e9
         for m in range(3):
             i=int(np.rint((S+co[m]*c-GS0)/RES));j=int(np.rint((D+co[m]*s_-GD0)/RES))
@@ -32,15 +32,17 @@ def ecost(sa,da,pa,sb,db,pb,n,edt,GS0,GD0,RES,NS,ND,pS,pD,use_prev,vmax,KL,DL,MH
     return J
 
 @njit(cache=True)
-def end_ok(da,pa,db,pb,L,KL):
+def end_ok(da,pa,db,pb,L,KL,KR):
     # t=1 끝점 곡률 (t=0은 ecost 첫 표본에서 이미 바로 걸러짐)
     dD=pb; ddD=((6.0)*da+(2.0)*L*pa+(-6.0)*db+(4.0)*L*pb)/(L*L)
-    if abs(ddD)/(1+dD*dD)**1.5>KL: return False
+    ks=ddD/(1+dD*dD)**1.5
+    if ks>KL or -ks>KR: return False
     dD=pa; ddD=((-6.0)*da+(-4.0)*L*pa+(6.0)*db+(-2.0)*L*pb)/(L*L)
-    return abs(ddD)/(1+dD*dD)**1.5<=KL
+    ks=ddD/(1+dD*dD)**1.5
+    return ks<=KL and -ks<=KR
 
 @njit(cache=True,parallel=True)
-def dp(s0,d0,p0,st,dset,pset,max_span,edt,GS0,GD0,RES,NS,ND,pS,pD,use_prev,vmax,KL,DL,MH,soft,wt,wc,wd,wcons,wk,wcoll,ALAT,co,CR):
+def dp(s0,d0,p0,st,dset,pset,max_span,edt,GS0,GD0,RES,NS,ND,pS,pD,use_prev,vmax,KL,KR,DL,MH,soft,wt,wc,wd,wcons,wk,wcoll,ALAT,co,CR):
     nS=len(st);nD=len(dset);nH=len(pset);nT=nD*nH
     cost=np.full((nS,nD,nH),np.inf);pi=-np.ones((nS,nD,nH),np.int64);pa=-np.ones((nS,nD,nH),np.int64);ph=-np.ones((nS,nD,nH),np.int64)
     for i in range(nS):
@@ -48,8 +50,8 @@ def dp(s0,d0,p0,st,dset,pset,max_span,edt,GS0,GD0,RES,NS,ND,pS,pD,use_prev,vmax,
         n=max(int((st[i]-s0)/0.05)+1,3)
         for q in prange(nT):
             b=q//nH;g=q%nH
-            if not end_ok(d0,p0,dset[b],pset[g],st[i]-s0,KL): continue
-            J=ecost(s0,d0,p0,st[i],dset[b],pset[g],n,edt,GS0,GD0,RES,NS,ND,pS,pD,use_prev,vmax,KL,DL,MH,soft,wt,wc,wd,wcons,wk,wcoll,ALAT,co,CR)
+            if not end_ok(d0,p0,dset[b],pset[g],st[i]-s0,KL,KR): continue
+            J=ecost(s0,d0,p0,st[i],dset[b],pset[g],n,edt,GS0,GD0,RES,NS,ND,pS,pD,use_prev,vmax,KL,KR,DL,MH,soft,wt,wc,wd,wcons,wk,wcoll,ALAT,co,CR)
             if J<cost[i,b,g]: cost[i,b,g]=J
     for j in range(nS):
         for q in prange(nT):
@@ -64,8 +66,8 @@ def dp(s0,d0,p0,st,dset,pset,max_span,edt,GS0,GD0,RES,NS,ND,pS,pD,use_prev,vmax,
                         c0=cost[i,a,h]
                         if not np.isfinite(c0): continue
                         if b==a and g==h and pset[h]==0.0 and j!=i+1: continue
-                        if not end_ok(dset[a],pset[h],dset[b],pset[g],L,KL): continue
-                        J=c0+ecost(st[i],dset[a],pset[h],st[j],dset[b],pset[g],n,edt,GS0,GD0,RES,NS,ND,pS,pD,use_prev,vmax,KL,DL,MH,soft,wt,wc,wd,wcons,wk,wcoll,ALAT,co,CR)
+                        if not end_ok(dset[a],pset[h],dset[b],pset[g],L,KL,KR): continue
+                        J=c0+ecost(st[i],dset[a],pset[h],st[j],dset[b],pset[g],n,edt,GS0,GD0,RES,NS,ND,pS,pD,use_prev,vmax,KL,KR,DL,MH,soft,wt,wc,wd,wcons,wk,wcoll,ALAT,co,CR)
                         if J<best: best=J;bi=i;ba=a;bh=h
             cost[j,b,g]=best;pi[j,b,g]=bi;pa[j,b,g]=ba;ph[j,b,g]=bh
     return cost,pi,pa,ph

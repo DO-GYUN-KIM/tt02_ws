@@ -7,14 +7,15 @@
   trt_seg   : 학습 차선 세그 TensorRT 엔진을 ctypes로 직접 (ultralytics 없이, trt_seg.py). 11-30 추가.
               원본(왜곡 보정 전) 영상에 돌리고, 나온 픽셀 좌표만 왜곡 보정 -> 바닥 투영. seg_classes, seg_roi_row
               engine_io: yolo_raw = trtexec로 만든 YOLO11n-seg 그대로 (후처리 CPU) / fused = 앞뒤 처리를 넣은 새 엔진
-바닥 투영: 카메라 높이 h, 아래로 pitch, 뒷축->카메라 x_cam (모두 파라미터). 내일 카메라 각도를 바꾸면 이 값만 바꾼다.
-  - 11-24 bag 기준 [추정]: pitch 20.7°, h 0.218 m, x_cam 0.30 m. 왜곡 보정은 camera_info(plumb_bob)로.
+바닥 투영: 카메라 장착값은 tt02_bringup/config/vehicle.yaml (cam_h, cam_pitch_deg, cam_x ...). 카메라를 다시 달면 그 파일만 바꾼다.
+  왜곡 보정은 camera_info(plumb_bob)로.
   - 예전 bev_src_px/bev_dst_cm 호모그래피 대신 이 방식을 쓰는 이유: 카메라를 다시 달아도 각도·높이만 재면 됨.
 header.stamp는 입력 영상의 stamp를 그대로 넘긴다 (lane_follow의 지연 보상이 이 값을 씀).
 """
 import math
 import numpy as np
 import cv2
+from tt02_common.ros_vehicle import load_vehicle
 import rclpy
 from rclpy.node import Node
 from rclpy.qos import qos_profile_sensor_data
@@ -42,13 +43,13 @@ class LanePointsNode(Node):
     def __init__(self):
         super().__init__("lane_points")
         P = self.declare_parameter
-        P("method", "classical")
+        P("method", "trt_seg")          # 11-30 교수님 지시: 학습 모델. classical = HSV 규칙 (비교용)
         P("image_type", "compressed")   # compressed / raw (usb_cam yuyv2rgb -> rgb8)
         P("image_topic", "/camera/image_raw/compressed")
         P("info_topic", "/camera/camera_info")
-        P("h", 0.218); P("pitch_deg", 20.7); P("x_cam", 0.30); P("y_cam", 0.0); P("yaw_deg", 0.0)
+        self.veh = load_vehicle(self)          # 12-04: 카메라 장착값(cam_h, cam_pitch_deg, cam_x, cam_y, cam_yaw_deg)은 vehicle.yaml 한 곳
         P("x_max", 1.30); P("y_max", 0.60)     # 카메라 앞 최대 거리, 좌우 최대
-        P("max_points", 600)
+        P("max_points", 300)
         # 노란 선 HSV 기준 (기본값 = 05_lane_classical.py, 2026-11-24). 조명이 다르면 YAML에서 바꿈
         P("y_h_min", P_CLASSICAL["y_h"][0]); P("y_h_max", P_CLASSICAL["y_h"][1])
         P("y_s_min", P_CLASSICAL["y_s_min"]); P("y_v_min", P_CLASSICAL["y_v_min"])
@@ -64,6 +65,7 @@ class LanePointsNode(Node):
         # 12-03 area model: line = 지금 그대로 / area = 주행 영역 경계 점 / hybrid = 영역 안의 노란 선 점만 (jetson_area_1203)
         P("lane_source", "line"); P("area_engine", ""); P("area_names", ["drivable_area"])
         P("area_conf", 0.3); P("area_up", 2)
+        P("area_engine_io", "yolo_raw")   # 12-03: fused = area_v2p_fused_up2 engine (conf 0.3·ROI 180·up 2 는 engine 에 고정)
         P("area_w_min", 0.35); P("area_w_max", 0.85)   # 0.45~0.95 m 앞 영역 폭이 이 밖이면 이번 frame 은 line 점 사용
         P("area_band_px", 10)                          # hybrid: 영역 밖 몇 px 까지 노란 점을 인정할지
         self.K = None; self.D = None; self.maps = None; self.rgb_in = None
@@ -84,10 +86,10 @@ class LanePointsNode(Node):
                 else:
                     self.get_logger().warn("white_line_pub: fused 엔진에서만 됨. 흰 가로선 안 냄")
             if g("lane_source") in ("area", "hybrid"):
-                from .trt_seg import TrtSeg as _AreaSeg
+                _AreaSeg = TrtSegFused if g("area_engine_io") == "fused" else TrtSeg
                 try:
                     self.area = _AreaSeg(g("area_engine"), names=list(g("area_names")))
-                    self.get_logger().info(f"area model {g('lane_source')}: {g('area_engine')}")
+                    self.get_logger().info(f"area model {g('lane_source')} ({g('area_engine_io')}): {g('area_engine')}")
                 except Exception as e:     # 엔진이 없거나 못 읽으면 죽지 않고 line 으로
                     self.area = None
                     self.get_logger().error(f"area 엔진을 못 읽음 -> line 으로 동작: {e}")
@@ -96,6 +98,18 @@ class LanePointsNode(Node):
             self.get_logger().info(f"trt_seg {g('engine_io')}: {g('seg_engine')} 클래스 {list(g('seg_classes'))} ROI {g('seg_roi_row')}행~")
         self.pub_n = self.create_publisher(Float32, "/lane/seg_n", 10)   # 이번 프레임에 쓴 검출(선) 수
         self.create_subscription(CameraInfo, self.get_parameter("info_topic").value, self.on_info, 10)
+        # 12-03 도균 규칙: 카메라는 압축 영상이 기본. 원본(0.9 MB/장)은 CPU가 바쁘면 노드에 닿기 전에 사라짐
+        # (부하 시 29.6 -> 16~24 Hz, 원본 구독 하나 더면 7.9 Hz [측정 12-03]). 원본은 allow_raw: true 일 때만 씀
+        P("allow_raw", False)
+        if self.get_parameter("image_type").value != "compressed" or not self.get_parameter("image_topic").value.endswith("/compressed"):
+            if self.get_parameter("allow_raw").value:
+                self.get_logger().error("!!!!! 원본 영상(raw) 구독 중 (allow_raw: true). CPU가 바쁘면 차선 Hz가 절반 아래로 떨어짐 !!!!!")
+            else:
+                self.get_logger().error(f"!!!!! image_type={self.get_parameter('image_type').value} / "
+                                        f"{self.get_parameter('image_topic').value} 설정 무시 -> 압축 영상으로 받음. "
+                                        "원본을 꼭 써야 하면 allow_raw: true !!!!!")
+                self.set_parameters([rclpy.parameter.Parameter("image_type", value="compressed"),
+                                     rclpy.parameter.Parameter("image_topic", value="/camera/image_raw/compressed")])
         typ = CompressedImage if self.get_parameter("image_type").value == "compressed" else Image
         self.create_subscription(typ, self.get_parameter("image_topic").value, self.on_img, qos_profile_sensor_data)
         self.pub = self.create_publisher(PointCloud2, "/lane/points", 1)
@@ -178,7 +192,7 @@ class LanePointsNode(Node):
                 idx = np.linspace(0, len(u) - 1, nmax).astype(int); u, v = u[idx], v[idx]
         X, Y = self.ground(u.astype(float), v.astype(float))
         g = lambda n: float(self.get_parameter(n).value)
-        ok = np.isfinite(X) & (X - g("x_cam") <= g("x_max")) & (np.abs(Y) <= g("y_max"))
+        ok = np.isfinite(X) & (X - self.veh.cam_x <= g("x_max")) & (np.abs(Y) <= g("y_max"))
         pts = np.c_[X[ok], Y[ok], np.zeros(ok.sum())].astype(np.float32)
         hdr = Header(stamp=msg.header.stamp, frame_id="base_link")   # base_link = 뒷축 가운데로 가정 [TF 확인 필요]
         self.pub.publish(point_cloud2.create_cloud_xyz32(hdr, pts.tolist()))
@@ -211,17 +225,17 @@ class LanePointsNode(Node):
         return cv2.cvtColor(a, cv2.COLOR_RGB2BGR) if enc == "rgb8" else a.copy()
 
     def ground(self, u, v):
-        g = lambda n: float(self.get_parameter(n).value)
         fx, fy, cx, cy = self.K[0, 0], self.K[1, 1], self.K[0, 2], self.K[1, 2]
-        p = math.radians(g("pitch_deg")); yaw = math.radians(g("yaw_deg"))
+        V = self.veh
+        p = math.radians(V.cam_pitch_deg); yaw = math.radians(V.cam_yaw_deg)
         xo = (u - cx) / fx; yo = (v - cy) / fy            # 광학 좌표 (오른쪽, 아래, 앞=1)
         fwd = math.cos(p) - yo * math.sin(p)               # 차 기준 앞 성분
         down = math.sin(p) + yo * math.cos(p)              # 아래 성분
         left = -xo
-        t = np.where(down > 1e-3, g("h") / np.maximum(down, 1e-3), np.nan)
+        t = np.where(down > 1e-3, V.cam_h / np.maximum(down, 1e-3), np.nan)
         Xc, Yc = t * fwd, t * left
         cs, sn = math.cos(yaw), math.sin(yaw)
-        return g("x_cam") + Xc * cs - Yc * sn, g("y_cam") + Xc * sn + Yc * cs
+        return V.cam_x + Xc * cs - Yc * sn, V.cam_y + Xc * sn + Yc * cs
 
 
 def main():

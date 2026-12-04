@@ -13,16 +13,27 @@ import os
 import yaml
 from ament_index_python.packages import get_package_share_directory
 from launch import LaunchDescription
-from launch.actions import DeclareLaunchArgument, Shutdown
+from launch.actions import DeclareLaunchArgument, Shutdown, OpaqueFunction
 from launch.conditions import IfCondition
 from launch.substitutions import LaunchConfiguration
 from launch_ros.actions import Node
 from launch_ros.parameter_descriptions import ParameterValue
 
 
+def lane_nodes(ctx, cfg, run, LaneArg, veh):
+    a = ctx.launch_configurations
+    lp = [veh, cfg] + ([{"lane_source": a["lane_source"]}] if a.get("lane_source") else [])
+    lf = [veh, cfg, {"enable": run}] + ([{"corner_mode": a["corner"]}] if a.get("corner") else [])
+    return [Node(package="tt02_lane_follow", executable="lane_points_node", name="lane_points", parameters=lp,
+                 on_exit=Shutdown(reason="노드가 죽음: 전체 종료"), condition=IfCondition(LaneArg)),
+            Node(package="tt02_lane_follow", executable="lane_follow_node", name="lane_follow", parameters=lf,
+                 on_exit=Shutdown(reason="노드가 죽음: 전체 종료"), condition=IfCondition(LaneArg))]
+
+
 def generate_launch_description():
     bring = os.path.join(get_package_share_directory("tt02_bringup"), "config", "tt02.yaml")
     cfg = os.path.join(get_package_share_directory("tt02_lane_follow"), "config", "lane_test.yaml")
+    veh = os.path.join(get_package_share_directory("tt02_bringup"), "config", "vehicle.yaml")   # 12-04 차 모델 한 곳
     with open(cfg) as f:
         drive_over = yaml.safe_load(f).get("drive_override", {})
     drive_on = LaunchConfiguration("drive")
@@ -37,14 +48,14 @@ def generate_launch_description():
         DeclareLaunchArgument("lane", default_value="true"),   # false면 차선 인식·추종 노드를 안 켬 (바퀴 띄움 벤치 시험: 목표를 손으로 publish)
         Node(package="usb_cam", executable="usb_cam_node_exe", name="camera", namespace="camera",
              parameters=[bring], on_exit=Shutdown(reason="노드가 죽음: 전체 종료"), condition=IfCondition(LaunchConfiguration("camera"))),
-        Node(package="tt02_lane_follow", executable="lane_points_node", name="lane_points", parameters=[cfg],
-             on_exit=Shutdown(reason="노드가 죽음: 전체 종료"), condition=IfCondition(LaneArg)),
-        Node(package="tt02_lane_follow", executable="lane_follow_node", name="lane_follow",
-             parameters=[cfg, {"enable": run}], on_exit=Shutdown(reason="노드가 죽음: 전체 종료"), condition=IfCondition(LaneArg)),
+        # 12-03: 켤 때 넘기는 값 (비우면 yaml 값). corner:=inner|inside|center, lane_source:=line|area|hybrid
+        DeclareLaunchArgument("corner", default_value=""),
+        DeclareLaunchArgument("lane_source", default_value=""),
+        OpaqueFunction(function=lambda ctx: lane_nodes(ctx, cfg, run, LaneArg, veh)),
         Node(package="tt02_lane_follow", executable="lane_to_drive_node", name="lane_to_drive",
-             parameters=[cfg], on_exit=Shutdown(reason="노드가 죽음: 전체 종료"), condition=IfCondition(drive_on)),
+             parameters=[veh, cfg], on_exit=Shutdown(reason="노드가 죽음: 전체 종료"), condition=IfCondition(drive_on)),
         Node(package="tt02_drive", executable="drive_node", name="drive",
-             parameters=[bring, {"dry_run": dry_run}] + ([drive_over] if drive_over else []),
+             parameters=[bring, veh, {"dry_run": dry_run}] + ([drive_over] if drive_over else []),
              on_exit=Shutdown(reason="노드가 죽음: 전체 종료"), condition=IfCondition(drive_on)),
         Node(package="tt02_drive", executable="cmd_mux_node", name="cmd_mux",
              parameters=[bring], on_exit=Shutdown(reason="노드가 죽음: 전체 종료"), condition=IfCondition(drive_on)),

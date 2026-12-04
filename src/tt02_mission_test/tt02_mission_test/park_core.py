@@ -21,12 +21,10 @@ DEFAULT_CFG = dict(
     lane_to_slot_y1=0.2725,      # 차로 가운데 → 칸 입구 선 안쪽까지, 오른쪽으로 [m]
     neigh_pitch=1.04,            # 옆 칸 두 장애물 가운데 사이 거리 [m] (칸 두 개 폭)
     neigh_pitch_tol=0.15,        # 그 거리 허용 오차 [m]
-    obst_half=0.15,              # 옆 칸 장애물 반 크기 [m] (가정, 실측 후 교체)
-    # --- 차 (CAD) ---
-    body_center_ahead=0.13475,   # 뒷차축 → 차체 가운데, 앞으로 [m] ((0.3225-0.053)/2)
-    r_min=0.74,                  # 최소 회전반경, 뒷차축 [m] (11-24 bag)
+    obst_half=0.10,              # 옆 칸 장애물 반 깊이 [m] (상자 20 x 30 cm, 가로가 차로 방향 [측정 12-01])
+    # --- 차: 휠베이스·좌우 최대 곡률·차체 가운데는 vehicle.yaml (12-04 정리 C. 전: r_min 0.74 좌우 같음, 실측 우 0.79) ---
     # --- 계획·제어 ---
-    r_plan=0.85,                 # 꺾기 시작 곡률 반경 [m]. r_min보다 크게 두어 폐루프가 더 꺾을 여유를 남김
+    r_plan=0.90,                 # 꺾기 시작 곡률 반경 [m]. 오른쪽 최소 반경(vehicle.yaml, 0.79 m)보다 크게 두어 폐루프가 더 꺾을 여유를 남김
     v_turn=0.30,                 # 꺾는 동안 속도 [m/s]
     decel=0.6,                   # 정지 앞 감속도 [m/s^2]
     stop_dist=0.02,              # 속도 0 명령 뒤 차가 더 가는 거리 [m] (정지 거리 시험으로 교체)
@@ -135,10 +133,13 @@ class SlotEstimator:
 class ParkController:
     """칸 가운데로 차체 가운데를 보내는 폐루프 조향. 출력: (상태, 곡률 명령, 속도 명령, 남은 호 길이)"""
 
-    def __init__(self, cfg=None):
+    def __init__(self, cfg, veh):
+        """veh = tt02_common.vehicle.Vehicle (차체 가운데 위치, 좌우 최대 곡률)"""
         self.c = dict(DEFAULT_CFG)
         if cfg:
             self.c.update(cfg)
+        self.c['body_center_ahead'] = veh.body_center_ahead
+        self.k_left, self.k_right = veh.kappa_max(+1), veh.kappa_max(-1)
         self.est = SlotEstimator(self.c)
         self.state = 'WAIT'
         self.kappa_hold = None
@@ -203,7 +204,7 @@ class ParkController:
             else:
                 return dict(state='SEARCH', kappa=None, v=None, **self.info)
         # TURN
-        kmax = 1.0 / c['r_min']
+        kl, kr = self.k_left, self.k_right          # 좌우 최대 곡률 (vehicle.yaml 조향 표 끝)
         if not c['closed_loop']:       # 비교용 열린 루프
             ol = self.ol
             ol['trav'] += math.dist(car[:2], ol['last'][:2]); ol['last'] = car
@@ -211,7 +212,7 @@ class ParkController:
             if rem <= c['stop_dist']:
                 self.state = 'STOP'
                 return dict(state='STOP', kappa=ol['kappa'], v=0.0, **self.info)
-            return dict(state='TURN', kappa=max(-kmax, min(kmax, ol['kappa'])),
+            return dict(state='TURN', kappa=max(-kr, min(kl, ol['kappa'])),
                         v=min(c['v_turn'], math.sqrt(max(0.0, 2 * c['decel'] * (rem - c['stop_dist'])))), **self.info)
         # 정지 판단: 차체 가운데에서 본 칸 가운데가 차 진행 방향으로 얼마나 앞에 있나.
         # 이 값이 정지 거리 이하가 되면 정지 (칸 가운데를 차 옆에 둔 순간 = 가장 가까운 점)
@@ -227,8 +228,8 @@ class ParkController:
         else:
             # 최대 조향으로도 모자라면(실제 반경이 더 큼) 끝까지 최대로 꺾고 가장 가까운 점에서 섬.
             # 차가 칸 안에서 어느 방향이든 들어가므로 이게 대부분 만점 [시뮬]. 그래서 여기서 멈추지 않음.
-            self.info['saturated'] = abs(kappa) > kmax
-            k_cmd = max(-kmax, min(kmax, kappa))
+            self.info['saturated'] = kappa > kl or -kappa > kr
+            k_cmd = max(-kr, min(kl, kappa))
             self.kappa_hold = k_cmd
         v = min(c['v_turn'], math.sqrt(max(0.0, 2 * c['decel'] * (ahead - c['stop_dist']))))
         return dict(state='TURN', kappa=k_cmd, v=v, **self.info)

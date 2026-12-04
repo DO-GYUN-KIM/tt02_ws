@@ -19,6 +19,7 @@ from std_msgs.msg import Float32MultiArray
 
 from .hardware import JetsonSysfsPwm, Pca9685
 from .speed_loop import FFTable, SpeedLoop
+from tt02_common.ros_vehicle import load_vehicle
 
 LOCK_PATH = '/tmp/tt02_drive.lock'
 
@@ -28,9 +29,8 @@ class DriveNode(Node):
         super().__init__('drive')
         p = self.declare_parameter
         self.dry_run = p('dry_run', True).value
-        # 조향: 각도(rad) -> µs 룩업. 기본값은 끝점만 넣은 임시값. 실측 후 교체.
-        self.steer_angle = p('steer_angle_rad', [-0.38, 0.0, 0.38]).value   # TODO 실측
-        self.steer_us = p('steer_us', [1345.0, 1600.0, 1840.0]).value      # 우, 중앙, 좌 (기록값)
+        # 조향 각도(rad) -> µs: 차 모델 한 곳(tt02_bringup/config/vehicle.yaml, 12-04 정리 C). 여기 말고 µs 를 계산하는 곳은 없음
+        self.veh = load_vehicle(self)
         # 스로틀: 명목 속도(m/s) -> µs 룩업. 실측 전에는 중립만 확실함.
         self.speed_mps = p('speed_mps', [0.0, 0.5, 1.0]).value              # TODO 실측
         self.throttle_us = p('throttle_us', [1560.0, 1560.0, 1560.0]).value  # TODO 실측
@@ -114,10 +114,10 @@ class DriveNode(Node):
         direct = False
         loop_used = False
         if self.last_cmd is None or age > self.timeout_s:
-            steer_us, thr_us = self.steer_us[1], self.neutral_us
+            steer_us, thr_us = self.veh.center_us, self.neutral_us
             self._loop_reset()
         else:
-            steer_us = float(np.interp(self.last_cmd.steering_angle, self.steer_angle, self.steer_us))
+            steer_us = self.veh.to_us(self.last_cmd.steering_angle)
             v = self.last_cmd.speed
             direction = int(np.sign(v))
             if direction != 0 and self.last_dir != 0 and direction != self.last_dir:
@@ -175,7 +175,7 @@ class DriveNode(Node):
 
     def shutdown(self):
         self.throttle.set_us(self.neutral_us)
-        self.steer.set_us(self.steer_us[1])
+        self.steer.set_us(self.veh.center_us)
         self.sel.set_us(self._sel_us(self.sel_exit_mode))
 
 

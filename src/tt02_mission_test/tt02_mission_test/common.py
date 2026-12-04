@@ -1,37 +1,6 @@
-"""회피·주차 노드 공통: 엔코더 거리, 스캔 -> 차 기준 점, 차선 추정값 읽기. 2026-12-01."""
+"""회피·주차 노드 공통: 차선 추정값 읽기, /odom 이어 붙이기. 2026-12-01.
+12-04: 엔코더 거리·스캔 변환은 tt02_common(encoder, geom) 한 곳으로 옮김."""
 import math
-import numpy as np
-
-
-class EncDist:
-    """/encoder/hz [hz, 마지막 에지 후 s, 누적 카운트] -> 이번에 간 거리 [m]. 1 카운트 = k0 [m] (11-30 쿼드러처 0.000868 [측정])."""
-
-    def __init__(self, k0, max_step=0.2):
-        self.k0, self.max_step = k0, max_step
-        self.c_prev = None
-
-    def step(self, count):
-        if self.c_prev is None or count < self.c_prev:
-            self.c_prev = count
-            return 0.0
-        ds = (count - self.c_prev) * self.k0
-        self.c_prev = count
-        return ds if ds < self.max_step else 0.0      # 튀는 값은 버림
-
-
-def scan_xy(msg, lidar_x, yaw_offset, self_r, r_max):
-    """LaserScan -> 뒷축 기준 (x 앞, y 왼쪽) 점. 차 자기 몸(LiDAR에서 self_r 이내)과 r_max 밖은 버림."""
-    r = np.asarray(msg.ranges, float)
-    a = msg.angle_min + np.arange(len(r)) * msg.angle_increment + yaw_offset
-    ok = np.isfinite(r) & (r > max(msg.range_min, self_r)) & (r < r_max)
-    r, a = r[ok], a[ok]
-    return np.c_[lidar_x + r * np.cos(a), r * np.sin(a)]
-
-
-def to_frame(P, pose):
-    """차 기준 점 P(N,2) -> pose=(x, y, 방향) 좌표계"""
-    x, y, th = pose; c, s = math.cos(th), math.sin(th)
-    return np.c_[x + P[:, 0] * c - P[:, 1] * s, y + P[:, 0] * s + P[:, 1] * c]
 
 
 class LaneObs:
@@ -52,7 +21,7 @@ class LaneObs:
 
 class OdomFollow:
     """/odom (LiDAR 위치 노드) 를 노드 자신의 좌표계로 옮겨 씀 (12-03). anchor() 순간의 내 자세 = 그때 odom 자세로 맞춤.
-    fresh 가 아니면(끊김) 호출하는 쪽이 엔코더로 대신 계산하고, 다시 들어오면 그 자리에서 anchor 를 새로 잡음."""
+    끊기면(fresh 아님) MissionNode 가 속도 0 (12-04: 엔코더 대신 계산 없앰), 다시 들어오면 그 자리에서 anchor 를 새로 잡음."""
 
     def __init__(self, timeout=0.3):
         self.timeout = timeout; self.o = None; self.t = -1e9; self.o0 = None; self.p0 = None

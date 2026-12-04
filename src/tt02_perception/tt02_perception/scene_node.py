@@ -3,7 +3,7 @@ import cv2
 import numpy as np
 import rclpy
 from rclpy.node import Node
-from sensor_msgs.msg import Image
+from sensor_msgs.msg import CompressedImage
 from cv_bridge import CvBridge
 from tt02_interfaces.msg import SceneInfo
 
@@ -16,7 +16,8 @@ class SceneNode(Node):
         self.red_s_min = p('red_s_min', 100).value
         self.red_v_min = p('red_v_min', 60).value
         self.bridge = CvBridge()
-        self.create_subscription(Image, 'camera/image_raw', self.on_image, 1)
+        # 12-03 도균 규칙: 카메라는 압축 영상이 기본 (원본 0.9 MB는 CPU가 바쁘면 손실 [측정 12-03])
+        self.create_subscription(CompressedImage, 'camera/image_raw/compressed', self.on_image, 1)
         self.pub = self.create_publisher(SceneInfo, 'perception/scene', 10)
 
     def red_mask(self, hsv):
@@ -25,7 +26,7 @@ class SceneNode(Node):
         return ((h < 10) | (h > 170)) & s_ok     # 빨강은 H 0~10, 170~180 두 구간
 
     def on_image(self, msg):
-        img = self.bridge.imgmsg_to_cv2(msg, 'bgr8')
+        img = self.bridge.compressed_imgmsg_to_cv2(msg, 'bgr8')
         hsv = cv2.cvtColor(img, cv2.COLOR_BGR2HSV)
         hh, ww = hsv.shape[:2]
         x0, y0, x1, y1 = self.roi

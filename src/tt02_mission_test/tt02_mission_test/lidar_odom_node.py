@@ -1,4 +1,5 @@
-"""LiDAR 위치 노드 (12-03): 엔코더 + 조향 예측 -> ICP -> 벽 각도 방향 보정. 회피·주차가 odom_source: lidar 일 때 씀.
+"""LiDAR 위치 노드 (12-03): 엔코더 + 조향 예측 -> ICP -> 벽 각도 방향 보정. 회피·주차(MissionNode)의 유일한 위치원.
+차 모델(휠베이스, LiDAR 장착값, 엔코더 환산)은 tt02_bringup/config/vehicle.yaml (12-04 정리 C).
 
 입력  /scan, /encoder/hz [hz, 마지막 에지 후 s, 누적 카운트], /lane_follow/steer_rad (예측용, 낸 조향)
 출력  /odom (nav_msgs/Odometry, frame odom -> base_link = 뒷축)
@@ -16,8 +17,10 @@ from nav_msgs.msg import Odometry
 from sensor_msgs.msg import LaserScan
 from std_msgs.msg import Float32, Float32MultiArray
 
+from tt02_common.encoder import EncoderDistance
+from tt02_common.geom import scan_xy
+from tt02_common.ros_vehicle import load_vehicle
 from .lidar_odom_core import LidarOdom, DEFAULT_CFG
-from .common import EncDist, scan_xy
 
 
 class LidarOdomNode(Node):
@@ -25,11 +28,10 @@ class LidarOdomNode(Node):
         super().__init__('lidar_odom')
         for k, v in DEFAULT_CFG.items():
             self.declare_parameter(k, v)
-        P = self.declare_parameter
-        P('enc_k0', 0.000887); P('lidar_x', 0.283); P('lidar_yaw_offset', math.pi); P('self_filter_r', 0.18)
+        self.veh = load_vehicle(self)
         g = lambda n: self.get_parameter(n).value
-        self.lo = LidarOdom({k: g(k) for k in DEFAULT_CFG})
-        self.enc = EncDist(float(g('enc_k0')))
+        self.lo = LidarOdom({k: g(k) for k in DEFAULT_CFG}, self.veh)
+        self.enc = EncoderDistance(self.veh.enc_m_per_count, max_step=0.2)
         self.steer = 0.0
         self.n_ok = 0; self.n_scan = 0; self.ms = []
         self.pub = self.create_publisher(Odometry, '/odom', 10)
@@ -53,7 +55,7 @@ class LidarOdomNode(Node):
 
     def on_scan(self, msg):
         t0 = time.perf_counter()
-        P = scan_xy(msg, self.g('lidar_x'), self.g('lidar_yaw_offset'), self.g('self_filter_r'), float(self.g('max_range')))
+        P = scan_xy(msg, self.veh, float(self.g('max_range')))
         info = self.lo.on_scan(P)
         ms = (time.perf_counter() - t0) * 1e3
         self.n_scan += 1; self.n_ok += info['icp_ok']; self.ms.append(ms)

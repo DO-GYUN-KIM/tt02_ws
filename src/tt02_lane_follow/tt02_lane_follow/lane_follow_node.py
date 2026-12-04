@@ -1,17 +1,16 @@
-"""ROS 2 Jazzy 차선 추종 노드 (초안, 차에 배포 안 함 / 실차 시험 전).
+"""ROS 2 Jazzy 차선 추종 노드 (실차 사용 중, 11-25~). 차 모델 값은 tt02_bringup/config/vehicle.yaml.
 
 입력
   /lane/points   sensor_msgs/PointCloud2  노란 선 점 (x 앞, y 왼쪽, 뒷축 기준 m). header.stamp = 영상 촬영 시각 (지연 보상에 필수)
                  방식 A(고전 마스크)와 B(YOLO 분할) 둘 다 lane_points_node가 이 형식으로 낸다.
   /encoder/hz    std_msgs/Float32MultiArray  [hz, 마지막 에지 후 s, 누적 카운트]  (11-24 bag 형식 [추정])
-                 속도 = 0.1 s 카운트 차분, k = 2.94 + 0.42 v mm/count (11-24 검증, 이 노드가 직접 계산)
+                 속도 = 0.1 s 카운트 차분 x vehicle.enc_m_per_count (tt02_common.encoder)
   /lane_follow/route_side  std_msgs/String  'L' / 'R' / '' : 갈림길에서 따라갈 쪽 (임무 노드가 설정, 없으면 '')
 출력
   /lane_follow/steer_rad   std_msgs/Float32  조향각 명령 [rad], + = 왼쪽
   /lane_follow/speed_mps   std_msgs/Float32  속도 명령 [m/s]
   /lane_follow/debug       std_msgs/Float32MultiArray [e0, psi0, k0, k1, k_far, Ld, mode_code, v_enc, v_set_eff]
-  ※ 기존 drive_node의 입력 토픽·형식은 이 PC에서 확인하지 못했다 [미확인]. Jetson 코드 확인 뒤 출력부만 맞춘다.
-     µs 변환(조향 1345/1600(1561)/1840, 스로틀 PCA9685)은 기존 drive_node 몫으로 둔다.
+  조향은 각도 [rad]만 낸다. µs 변환은 drive_node 한 곳 (vehicle.yaml 조향 표).
 
 안전
   - 선을 hold_s 넘게 못 보면 속도 0.
@@ -29,27 +28,11 @@ from std_msgs.msg import Float32, Float32MultiArray, String
 
 from tt02_lane_follow.lane_core import (LaneFollower, LaneParams, PurePursuit, PPParams, Stanley, StanleyParams)
 import tt02_lane_follow.lane_core as LC
+from tt02_common.encoder import EncoderSpeed
+from tt02_common.ros_vehicle import load_vehicle
 from tt02_lane_follow.f_corner import corner_path
 
 MODE_CODE = {"init": 0, "both": 1, "left_only": 2, "right_only": 3, "hold": 4, "lost": 5}
-
-
-class SpeedFromCount:
-    """누적 카운트 -> m/s. 1 카운트 = k0 + k1*v [m]. k0/k1은 YAML enc_k0/enc_k1 (11-30: 쿼드러처 0.000868/0 [측정])."""
-
-    def __init__(self, k0=0.00294, k1=0.00042):
-        self.k0, self.k1 = k0, k1
-        self.c_prev = None; self.t_prev = None; self.v = 0.0
-
-    def update(self, count, t):
-        if self.c_prev is None:
-            self.c_prev, self.t_prev = count, t; return self.v
-        dt = t - self.t_prev
-        if dt >= 0.1:
-            dc = max(0.0, count - self.c_prev)
-            self.v = self.k0 * dc / max(dt - self.k1 * dc, 1e-3)
-            self.c_prev, self.t_prev = count, t
-        return self.v
 
 
 class LaneFollowNode(Node):
@@ -58,7 +41,7 @@ class LaneFollowNode(Node):
         P = self.declare_parameter
         P("enable", False)
         P("controller", "PP2")            # PP0 / PP1 / PP2 / PP2f / S  (시뮬레이션 비교 결과 보고 고름)
-        P("v_set", 0.6)
+        P("v_set", 0.4)
         P("timeout_s", 0.3)
         P("enc_timeout_s", 0.5)           # 엔코더 메시지가 이만큼 끊기면 경고 + 속도 0
         P("tau_cam", 0.10)                # 영상 지연 [s] 실측해서 넣기
@@ -66,31 +49,34 @@ class LaneFollowNode(Node):
         # header = 카메라가 찍은 stamp. usb_cam stamp에 일정한 어긋남(11-24 약 0.38 s)이 있어 확인 전엔 receive [기록 10-19]
         P("stamp_source", "receive")
         P("tau_act", 0.05)                # 조향 지연 [s] 벤치 측정해서 넣기
-        P("delta_max", math.atan(0.257 / 0.72))
+        # 조향 한계·휠베이스는 vehicle.yaml (12-04 정리 C, 전: delta_max = atan(0.257/0.72) 코드 고정, 좌우 같음)
         P("Ld0", 0.40); P("kv", 0.30); P("Ld_min", 0.45); P("Ld_max", 1.10)
         P("lpf_tau", 0.06)
         P("ff_gain", 0.5); P("ds_far", 0.5)
-        P("a_lat_max", 1.2); P("v_min", 0.35)
-        P("accel", 0.8); P("decel", 1.5)          # 속도 명령 변화 한계 [m/s^2]
+        P("a_lat_max", 0.3); P("v_min", 0.35)
+        P("accel", 0.4); P("decel", 1.0)          # 속도 명령 변화 한계 [m/s^2]
         # 조향 기준 감속: 조향이 최대의 steer_slow_frac를 넘으면 목표 속도를 v_steer로 내린다.
         # 곡률 추정이 틀려도 차가 실제로 많이 꺾고 있으면 느려지게 하는 안전장치.
         P("steer_slow_frac", 0.7); P("v_steer", 0.45)
         P("lane_width", 0.52); P("gate", 0.12); P("hold_s", 1.0)
-        P("enc_k0", 0.00294); P("enc_k1", 0.00042)   # 엔코더 1 카운트 = k0 + k1*v [m]. 기본값은 예전 모터 한 상 (11-24)
+        # 엔코더 환산은 vehicle.yaml enc_m_per_count (12-04, 전: 여기 enc_k0/enc_k1 사본)
         # 12-01 코너 길 (lane_eval_1130/F_port). corner_mode: center = 차로 가운데 그대로 (11-30 Jetson 동작, 기본)
         #   inside = B (곡률만큼 안쪽으로 옮김) / inner = F (안쪽 선에서 d_in). 주행 중 ros2 param set 으로 바꿀 수 있음
         # 12-03 차선 추적기: old = lane_core.LaneEstimator (12-02까지) / perline = 선별 추적기 guard2 + numba(plfast)
-        P("tracker", "old")
-        P("corner_mode", "center")
+        P("tracker", "perline")
+        P("lat_offset", -0.08)              # 12-03 도균: 차로 가운데에서 옆으로 옮겨 달림 [m], + 왼쪽 / - 오른쪽. 직선·코너 모두
+        P("lat_total_max", 0.12)          # 코너 B 옮김과 합쳐 이 이상 안 옮김 [m] (노란 선 닿는 한계 약 0.145 [계산])
+        P("corner_mode", "inside")
         P("dmax", 0.125); P("k_ref", 1.0); P("d_in", 0.15); P("in_k_min", 0.4); P("in_min_pts", 10)
         P("in_min_span", 0.15); P("in_gate_in", 0.10); P("in_gate_out", 0.18); P("in_extrap", 0.3); P("in_lim", 0.23)
+        self.veh = V = load_vehicle(self)
         g = lambda n: self.get_parameter(n).value
         name = g("controller")
         if name == "S":
-            ctrl = Stanley(StanleyParams(delta_max=g("delta_max")))
+            ctrl = Stanley(StanleyParams(L=V.wb, delta_max=V.max_left, delta_right=V.max_right))
         else:
             ctrl = PurePursuit(PPParams(
-                delta_max=g("delta_max"), Ld0=g("Ld0"), kv=g("kv"), Ld_min=g("Ld_min"), Ld_max=g("Ld_max"),
+                L=V.wb, delta_max=V.max_left, delta_right=V.max_right, Ld0=g("Ld0"), kv=g("kv"), Ld_min=g("Ld_min"), Ld_max=g("Ld_max"),
                 delay_comp=name != "PP0", tau_cam=g("tau_cam"), tau_act=g("tau_act"),
                 lpf_tau=0.0 if name == "PP0" else g("lpf_tau"),
                 ff_on=name in ("PP2", "PP2f"), ff_gain=g("ff_gain"), ds_far=g("ds_far"),
@@ -103,7 +89,7 @@ class LaneFollowNode(Node):
             self.F.est = self.make_perline()
         self.cstat = {}; self.c_ms = 0.0; self.c_mode = ""; self.t_stat = 0.0
         self.pub_c = self.create_publisher(Float32MultiArray, "/lane_follow/corner", 10)
-        self.spd = SpeedFromCount(float(g("enc_k0")), float(g("enc_k1")))
+        self.spd = EncoderSpeed(V.enc_m_per_count, 0.1)
         self.v_meas = 0.0
         self.t_last_pts = 0.0
         self.t_enc = None                 # 마지막 엔코더 메시지 시각
@@ -144,10 +130,16 @@ class LaneFollowNode(Node):
         if m != self.c_mode:
             self.get_logger().info(f"corner_mode = {m} (center 가운데 / inside B / inner F d_in {g('d_in')})")
             self.c_mode = m; self.cstat = {}
+        off = float(g("lat_offset"))
+        if off != 0.0:                    # 차로 가운데 곡선을 옆으로 평행 이동 (차 기준 옆 위치 e0 에 더함, psi 는 그대로)
+            lp = np.array(lp, float).copy(); lp[0] += off / max(math.cos(lp[1]), 0.5)
         if m == "center":
             return lp
         q = {k: g(k) for k in ("dmax", "k_ref", "d_in", "in_k_min", "in_min_pts", "in_min_span", "in_gate_in",
                                "in_gate_out", "in_extrap", "in_lim")}
+        if off != 0.0:                    # 코너 옮김 + 옆 이동 합이 lat_total_max 를 넘지 않게
+            q["dmax"] = max(0.0, min(q["dmax"], float(g("lat_total_max")) - abs(off)))
+            q["in_lim"] = max(0.0, min(q["in_lim"], float(g("lat_total_max")) - abs(off)))
         q["corner_mode"] = m
         c0, i0 = self.cstat.get("corner", 0), self.cstat.get("inner", 0)
         t0 = time.perf_counter()
@@ -187,7 +179,7 @@ class LaneFollowNode(Node):
                        dtype=float).reshape(-1, 2)
         v_set = float(self.get_parameter("v_set").value)
         # 조향 기준 감속: 직전에 낸 조향이 크면 목표 속도부터 낮춘다 (곡률 감속과 함께 둘 중 느린 쪽)
-        dmax = float(self.get_parameter("delta_max").value)
+        dmax = self.veh.max_left if self.F.last[0] > 0 else self.veh.max_right
         if abs(self.F.last[0]) > float(self.get_parameter("steer_slow_frac").value) * dmax:
             v_set = min(v_set, float(self.get_parameter("v_steer").value))
         d, v, info = self.F.on_frame(pts, t_img, t_now, self.v_meas, v_set)
