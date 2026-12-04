@@ -1,17 +1,6 @@
-# bag 재생 dry run용 덮어쓰기 (11-24 녹화: 압축 영상, 옛 모터 한 상 엔코더). 실차에서는 쓰지 않음.
-lane_points:
+# bag 재생 dry run용 덮어쓰기 (11-24 녹화: 옛 모터 한 상 엔코더). 실차에서는 쓰지 않음.
+# 12-04: 엔코더 환산은 vehicle.yaml 한 곳이라 여기서도 vehicle.enc_m_per_count 하나만 덮음.
+/**:
   ros__parameters:
-    image_type: compressed
-    image_topic: /camera/image_raw/compressed
-lane_follow:
-  ros__parameters:
-    enc_k0: 0.00294          # [측정 11-24] 옛 모터 한 상 (속도 항 k1은 무시)
-avoid:
-  ros__parameters:
-    enc_k0: 0.00294
-park:
-  ros__parameters:
-    enc_k0: 0.00294
-lidar_odom:
-  ros__parameters:
-    enc_k0: 0.00294
+    vehicle:
+      enc_m_per_count: 0.00294   # [측정 11-24] 옛 모터 한 상 (속도 항 k1은 무시)

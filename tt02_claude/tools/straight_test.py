@@ -1,6 +1,6 @@
 """직진 시험 (12-02): 조향 0 rad(+ lane_test.yaml steer_trim_rad, lane_to_drive가 더함)으로 dist_m만큼 v_mps로 가고 멈춤.
 /lane_follow/steer_rad, /lane_follow/speed_mps 를 20 Hz로 냄 -> lane_to_drive -> drive. 엔코더 거리로 끝냄.
-사용: python3 straight_test.py [dist_m=2.0] [v_mps=0.35] [enc_k0=0.000887]
+사용: python3 straight_test.py [dist_m=2.0] [v_mps=0.35] [enc_k0=vehicle.yaml 값]
 안전: 엔코더가 0.5 s 끊기거나 시간이 dist/v*3+5 s 넘으면 속도 0으로 끝냄. Ctrl+C도 속도 0."""
 import sys, time
 import rclpy
@@ -9,7 +9,11 @@ from std_msgs.msg import Float32, Float32MultiArray
 
 dist = float(sys.argv[1]) if len(sys.argv) > 1 else 2.0
 v = float(sys.argv[2]) if len(sys.argv) > 2 else 0.35
-k0 = float(sys.argv[3]) if len(sys.argv) > 3 else 0.000887
+if len(sys.argv) > 3 and sys.argv[3] not in ('', '-'):
+    k0 = float(sys.argv[3])
+else:
+    from tt02_common.vehicle import load_yaml
+    k0 = load_yaml().enc_m_per_count          # 12-04: vehicle.yaml 한 곳
 steer = float(sys.argv[4]) if len(sys.argv) > 4 else 0.0     # 12-03: 원 돌기 시험용 고정 조향 [rad] (+ 왼쪽)
 
 

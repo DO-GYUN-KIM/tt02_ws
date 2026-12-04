@@ -13,17 +13,13 @@ avoid:
     trigger_min_pts: 4       # [가정]
     trigger_scans: 2         # [가정] 연속 스캔 수 (잡음 거르기)
     entry_lane_d: 0.0        # [가정] 회피 구간에 가운데 차선으로 들어감. 다른 차선이면 -0.52(오른쪽)/+0.52(왼쪽)
+    # 차 모델(휠베이스, 조향 한계·반경, LiDAR 장착값, 엔코더 환산)은 12-04부터 tt02_bringup/config/vehicle.yaml 한 곳
     # LiDAR
-    lidar_x: 0.283           # [CAD] 뒷축 -> LiDAR
-    lidar_yaw_offset: 3.14159  # [기록 10-20] LiDAR 앞 = laser -x. bag dry run에서 상자가 앞(+x)에 찍히는지 확인
-    self_filter_r: 0.18      # [측정 12-01 주차 녹화분석] LiDAR가 차 자기 몸을 이 거리 안에서 봄 -> 버림
     scan_max_range: 3.5
     track_margin: 0.03       # 바깥 노란 선(+-0.78) 밖 이만큼 넘는 점은 버림 (벽·사람)
     zone_len: 4.8            # [가정] 회피 시작점 앞 이 거리까지만 장애물로 기억. 상자 구간 약 3 m [시뮬 가정] + 시작 거리 1.6 m
-    # 위치 (엔코더 + 내 조향, 차선이 보이면 보정)
-    enc_k0: 0.000887         # 12-02 도균: 0.868 -> 0.887 mm/카운트 (앞 벽 LiDAR 대비 -2.2 % 보정 [측정]). 11-30 손밀기 0.868
-    enc_timeout_s: 0.5
-    odom_source: lidar       # 12-03 도균: LiDAR 위치(ICP+벽 각도, lidar_odom 노드). 되돌리기: internal (엔코더+조향)
+    # 위치: lidar_odom 의 /odom 하나 (12-04 정리 C, 엔코더 적분 사본 없앰). 끊기면 회피 중 속도 0
+    odom_timeout_s: 0.3
     lane_fix: false          # 12-03 도균: 회피 중 카메라 차선으로 위치(옆·방향) 보정 안 함, LiDAR 위치만 (보정 켜면 위치 오차 5~63 cm, 끄면 1~10 cm [학교컴 분석]). 되돌리기 true
     lane_fix_gain_d: 0.2     # [가정]
     lane_fix_gain_th: 0.2    # [가정]
@@ -47,11 +43,7 @@ avoid:
     kv: 0.5
     Ld_min: 0.35
     # E 플래너 (avoid_sim_1130 값 그대로)
-    wb: 0.257                # [CAD]
-    r_min: 0.74              # [bag 11-24]
-    kappa_frac: 0.80         # 12-03 도균 1-D: 좌우 실제 최소 반경의 80 % 까지만 계획 (계획 반경 왼쪽 1.05 m / 오른쪽 0.99 m). 전: 0.70 x r_min 0.74 = 좌우 모두 1.06 m (백업 avoid.yaml.bak_1203_kside)
-    r_left: 0.84             # [측정 12-03 원 돌기, steer_us 좌 1860] 왼쪽 반경 0.80~0.84 m 중 큰 값(안전 쪽). 0 이면 r_min
-    r_right: 0.79            # [측정 12-03 원 돌기, steer_us 우 1335] 오른쪽 반경 0.78~0.79 m 중 큰 값. 0 이면 r_min
+    kappa_frac: 0.80         # 12-03 도균 1-D: 좌우 실제 최소 반경(vehicle.yaml 조향 표 끝)의 80 % 까지만 계획 (계획 반경 왼쪽 1.05 m / 오른쪽 0.99 m). 전: 0.70 x r_min 0.74 = 좌우 모두 1.06 m (백업 avoid.yaml.bak_1203_kside)
     lane_w: 0.52             # [도면]
     yellow: 0.78             # [도면]
     edge_margin: 0.05        # 12-03 도균 B: 차체가 바깥 노란 선에서 5 cm 안쪽까지만 계획. 끄기: 0

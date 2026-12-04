@@ -4,13 +4,16 @@
 import sys, glob, math, os
 import numpy as np
 sys.path.insert(0, '/home/KNU/tt02_ws_song2/src/tt02_mission_test')
+sys.path.insert(0, '/home/KNU/tt02_ws_song2/src/tt02_common')
 import rosbag2_py
 from rclpy.serialization import deserialize_message
 from rosidl_runtime_py.utilities import get_message
 from tt02_mission_test.lidar_odom_core import LidarOdom
-from tt02_mission_test.common import scan_xy
+from tt02_common.geom import scan_xy
+from tt02_common.vehicle import load_yaml
+VEH = load_yaml()                       # tt02_bringup/config/vehicle.yaml (12-04 정리 C)
 
-WB, K0 = 0.257, 0.000887
+WB, K0 = VEH.wb, VEH.enc_m_per_count
 SEG = []
 for path in sys.argv[1:]:
     r = rosbag2_py.SequentialReader()
@@ -23,7 +26,7 @@ for path in sys.argv[1:]:
     while r.has_next():
         tp, d, t = r.read_next(); ev.append((t * 1e-9, tp, deserialize_message(d, get_message(types[tp]))))
     ev.sort(key=lambda x: x[0])
-    lo = LidarOdom(); cp = None; steer = 0.0; dist = 0.0; rows = []; sh = []
+    lo = LidarOdom({}, VEH); cp = None; steer = 0.0; dist = 0.0; rows = []; sh = []
     for t, tp, m in ev:
         if tp == '/lane_follow/steer_rad':
             steer = float(m.data); sh.append((t, steer))
@@ -35,7 +38,7 @@ for path in sys.argv[1:]:
                     lo.predict(ds, steer); dist += ds
             cp = c
         else:
-            info = lo.on_scan(scan_xy(m, 0.283, math.pi, 0.18, 8.0))
+            info = lo.on_scan(scan_xy(m, VEH, 8.0))
             rows.append((t, dist, lo.pose[2], info['icp_ok']))
     R = np.array(rows); S = np.array(sh)
     if len(R) < 10 or len(S) < 10:

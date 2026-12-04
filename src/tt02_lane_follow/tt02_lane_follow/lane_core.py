@@ -262,7 +262,8 @@ def target_on(C, d):
 @dataclass
 class PPParams:
     L: float = 0.257
-    delta_max: float = math.atan(0.257 / 0.72)   # 최소 회전반경 0.72 m(뒷축) -> 약 19.6° [추정]
+    delta_max: float = math.atan(0.257 / 0.72)   # 왼쪽 최대 조향 [rad]. 실차는 vehicle.yaml 값으로 덮음 (이 기본값은 시뮬용)
+    delta_right: float = None                    # 오른쪽 최대 [rad, 양수]. None = delta_max 와 같음 (12-04 좌우 따로)
     Ld0: float = 0.40          # lookahead = Ld0 + kv * v, [Ld_min, Ld_max]
     kv: float = 0.30
     Ld_min: float = 0.45
@@ -317,7 +318,7 @@ class PurePursuit:
             delta += p.ff_gain * (math.atan(p.L * self.k_far) - math.atan(p.L * k_near))
         a = 1.0 if p.lpf_tau <= 0 or dt <= 0 else min(1.0, dt / p.lpf_tau)
         self.delta_f += a * (delta - self.delta_f)
-        d_cmd = max(-p.delta_max, min(p.delta_max, self.delta_f))
+        d_cmd = max(-(p.delta_right or p.delta_max), min(p.delta_max, self.delta_f))
         self.hist.add(t_now, d_cmd)
         v_t = v_set
         if p.slow_on:
@@ -333,6 +334,7 @@ class PurePursuit:
 class StanleyParams:
     L: float = 0.257
     delta_max: float = math.atan(0.257 / 0.72)
+    delta_right: float = None
     k: float = 1.0
     v_soft: float = 0.3
     k_curv_ff: float = 0.3      # tt02.yaml stanley_k_curv_ff 0.3과 같은 생각
@@ -360,7 +362,7 @@ class Stanley:
         delta += p.k_curv_ff * math.atan(p.L * (lp[2] + lp[3] * p.s_ff))
         a = 1.0 if p.lpf_tau <= 0 or dt <= 0 else min(1.0, dt / p.lpf_tau)
         self.delta_f += a * (delta - self.delta_f)
-        d_cmd = max(-p.delta_max, min(p.delta_max, self.delta_f))
+        d_cmd = max(-(p.delta_right or p.delta_max), min(p.delta_max, self.delta_f))
         self.hist.add(t_now, d_cmd)
         return d_cmd, v_set, dict(e=e, psi=hd)
 

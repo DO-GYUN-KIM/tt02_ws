@@ -9,18 +9,22 @@ matplotlib.use('Agg')
 import matplotlib.pyplot as plt
 from matplotlib import font_manager
 sys.path.insert(0, '/home/KNU/tt02_ws_song2/src/tt02_mission_test')
+sys.path.insert(0, '/home/KNU/tt02_ws_song2/src/tt02_common')
 import rosbag2_py
 from rclpy.serialization import deserialize_message
 from rosidl_runtime_py.utilities import get_message
 from tt02_mission_test.lidar_odom_core import LidarOdom, T, v
-from tt02_mission_test.common import scan_xy
+from tt02_common.geom import scan_xy
+from tt02_common.vehicle import load_yaml
+VEH = load_yaml()                       # tt02_bringup/config/vehicle.yaml (12-04 정리 C)
 
 for f in font_manager.findSystemFonts():
     if 'NotoSansCJK' in f or 'NotoSerifCJK' in f:
         font_manager.fontManager.addfont(f)
 plt.rcParams['font.family'] = ['Noto Sans CJK JP', 'Noto Serif CJK JP', 'DejaVu Sans']
 plt.rcParams['axes.unicode_minus'] = False
-K0, WB, FRONT, REAR, HALF = 0.000887, 0.257, 0.3225, -0.053, 0.1045
+K0, WB = VEH.enc_m_per_count, VEH.wb
+FRONT, REAR, HALF = 0.3225, -0.053, 0.1045
 MODE = {0: '시작', 1: '양쪽', 2: '왼쪽', 3: '오른쪽', 4: '유지', 5: '놓침'}
 
 
@@ -53,7 +57,7 @@ def run(out, path):
     # ---- LiDAR 위치 다시 계산 + 엔코더만 ----
     ev = [(t, 'e', x) for t, x in D['/encoder/hz']] + [(t, 'd', x) for t, x in D['/lane_follow/steer_rad']] + [(t, 's', x) for t, x in D['/scan']]
     ev.sort(key=lambda x: x[0])
-    lo = LidarOdom(); dr = np.zeros(3); c_prev = None; steer = 0.0; cnt = 0.0
+    lo = LidarOdom({}, VEH); dr = np.zeros(3); c_prev = None; steer = 0.0; cnt = 0.0
     rows = []; mapP = []
     st_t = np.array([x[0] for x in D['/avoid/state']]); st_v = [x[1] for x in D['/avoid/state']]
     lf_t = np.array([x[0] for x in D['/lane_follow/debug']]); lf_v = [x[1] for x in D['/lane_follow/debug']]
@@ -72,11 +76,11 @@ def run(out, path):
                     dr = dr + np.array([ds * math.cos(th), ds * math.sin(th), dy])
             c_prev = c; cnt = c
         else:
-            P = scan_xy(x, 0.283, math.pi, 0.18, 8.0)
+            P = scan_xy(x, VEH, 8.0)
             info = lo.on_scan(P)
-            Pc = scan_xy(x, 0.283, math.pi, 0.05, 3.0)                     # 차체 가까이까지 (충돌 보기)
+            Pc = scan_xy(x, VEH, 3.0, self_r=0.05)                     # 차체 가까이까지 (충돌 보기)
             body = (Pc[:, 0] > REAR - 0.03) & (Pc[:, 0] < FRONT + 0.05) & (np.abs(Pc[:, 1]) < HALF + 0.05) & \
-                   (np.hypot(Pc[:, 0] - 0.283, Pc[:, 1]) > 0.18)
+                   (np.hypot(Pc[:, 0] - VEH.lidar_x, Pc[:, 1]) > VEH.lidar_self_r)
             corr = (Pc[:, 0] > FRONT) & (Pc[:, 0] < 3.0) & (np.abs(Pc[:, 1]) < 0.22)
             front = float(Pc[corr, 0].min() - FRONT) if corr.any() else np.nan
             G = (T(lo.pose) @ np.c_[P, np.ones(len(P))].T).T[:, :2]

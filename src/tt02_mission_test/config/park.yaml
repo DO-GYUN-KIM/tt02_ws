@@ -14,10 +14,7 @@ park:
     neigh_pitch_tol: 0.15
     obst_half: 0.10          # 상자 20 x 30 cm [측정 12-01]. 도균 12-01: 가로(30 cm)가 차로 방향 -> 깊이 20 cm -> 반 0.10
     lidar_search_right: [0.10, 1.30]
-    # 차
-    wb: 0.257                # [CAD]
-    body_center_ahead: 0.13475   # [CAD]
-    r_min: 0.74              # [bag]
+    # 차 모델(휠베이스, 조향 한계·반경, LiDAR 장착값, 엔코더 환산)은 12-04부터 tt02_bringup/config/vehicle.yaml 한 곳
     # 계획·제어
     r_plan: 0.90             # [시뮬] 꺾기 시작 반경
     v_turn: 0.30             # [가정] 꺾는 동안 속도 (첫 시험 0.3)
@@ -28,18 +25,13 @@ park:
     cam_lidar_gate: 0.15
     ema: 0.5
     # 센서
-    lidar_x: 0.283           # [CAD]
-    lidar_yaw_offset: 3.14159  # [기록] LiDAR 앞 = laser -x
-    self_filter_r: 0.18      # [측정 12-01 녹화분석] 차 자기 몸 거르기
     scan_max_range: 2.5
     cluster_gap: 0.06
     cluster_min_pts: 3
     cluster_max_size: 0.5
     white_line_min: 0.30     # [가정] 이 범위 밖 가로선 거리는 버림
     white_line_max: 1.40
-    enc_k0: 0.000887         # 12-02 도균: 0.868 -> 0.887 mm/카운트 (앞 벽 LiDAR 대비 -2.2 % 보정 [측정]). 11-30 손밀기 0.868
-    enc_timeout_s: 0.5
-    odom_source: lidar       # 12-03 도균: LiDAR 위치(ICP+벽 각도, lidar_odom 노드). 되돌리기: internal (엔코더+조향)
+    odom_timeout_s: 0.3      # 위치 = lidar_odom /odom 하나 (12-04). 끊기면 꺾는 중 속도 0
     lane_timeout_s: 0.3
     ctrl_hz: 20.0
 

@@ -13,14 +13,14 @@
 
 속도 제어 (speed_mode: pi)
   스로틀 µs = us_start + kp*(목표-실측) + 적분. us_start는 "바닥에서 겨우 움직이는 µs"로 둔다.
-  엔코더 속도 = 0.1 s 카운트 차분, 1 카운트 = k0 + k1*v mm (11-24 녹화에서 구함 [측정]).
+  엔코더 속도 = 0.1 s 카운트 차분 x vehicle.enc_m_per_count (tt02_common.encoder, 12-04).
   출발 (11-30): 목표가 0 -> 양수가 되면 us_start(이전 출발 µs-kick_back_us가 더 크면 그 값)부터 kick_rate_us/s로
   올리다가 엔코더 카운트가 move_counts 늘면 그 µs-base_drop_us를 PI 기준(base)으로 기억하고 PI로 넘긴다.
   kick_max_us까지 올려도 stall_s 동안 안 움직이면 고장 3 래치. 주행 중 stall_s 넘게 멈추면 출발 단계로 돌아간다.
   speed_mode: fixed 로 두면 예전처럼 run_throttle_us 한 값만 낸다 (제어 끔).
 
 안전 (상한 µs 대신 '속도'와 '응답'으로 막는다)
-  - 엔코더 에지가 enc_hz_max(400 Hz) 이상이면 불감대라 값을 믿을 수 없음 -> 즉시 중립 + 래치.
+  - 엔코더 카운트 속도가 enc_hz_max(1600 카운트/s = 한 상 400 Hz) 이상이면 불감대라 값을 믿을 수 없음 -> 즉시 중립 + 래치.
     (불감대에서는 카운트가 줄어 실제보다 느려 보이고, 그러면 PI가 스로틀을 더 올리는 폭주가 된다)
   - 목표 속도 상한 v_max_cmd, 실측 속도가 v_fault를 넘으면 즉시 중립 + 래치 (사람이 다시 켜야 함)
   - 스로틀이 us_start+stall_us 이상인데 enc 속도가 stall_v 아래로 stall_s 넘게 유지되면 중립 + 래치
@@ -34,25 +34,8 @@ import rclpy
 from rclpy.node import Node
 from ackermann_msgs.msg import AckermannDriveStamped
 from std_msgs.msg import Float32, Float32MultiArray
-
-
-class SpeedFromCount:
-    """누적 카운트 -> m/s. 1 카운트 = k0 + k1*v [m] (속도가 빠를수록 카운트를 적게 셈, 11-24 [측정])."""
-
-    def __init__(self, k0, k1, win):
-        self.k0, self.k1, self.win = k0, k1, win
-        self.c_prev = None; self.t_prev = None; self.v = 0.0; self.hz = 0.0
-
-    def update(self, count, t):
-        if self.c_prev is None or count < self.c_prev:
-            self.c_prev, self.t_prev = count, t; return self.v
-        dt = t - self.t_prev
-        if dt >= self.win:
-            dc = max(0.0, count - self.c_prev)
-            self.hz = dc / dt                      # 에지 속도 [Hz]. 400 Hz 넘으면 불감대 (도균 11-25)
-            self.v = self.k0 * dc / max(dt - self.k1 * dc, 1e-3)
-            self.c_prev, self.t_prev = count, t
-        return self.v
+from tt02_common.encoder import EncoderSpeed
+from tt02_common.ros_vehicle import load_vehicle
 
 
 class LaneToDrive(Node):
@@ -65,11 +48,11 @@ class LaneToDrive(Node):
         P("us_start", 1640.0)          # 바닥에서 겨우 움직이는 µs [기록 10-14] -> 오늘 4단계에서 확인
         P("kp_us", 120.0)              # µs per (m/s) [가정]
         P("ki_us", 150.0)              # µs per (m/s·s) [가정]
-        P("i_max_us", 40.0)            # 적분항 상한 [µs]
-        P("us_rate", 300.0)            # µs 변화 속도 상한 [µs/s]
-        P("enc_k0", 0.00294); P("enc_k1", 0.00042); P("enc_win_s", 0.1)   # [측정 11-24]
+        P("i_max_us", 60.0)            # 적분항 상한 [µs]
+        P("us_rate", 100.0)            # µs 변화 속도 상한 [µs/s]
+        P("enc_win_s", 0.1)             # 속도 창 [s]. 1 카운트 길이는 vehicle.yaml enc_m_per_count (12-04)
         P("enc_timeout_s", 0.5)
-        P("enc_hz_max", 400.0)         # 엔코더 에지가 이 Hz 이상이면 불감대: 값을 믿지 않고 정지 [기록 도균 11-25]
+        P("enc_hz_max", 1600.0)        # 카운트/s. 쿼드러처 1600 = 한 상 400 Hz (불감대 시작) [기록 도균 11-25, 계산 11-30]
         P("v_max_cmd", 0.8)            # 목표 속도 상한 [m/s]
         P("v_fault", 1.1)              # 실측이 이보다 빠르면 고장으로 보고 정지 [m/s]
         P("stall_us", 30.0); P("stall_v", 0.05); P("stall_s", 1.0)
@@ -87,7 +70,8 @@ class LaneToDrive(Node):
         P("base_drop_us", 10.0)       # 움직인 µs에서 이만큼 뺀 값을 PI 기준으로 (구르기 시작하면 덜 필요)
         P("kick_back_us", 30.0)       # 다음 출발은 (기억한 기준 - 이 값)부터 올림
         g = self.g
-        self.spd = SpeedFromCount(g("enc_k0"), g("enc_k1"), g("enc_win_s"))
+        self.veh = load_vehicle(self)
+        self.spd = EncoderSpeed(self.veh.enc_m_per_count, g("enc_win_s"))
         self.d = None; self.t_d = None
         self.v_tgt = 0.0; self.v_enc = 0.0; self.t_enc = None
         self.i_us = 0.0; self.us_out = g("neutral_us")

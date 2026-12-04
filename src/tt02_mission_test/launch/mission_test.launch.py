@@ -26,12 +26,13 @@ def setup(context):
     bring = os.path.join(get_package_share_directory("tt02_bringup"), "config", "tt02.yaml")
     lane_cfg = os.path.join(get_package_share_directory("tt02_lane_follow"), "config", "lane_test.yaml")
     share = get_package_share_directory("tt02_mission_test")
+    veh = os.path.join(get_package_share_directory("tt02_bringup"), "config", "vehicle.yaml")   # 12-04 차 모델 한 곳 (재생 yaml 이 뒤에서 덮을 수 있게 맨 앞)
     mcfg = os.path.join(share, "config", "avoid.yaml" if mission == "avoid" else "park.yaml")
     rep = [os.path.join(share, "config", "replay_1124.yaml" if a("replay_set") == "1124" else "replay_now.yaml")] if replay else []   # 12-03: now = 12-02 이후 녹화
     with open(lane_cfg) as f:
         drive_over = yaml.safe_load(f).get("drive_override", {})
     raw = [("/lane_follow/steer_rad", "/lane_follow_raw/steer_rad"), ("/lane_follow/speed_mps", "/lane_follow_raw/speed_mps")]
-    lp_params = [lane_cfg] + ([mcfg] if mission == "park" else []) + rep   # 주차: 흰 가로선 켜기
+    lp_params = [veh, lane_cfg] + ([mcfg] if mission == "park" else []) + rep   # 주차: 흰 가로선 켜기
     if a("lane_source"):
         lp_params = lp_params + [{"lane_source": a("lane_source")}]
     lf_extra = [{"corner_mode": a("corner")}] if a("corner") else []                       # 12-03: 켤 때 넘기기
@@ -40,20 +41,20 @@ def setup(context):
     nodes = [
         Node(package="tt02_lane_follow", executable="lane_points_node", name="lane_points", parameters=lp_params, **down),
         Node(package="tt02_lane_follow", executable="lane_follow_node", name="lane_follow",
-             parameters=[lane_cfg, {"enable": run}] + lf_extra + rep, remappings=raw, **down),
+             parameters=[veh, lane_cfg, {"enable": run}] + lf_extra + rep, remappings=raw, **down),
         Node(package="tt02_mission_test", executable="avoid_node" if mission == "avoid" else "park_run_node",
-             name="avoid" if mission == "avoid" else "park", parameters=[mcfg, {"enable": run}] + m_extra + rep, **down),
+             name="avoid" if mission == "avoid" else "park", parameters=[veh, mcfg, {"enable": run}] + m_extra + rep, **down),
         Node(package="tt02_mission_test", executable="lidar_odom_node", name="lidar_odom",     # 12-03 LiDAR 위치
-             parameters=[os.path.join(share, "config", "lidar_odom.yaml")] + rep, **down),
+             parameters=[veh, os.path.join(share, "config", "lidar_odom.yaml")] + rep, **down),
     ]
     if not replay and a("camera") == "true":   # 12-02: t2sens 가 카메라를 먼저 켜면 camera:=false
         nodes.append(Node(package="usb_cam", executable="usb_cam_node_exe", name="camera", namespace="camera",
                           parameters=[bring], **down))
     if not replay:
         nodes += [
-            Node(package="tt02_lane_follow", executable="lane_to_drive_node", name="lane_to_drive", parameters=[lane_cfg], **down),
+            Node(package="tt02_lane_follow", executable="lane_to_drive_node", name="lane_to_drive", parameters=[veh, lane_cfg], **down),
             Node(package="tt02_drive", executable="drive_node", name="drive",
-                 parameters=[bring, {"dry_run": dry_run}] + ([drive_over] if drive_over else [])),
+                 parameters=[bring, veh, {"dry_run": dry_run}] + ([drive_over] if drive_over else [])),
             Node(package="tt02_drive", executable="cmd_mux_node", name="cmd_mux", parameters=[bring], **down),
         ]
     return nodes

@@ -18,11 +18,8 @@ except Exception:
     SL = None
 
 DEFAULT_CFG = dict(
-    wb=0.257,               # 휠베이스 [CAD]
-    r_min=0.74,             # 최소 회전반경 [bag 11-24]
-    kappa_frac=0.85,        # 계획 곡률 한계 = 최소 반경의 85 % [가정, 시뮬 값]
-    r_left=0.0,             # 12-03 1-D: 실제 왼쪽 최소 반경 [m]. 0 이하면 r_min 사용 (좌우 같음)
-    r_right=0.0,            # 12-03 1-D: 실제 오른쪽 최소 반경 [m]. 한계 = kappa_frac / 반경
+    # 휠베이스·좌우 최소 반경은 vehicle.yaml (12-04 정리 C, 전: wb·r_min 0.74·r_left·r_right 가 여기 따로)
+    kappa_frac=0.80,        # 계획 곡률 한계 = 좌우 실제 최대 곡률의 80 % (12-03 도균 1-D)
     lane_w=0.52,            # 차선 가운데 간격 [대회 도면]
     yellow=0.78,            # 가운데 차선 중심 -> 바깥 노란 선 [대회 도면]
     circ_off=[0.03, 0.135, 0.24],   # 차체 근사 원 3개 (뒷축 앞) [CAD 기반]
@@ -39,8 +36,8 @@ DEFAULT_CFG = dict(
     goal_d=0.0,             # 끝나고 돌아갈 차선 (0 = 가운데)
     return_len=1.6,         # 마지막 장애물 점 뒤 이만큼에서 goal_d로 복귀 완료 [가정]
     min_goal=2.0,           # 목표는 최소 회피 시작점 + 이만큼 [가정]
-    edge_margin=0.0,        # 12-03 B: 차체가 바깥 노란 선에서 이만큼 안쪽까지만 [m]
-    planner_impl='python',  # 12-02: python(12-01 실차 판) / numba
+    edge_margin=0.05,       # 12-03 B: 차체가 바깥 노란 선에서 이만큼 안쪽까지만 [m]
+    planner_impl='numba',   # 12-02: numba (못 불러오면 python 판) / python(12-01 실차 판)
     use_heading=False,      # 12-02 도균: 격자 점 방향(방향 3개 상태 격자, sl3) 켜기/끄기. numba 필요
     sl3_angles_deg=[-20.0, 0.0, 20.0],   # sl3 격자 점 방향 [deg] (회피 연구 스레드 값)
     sl3_threads=4,          # sl3 병렬 코어 수
@@ -48,13 +45,15 @@ DEFAULT_CFG = dict(
 
 
 class AvoidPlanner:
-    def __init__(self, cfg=None):
+    def __init__(self, cfg, veh):
+        """veh = tt02_common.vehicle.Vehicle (휠베이스, 좌우 최대 조향)"""
         self.c = dict(DEFAULT_CFG)
         if cfg:
             self.c.update(cfg)
         c = self.c
-        self.klim_l = c['kappa_frac'] / (c['r_left'] if c.get('r_left', 0) > 0 else c['r_min'])    # 12-03: 좌우 따로
-        self.klim_r = c['kappa_frac'] / (c['r_right'] if c.get('r_right', 0) > 0 else c['r_min'])
+        self.veh = veh
+        self.klim_l = c['kappa_frac'] * veh.kappa_max(+1)    # 좌우 따로 (조향 표 끝 = 실측 최소 반경)
+        self.klim_r = c['kappa_frac'] * veh.kappa_max(-1)
         self.klim = max(self.klim_l, self.klim_r)
         self.dlim = c['yellow'] - c['circ_r'] - c.get('edge_margin', 0.0)   # 12-03 B: 노란 선 안쪽 여유
         self.co = np.asarray(c['circ_off'], float)
@@ -293,5 +292,4 @@ class AvoidPlanner:
         idx = np.nonzero(fwd & (dist >= Ld))[0]
         k = idx[0] if len(idx) else len(S) - 1
         lx = dx[k] * math.cos(th) + dy[k] * math.sin(th); ly = -dx[k] * math.sin(th) + dy[k] * math.cos(th)
-        dmax = math.atan(self.c['wb'] / self.c['r_min'])
-        return max(-dmax, min(dmax, math.atan2(2 * self.c['wb'] * ly, lx * lx + ly * ly)))
+        return self.veh.clip(math.atan2(2 * self.veh.wb * ly, lx * lx + ly * ly))

@@ -1,11 +1,8 @@
-# LiDAR 위치 노드 (12-03): 엔코더+조향 예측 -> ICP -> 벽 각도 방향 보정. 회피·주차의 odom_source: lidar 가 이 /odom 을 씀
+# LiDAR 위치 노드 (12-03): 엔코더+조향 예측 -> ICP -> 벽 각도 방향 보정. 회피·주차(MissionNode)가 쓰는 유일한 위치 (/odom)
 # [측정 12-03] 직진 녹화 2회: 방향 오차 1° 안 (옆 벽 기준), 처리 중앙 20~34 ms / 느린 5% 70~97 ms (Jetson 1코어)
 lidar_odom:
   ros__parameters:
-    enc_k0: 0.000887          # [측정 12-02]
-    lidar_x: 0.283            # [CAD]
-    lidar_yaw_offset: 3.14159
-    self_filter_r: 0.18
+    # 차 모델(휠베이스, 조향 한계·반경, LiDAR 장착값, 엔코더 환산)은 12-04부터 tt02_bringup/config/vehicle.yaml 한 곳
     min_range: 0.30
     max_range: 8.0            # 벽까지 보이게
     icp_iters: 30

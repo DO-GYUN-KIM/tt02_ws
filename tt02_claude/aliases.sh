@@ -504,12 +504,12 @@ t2PWM_straight_test() (
   t2env || exit 1
   echo "== 센서 확인 (4초)"
   _t2check_sens || { echo "!! 센서가 다 안 나와서 출발하지 않습니다. 터미널 1에서 t2sens"; exit 1; }
-  center=$(grep -m1 'steer_us' $T2_WS/src/tt02_bringup/config/tt02.yaml | grep -oE '\[[^]]*\]')
+  center=$(grep -m1 'steer_us' $T2_WS/src/tt02_bringup/config/vehicle.yaml | grep -oE '\[[^]]*\]')
   echo "!! 실제 PWM: 조향 0 (steer_us $center) 으로 ${dist} m 직진 (${v} m/s). 앞 공간 확인"
   read -p "진행? [y/N] " a; [ "$a" = y ] || { echo "취소"; exit 0; }
   name=straight_$(date +%m%d_%H%M%S)
   mkdir -p $T2_BAGS; cp $T2_WS/src/tt02_lane_follow/config/lane_test.yaml $T2_BAGS/${name}_lane_test.yaml
-  cp $T2_WS/src/tt02_bringup/config/tt02.yaml $T2_BAGS/${name}_tt02.yaml
+  cp $T2_WS/src/tt02_bringup/config/tt02.yaml $T2_BAGS/${name}_tt02.yaml; cp $T2_WS/src/tt02_bringup/config/vehicle.yaml $T2_BAGS/${name}_vehicle.yaml
   setsid -w ros2 bag record -o $T2_BAGS/$name $T2_REC_TOPICS > $T2_BAGS/${name}_rec.log 2>&1 & rpid=$!
   setsid -w ros2 launch tt02_lane_follow lane_test.launch.py lane:=false camera:=false drive:=true dry_run:=false > $T2_BAGS/${name}_launch.log 2>&1 & lpid=$!
   trap '_t2kill_group $lpid; _t2kill_group $rpid' EXIT
@@ -637,7 +637,7 @@ _t2go() (
   mkdir -p $T2_BAGS
   cp $T2_WS/src/tt02_lane_follow/config/lane_test.yaml $T2_BAGS/${name}_lane_test.yaml
   [ $kind != lane ] && cp $T2_WS/src/tt02_mission_test/config/$kind.yaml $T2_BAGS/${name}_$kind.yaml
-  echo "$desc" > $T2_BAGS/${name}_args.txt
+  echo "$desc" > $T2_BAGS/${name}_args.txt; cp $T2_WS/src/tt02_bringup/config/vehicle.yaml $T2_BAGS/${name}_vehicle.yaml   # 12-04 차 모델
   tegrastats --interval 1000 --logfile $T2_BAGS/${name}_tegrastats.txt & tpid=$!
   setsid -w ros2 bag record -o $T2_BAGS/$name $T2_REC_TOPICS > $T2_BAGS/${name}_rec.log 2>&1 & rpid=$!
   sleep 1; kill -0 $rpid 2>/dev/null || { echo "!! 녹화가 안 켜짐: $T2_BAGS/${name}_rec.log"; kill $tpid; exit 1; }
@@ -679,12 +679,12 @@ t2PWM_circle_test() (
   _t2check_sens || { echo "!! 센서가 다 안 나와서 출발하지 않습니다 (t2sens)"; exit 1; }
   read -p "!! 실제 PWM. 진행? [y/N] " a; [ "$a" = y ] || { echo "취소"; exit 0; }
   name=circle_${side}_$(date +%m%d_%H%M%S); mkdir -p $T2_BAGS
-  cp $T2_WS/src/tt02_bringup/config/tt02.yaml $T2_BAGS/${name}_tt02.yaml
+  cp $T2_WS/src/tt02_bringup/config/tt02.yaml $T2_BAGS/${name}_tt02.yaml; cp $T2_WS/src/tt02_bringup/config/vehicle.yaml $T2_BAGS/${name}_vehicle.yaml
   setsid -w ros2 bag record -o $T2_BAGS/$name $T2_REC_TOPICS > $T2_BAGS/${name}_rec.log 2>&1 & rpid=$!
   setsid -w ros2 launch tt02_lane_follow lane_test.launch.py lane:=false camera:=false drive:=true dry_run:=false > $T2_BAGS/${name}_launch.log 2>&1 & lpid=$!
   trap '_t2kill_group $lpid; _t2kill_group $rpid' EXIT
   sleep 5; trap ':' INT
-  python3 ~/tt02_claude/tools/straight_test.py $dist $v 0.000887 $st
+  python3 ~/tt02_claude/tools/straight_test.py $dist $v - $st
   sleep 1; _t2kill_group $lpid; sleep 1; _t2kill_group $rpid; trap - EXIT
   echo "== 녹화 저장: $T2_BAGS/$name (끝나면 '원 끝'이라고 알려 주세요)"
 )
@@ -703,8 +703,8 @@ t2steer_limit_test() (
   echo "!! 실제 조향 PWM (스로틀 중립). 차를 들어 올려 바퀴가 바닥에 안 닿게. 1840/1345 µs 밖으로 10 µs씩 감 (한계 1950/1250)"
   read -p "진행? [y/N] " a; [ "$a" = y ] || { echo "취소"; exit 0; }
   Y=$T2_WS/src/tt02_bringup/config/tt02.yaml
-  setsid -w ros2 run tt02_drive drive_node --ros-args --params-file $Y -r __node:=drive -p dry_run:=false \
-    -p "steer_us:=[1250.0, 1604.0, 1950.0]" -p "steer_angle_rad:=[-1.0, 0.0, 1.0]" > /tmp/t2steer_limit_drive.log 2>&1 & dpid=$!
+  setsid -w ros2 run tt02_drive drive_node --ros-args --params-file $Y --params-file $T2_WS/src/tt02_bringup/config/vehicle.yaml -r __node:=drive -p dry_run:=false \
+    -p "vehicle.steer_us:=[1250.0, 1604.0, 1950.0]" -p "vehicle.steer_angle_rad:=[-1.0, 0.0, 1.0]" > /tmp/t2steer_limit_drive.log 2>&1 & dpid=$!
   trap '_t2kill_group $dpid' EXIT
   sleep 3; kill -0 $dpid 2>/dev/null || { echo "!! drive 가 안 켜짐: /tmp/t2steer_limit_drive.log"; exit 1; }
   python3 ~/tt02_claude/tools/steer_limit_test.py $side 1.5

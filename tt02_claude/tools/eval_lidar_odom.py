@@ -3,11 +3,14 @@
 import sys, glob, math, time, os
 import numpy as np
 sys.path.insert(0, '/home/KNU/tt02_ws_song2/src/tt02_mission_test')
+sys.path.insert(0, '/home/KNU/tt02_ws_song2/src/tt02_common')
 import rosbag2_py
 from rclpy.serialization import deserialize_message
 from rosidl_runtime_py.utilities import get_message
 from tt02_mission_test.lidar_odom_core import LidarOdom
-from tt02_mission_test.common import scan_xy
+from tt02_common.geom import scan_xy
+from tt02_common.vehicle import load_yaml
+VEH = load_yaml()                       # tt02_bringup/config/vehicle.yaml (12-04 정리 C)
 
 nowall = '--nowall' in sys.argv
 for path in [a for a in sys.argv[1:] if not a.startswith('--')]:
@@ -19,7 +22,7 @@ for path in [a for a in sys.argv[1:] if not a.startswith('--')]:
     while r.has_next():
         tp, d, t = r.read_next(); ev.append((t, tp, deserialize_message(d, get_message(types[tp]))))
     ev.sort(key=lambda x: x[0])
-    lo = LidarOdom(dict(wall=not nowall)); dr = np.zeros(3)     # dr = 지금 방식(엔코더+조향만)
+    lo = LidarOdom(dict(wall=not nowall), VEH); dr = np.zeros(3)     # dr = 지금 방식(엔코더+조향만)
     c_prev = None; steer = 0.0; ms = []; ok = 0; n = 0; wu = 0; trace = []
     for t, tp, m in ev:
         if tp == '/lane_follow/steer_rad':
@@ -27,14 +30,14 @@ for path in [a for a in sys.argv[1:] if not a.startswith('--')]:
         elif tp == '/encoder/hz':
             c = float(m.data[2])
             if c_prev is not None and c >= c_prev:
-                ds = (c - c_prev) * 0.000887
+                ds = (c - c_prev) * VEH.enc_m_per_count
                 if 0 < ds < 0.2:
                     lo.predict(ds, steer)
-                    dy = ds / 0.257 * math.tan(steer); th = dr[2] + dy / 2
+                    dy = ds / VEH.wb * math.tan(steer); th = dr[2] + dy / 2
                     dr = dr + np.array([ds * math.cos(th), ds * math.sin(th), dy])
             c_prev = c
         else:
-            P = scan_xy(m, 0.283, math.pi, 0.18, 8.0)
+            P = scan_xy(m, VEH, 8.0)
             t0 = time.perf_counter(); info = lo.on_scan(P); ms.append((time.perf_counter() - t0) * 1e3)
             n += 1; ok += info['icp_ok']; wu += info['wall_used']
             trace.append((t * 1e-9, *lo.pose, *dr))

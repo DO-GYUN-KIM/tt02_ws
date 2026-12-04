@@ -21,6 +21,7 @@ from launch_ros.parameter_descriptions import ParameterValue
 
 def generate_launch_description():
     cfg = os.path.join(get_package_share_directory('tt02_bringup'), 'config', 'tt02.yaml')
+    veh = os.path.join(get_package_share_directory('tt02_bringup'), 'config', 'vehicle.yaml')   # 12-04 차 모델 (drive 조향 표)
     # 주행 전 mask_calib(tt02_tools)이 저장한 흰선/노란선 마스크 값. 있으면 tt02.yaml의 lane 값 위에 덮는다
     mask_cfg = os.path.join(get_package_share_directory('tt02_bringup'), 'config', 'lane_mask.yaml')
     lane_extra = [mask_cfg] if os.path.exists(mask_cfg) else []
@@ -51,7 +52,7 @@ def generate_launch_description():
                              '--frame-id', 'base_link', '--child-frame-id', 'camera'])
 
     def n(pkg, exe, name, cond=None, extra=None):
-        return Node(package=pkg, executable=exe, name=name, parameters=[cfg] + (extra or []), condition=cond)
+        return Node(package=pkg, executable=exe, name=name, parameters=[cfg, veh] + (extra or []), condition=cond)
 
     return LaunchDescription([
         DeclareLaunchArgument('auto', default_value='true'),
