@@ -45,12 +45,14 @@ class LmtFollowNode(Node):
         P("timeout_s", 0.3); P("enc_timeout_s", 0.5)
         P("tau_cam", 0.10)                # 받은 시각 - tau_cam = 촬영 시각 (lane_follow_node 와 같은 규칙)
         P("t_dead", 0.08); P("t_lag", 0.15)   # 조향 응답 [측정 12-04]: 순수 지연 + 1차 지연
+        # 12-05 안쪽 선 끝이 시야 뒤로 밀릴 때 다른 선을 폭만큼 옮겨 이을 최대 길이 [m]. 0 = 끔(12-05 새벽 판과 같음)
+        P("gap_fill", 0.0)
         self.veh = V = load_vehicle(self)
         g = lambda n: self.get_parameter(n).value
         self.role = g("role")
         from tt02_lane_follow.lmt_core import LMT
         q = dict(wb=V.wb, d_left=V.max_left, d_right=V.max_right, t_dead=g("t_dead"), t_lag=g("t_lag"),
-                 tau_cam=g("tau_cam"), v_set=g("v_set"))
+                 tau_cam=g("tau_cam"), v_set=g("v_set"), gap_fill=g("gap_fill"))
         t0 = time.perf_counter()
         self._warm(LMT, q)                # numba 미리 번역 (첫 장면이 느리지 않게)
         self.get_logger().info(f"LMT 미리 계산 {(time.perf_counter() - t0):.1f} s")

@@ -32,7 +32,7 @@ DEF = dict(
     w_min=0.36, w_max=1.0,   # 두 선 사이 허용 폭 [m]
     w0=0.52,                 # 처음 잡을 때 기대 폭 [m] (도면 선 중심 간)
     w_virt=0.50, w_lo=0.46, w_hi=0.80, w_from_end=True,             # 한 선만 알 때 다른 선을 이만큼 떨어진 곳에 있다고 봄 [m] (0.52 보다 좁게 = 안전 쪽)
-    reg=True, reg_gate=0.15, reg_hub=0.03, reg_sd_t=0.05, reg_sd_th=0.06, reg_sd_pt=0.02, reg_follow=0.3, turn_node=0.85, near_take=False, env_spread=0.0, init_slope=0.6, init_len=0.15, init_res=0.05, init_par=10, gap_fill=0.8, k_unc=0.0, virt_hard=True, virt_slack=0.04, w_eff=0.0, ev_every=2, bridge=True, bridge_gap=0.25, w_hard=0.40, env=True, env_win=0.08, env_q=0.75, ext_curv=True, nt_min_pts=12, nt_len=0.25, nt_gap=0.10, turn_win=0.9, reinit_hold=0.25, turn_total=2.6,
+    reg=True, reg_gate=0.15, reg_hub=0.03, reg_sd_t=0.05, reg_sd_th=0.06, reg_sd_pt=0.02, reg_follow=0.3, turn_node=0.85, near_take=False, env_spread=0.0, init_slope=0.6, init_len=0.15, init_res=0.05, init_par=10, gap_fill=0.0, k_unc=0.0, virt_hard=True, virt_slack=0.04, w_eff=0.0, ev_every=2, bridge=True, bridge_gap=0.25, w_hard=0.40, env=True, env_win=0.08, env_q=0.75, ext_curv=True, nt_min_pts=12, nt_len=0.25, nt_gap=0.10, turn_win=0.9, reinit_hold=0.25, turn_total=2.6,
     min_pts_line=6, blend=0.5, clu_eps=0.05, clu_eps_far=0.10, ext_step=0.06, branch_tol=0.35, end_join=0.12, turn_max=1.2,
     # 후보 길
     n_d1=11, n_d2=9, t1=0.3, h_dist=1.5, dt=0.06,
