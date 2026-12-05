@@ -66,6 +66,18 @@ lane_follow:
     in_extrap: 0.3
     in_lim: 0.23
 
+# 12-05 새 코너 방식 (선 기억 추적 + 여유 최대 경로 고르기). launch follower:=shadow|lmt 일 때만 켜짐.
+# 알고리즘 숫자는 lmt_core.py DEF (sim·녹화 재생 다섯 검증에 쓴 값 그대로). 차 치수·조향 한계는 vehicle.yaml.
+lmt_follow:
+  ros__parameters:
+    enable: false              # launch run:=true 일 때만 true (role drive 에서만 의미)
+    v_set: 0.4                 # lane_follow 와 같은 목표 속도 [m/s]
+    tau_cam: 0.10              # lane_follow 와 같은 영상 지연 [가정]
+    t_dead: 0.08               # 조향 순수 지연 [측정 12-04]
+    t_lag: 0.15                # 조향 1차 지연 [측정 12-04]
+    gap_fill: 0.0              # 12-05 지그재그 고침. 0 = 끔(흔들기 200바퀴 55 %), 0.8 = 켬(실제 차 sim 이탈 26 -> 24/60 이지만 흔들기 50 %) [시뮬]
+    enc_timeout_s: 0.5
+
 lane_to_drive:
   ros__parameters:
     speed_mode: pi             # pi = 엔코더로 속도 맞춤 / fixed = run_throttle_us 한 값 (제어 끔, 3단계 첫 확인용)

@@ -17,5 +17,6 @@
   <exec_depend>python3-yaml</exec_depend>
   <exec_depend>python3-numpy</exec_depend>
   <exec_depend>python3-opencv</exec_depend>
+  <exec_depend>python3-scipy</exec_depend>   <!-- 12-05 lmt_core (선 묶기). Jetson 에 있는지 실차 날 확인 -->
   <export><build_type>ament_python</build_type></export>
 </package>

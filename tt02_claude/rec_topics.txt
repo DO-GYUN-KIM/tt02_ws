@@ -28,3 +28,6 @@
 /rosout
 /scan
 /tf_static
+# 12-05 새 코너 방식 (follower shadow|lmt 일 때만 나옴)
+/lmt/steer_rad
+/lmt/debug

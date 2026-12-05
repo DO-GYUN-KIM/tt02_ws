@@ -4,6 +4,7 @@
   ros2 launch tt02_lane_follow lane_test.launch.py drive:=true              # 단계 1: drive dry_run (µs 숫자만 확인)
   ros2 launch tt02_lane_follow lane_test.launch.py drive:=true dry_run:=false            # 단계 3: 바퀴 띄우고 조향만 (속도 0)
   ros2 launch tt02_lane_follow lane_test.launch.py drive:=true dry_run:=false run:=true  # 단계 3~5: 스로틀까지
+  ros2 launch tt02_lane_follow lane_test.launch.py follower:=shadow       # 12-05: 새 코너 방식(LMT)을 그림자로 같이 계산 (운전은 현재 차 방식)
   ros2 launch tt02_lane_follow lane_test.launch.py lane:=false camera:=false drive:=true dry_run:=false   # 바퀴 띄움 벤치: 차선 노드 없이 lane_to_drive+drive만. 목표는 ros2 topic pub 으로
 
 카메라·drive·cmd_mux 값은 tt02_bringup/config/tt02.yaml, 차선 값은 config/lane_test.yaml.
@@ -26,8 +27,14 @@ def lane_nodes(ctx, cfg, run, LaneArg, veh):
     lf = [veh, cfg, {"enable": run}] + ([{"corner_mode": a["corner"]}] if a.get("corner") else [])
     return [Node(package="tt02_lane_follow", executable="lane_points_node", name="lane_points", parameters=lp,
                  on_exit=Shutdown(reason="노드가 죽음: 전체 종료"), condition=IfCondition(LaneArg)),
+            # 12-05 follower: perline = 현재 차 방식만 (기본, 전과 같음) / shadow = 현재 차 방식이 운전 + 새 방식(LMT)은 계산·기록만
+            #                 / lmt = 새 방식이 운전 (현재 차 방식 노드는 안 켬). 되돌리기 = follower 를 빼거나 perline.
+        ] + ([] if a.get("follower", "perline") == "lmt" else [
             Node(package="tt02_lane_follow", executable="lane_follow_node", name="lane_follow", parameters=lf,
-                 on_exit=Shutdown(reason="노드가 죽음: 전체 종료"), condition=IfCondition(LaneArg))]
+                 on_exit=Shutdown(reason="노드가 죽음: 전체 종료"), condition=IfCondition(LaneArg))]) + ([] if a.get("follower", "perline") == "perline" else [
+            Node(package="tt02_lane_follow", executable="lmt_follow_node", name="lmt_follow",
+                 parameters=[veh, cfg, {"role": "drive" if a.get("follower") == "lmt" else "shadow", "enable": run}],
+                 on_exit=Shutdown(reason="노드가 죽음: 전체 종료"), condition=IfCondition(LaneArg))])
 
 
 def generate_launch_description():
@@ -51,6 +58,7 @@ def generate_launch_description():
         # 12-03: 켤 때 넘기는 값 (비우면 yaml 값). corner:=inner|inside|center, lane_source:=line|area|hybrid
         DeclareLaunchArgument("corner", default_value=""),
         DeclareLaunchArgument("lane_source", default_value=""),
+        DeclareLaunchArgument("follower", default_value="perline"),   # 12-05: perline | shadow | lmt (lmt_follow_node 설명 참고)
         OpaqueFunction(function=lambda ctx: lane_nodes(ctx, cfg, run, LaneArg, veh)),
         Node(package="tt02_lane_follow", executable="lane_to_drive_node", name="lane_to_drive",
              parameters=[veh, cfg], on_exit=Shutdown(reason="노드가 죽음: 전체 종료"), condition=IfCondition(drive_on)),

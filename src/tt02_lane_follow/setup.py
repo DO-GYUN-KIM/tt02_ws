@@ -9,6 +9,7 @@ setup(
     install_requires=["setuptools"], zip_safe=True,
     entry_points={"console_scripts": [
         "lane_follow_node = tt02_lane_follow.lane_follow_node:main",
+        "lmt_follow_node = tt02_lane_follow.lmt_follow_node:main",
         "lane_points_node = tt02_lane_follow.lane_points_node:main",
         "lane_to_drive_node = tt02_lane_follow.lane_to_drive_node:main"]},
 )
