@@ -1,4 +1,4 @@
-"""선 기억 추적 + 여유 최대 경로 고르기 (코너 재설계 1205). 클라우드 검증본 lmt_final3.py 와 같은 코드 (import 경로만 다름).
+"""선 기억 추적 + 여유 최대 경로 고르기 (코너 재설계 1205). 클라우드 검증본 lmt_final4.py 와 같은 코드 (import 경로만 다름).
 
 입력은 지금 차와 같다: 학습 모델 점(/lane/points, 차 기준 뒷축 x 앞 y 왼쪽), 엔코더 속도, 내가 낸 조향 명령 기록.
 LiDAR·도면은 쓰지 않는다.
@@ -669,9 +669,14 @@ class LMT:
                                 T = np.gradient(B, axis=0); T /= np.maximum(np.linalg.norm(T, axis=1, keepdims=True), 1e-9)
                                 Nl = np.c_[-T[:, 1], T[:, 0]]                       # B 의 왼쪽 법선
                                 sgn = -1.0 if sid == -1 else 1.0                      # 이 선이 오른선이면 B(왼선)의 오른쪽
-                                ext = B[jb:] + sgn * w * Nl[jb:]
+                                # 다른 선의 곡률 k 에서 옆으로 w 옮긴 곡선의 반경 비 = 1 - sgn w k. 0.5 아래면(뾰족해짐) 그 앞은 안 씀
+                                hB = np.unwrap(np.arctan2(T[:, 1], T[:, 0])); kB = np.gradient(hB) / np.maximum(np.gradient(SB), 1e-6)
+                                okk = (1.0 - sgn * w * kB[jb:]) > 0.5
+                                nb = int(np.argmin(okk)) if not okk.all() else len(okk)
+                                ext = (B[jb:] + sgn * w * Nl[jb:])[:nb]
                                 ext = ext[self._to_car(ext, pose_img)[:, 0] > self._to_car(ln.C[-1:], pose_img)[0, 0] + 0.02]
-                                if len(ext) >= 2:
+                                # 옆으로 옮긴 곡선은 다른 선의 굽은 반경이 폭보다 작으면 꼬인다(뾰족점) -> 모양 검사를 통과할 때만 씀
+                                if len(ext) >= 2 and self._shape_ok(np.vstack([ln.C, ext])):
                                     n0 = len(ln.C); s0_ = float(_poly_s(ln.C)[-1]); ln.C = np.vstack([ln.C, ext]); prov[sid] = (n0, ln, s0_)
             lab, _ = self._assign(Pw, pose_img, {k_: v_[2] for k_, v_ in prov.items()})
             for sid, (n0, ln, _s0) in prov.items():
