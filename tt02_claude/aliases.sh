@@ -58,7 +58,7 @@ t2stop() {
   echo "정지 대상:"; t2ps
   read -p "위 프로세스를 Ctrl+C(SIGINT)로 끌까요? 다른 사람이 켠 측정도 꺼집니다 [y/N] " a
   [ "$a" = y ] || { echo "취소"; return; }
-  pkill -INT -f 'ros2 bag record'; pkill -INT -f 'drive_node|cmd_mux_node|lane_to_drive|lane_follow_node|lane_points_node|teleop_us'
+  pkill -INT -f 'ros2 bag record'; pkill -INT -f 'drive_node|cmd_mux_node|lane_to_drive|lane_follow_node|lmt_follow_node|lane_points_node|teleop_us'
   pkill -INT -f 'encoder_node|sllidar_node|usb_cam_node_exe|ros2 launch'
   sleep 2; echo "남은 것:"; t2ps
 }
@@ -117,7 +117,7 @@ t2stop() {
   echo "정지 대상:"; t2ps
   read -p "위 프로세스를 Ctrl+C(SIGINT)로 끌까요? 다른 사람이 켠 측정도 꺼집니다 [y/N] " a
   [ "$a" = y ] || { echo "취소"; return; }
-  pkill -INT -f 'ros2 bag record'; pkill -INT -f 'drive_node|cmd_mux_node|lane_to_drive|lane_follow_node|lane_points_node|teleop_us'
+  pkill -INT -f 'ros2 bag record'; pkill -INT -f 'drive_node|cmd_mux_node|lane_to_drive|lane_follow_node|lmt_follow_node|lane_points_node|teleop_us'
   pkill -INT -f 'encoder_node|sllidar_node|usb_cam_node_exe|ros2 launch'
   pkill -u "$USER" -x tegrastats
   sleep 2; echo "남은 것:"; t2ps
@@ -186,7 +186,7 @@ t2stop() {
   echo "정지 대상:"; t2ps
   read -p "위 프로세스를 Ctrl+C(SIGINT)로 끌까요? 다른 사람이 켠 측정도 꺼집니다 [y/N] " a
   [ "$a" = y ] || { echo "취소"; return; }
-  pkill -INT -f 'ros2 bag record'; pkill -INT -f 'drive_node|cmd_mux_node|lane_to_drive|lane_follow_node|lane_points_node|teleop_us|avoid_node|park_run_node|lidar_odom_node'
+  pkill -INT -f 'ros2 bag record'; pkill -INT -f 'drive_node|cmd_mux_node|lane_to_drive|lane_follow_node|lmt_follow_node|lane_points_node|teleop_us|avoid_node|park_run_node|lidar_odom_node'
   pkill -INT -f 'encoder_node|sllidar_node|usb_cam_node_exe|ros2 launch'
   pkill -u "$USER" -x tegrastats
   sleep 2; echo "남은 것:"; t2ps
@@ -423,7 +423,7 @@ t2stop() {
   echo "정지 대상:"; t2ps
   read -p "위 프로세스를 끌까요? 다른 사람이 켠 측정도 꺼집니다 [y/N] " a
   [ "$a" = y ] || { echo "취소"; return; }
-  local pat='ros2 bag record|drive_node|cmd_mux_node|lane_to_drive|lane_follow_node|lane_points_node|teleop_us|avoid_node|park_run_node|lidar_odom_node|encoder_node|sllidar_node|usb_cam_node_exe|ros2 launch'
+  local pat='ros2 bag record|drive_node|cmd_mux_node|lane_to_drive|lane_follow_node|lmt_follow_node|lane_points_node|teleop_us|avoid_node|park_run_node|lidar_odom_node|encoder_node|sllidar_node|usb_cam_node_exe|ros2 launch'
   pkill -INT -f "$pat"; pkill -u "$USER" -x tegrastats
   sleep 3
   if pgrep -f "$pat" >/dev/null; then echo "Ctrl+C로 안 꺼진 것 -> SIGTERM"; pkill -TERM -f "$pat"; sleep 3; fi
@@ -613,11 +613,14 @@ _t2check_sens() {
 _t2topics() { grep -v '^#' ~/tt02_claude/rec_topics.txt | tr '\n' ' '; }
 _t2go() (
   kind=$1; mode=$2; shift 2
-  corner=""; heading=""; lsrc=""; tag=""
+  corner=""; heading=""; lsrc=""; tag=""; follower=""
   for a in "$@"; do case "$a" in
-    inner|inside|center) corner=$a;; sl3) heading=true;; nosl3) heading=false;; area|hybrid) lsrc=$a;; *) tag="${tag}_$a";; esac; done
+    inner|inside|center) corner=$a;; sl3) heading=true;; nosl3) heading=false;; area|hybrid) lsrc=$a;;
+    shadow|lmt) follower=$a;;   # 12-05 새 코너 방식: shadow = 계산·기록만(운전은 현재 차 방식) / lmt = 새 방식이 운전
+    *) tag="${tag}_$a";; esac; done
+  [ -n "$follower" ] && [ "$kind" != lane ] && { echo "!! shadow/lmt 는 차선 주행(t2lane, t2PWM_lane_*)에서만"; exit 1; }
   [ -n "$heading" ] && [ "$kind" != avoid ] && { echo "!! sl3/nosl3 는 회피에서만"; exit 1; }
-  p=$(ps -ef | grep -Ei 'drive_node|lane_points_node|lane_follow_node|avoid_node|park_run_node|lidar_odom_node|ros2 bag record' | grep -v grep)
+  p=$(ps -ef | grep -Ei 'drive_node|lane_points_node|lane_follow_node|lmt_follow_node|avoid_node|park_run_node|lidar_odom_node|ros2 bag record' | grep -v grep)
   [ -n "$p" ] && { echo "!! 이미 켜진 주행/녹화 노드가 있습니다. t2stop 으로 끄고 다시:"; echo "$p" | awk '{print "   " $2, $8, $9}'; exit 1; }
   t2env || exit 1
   t2lanewarm || exit 1
@@ -628,12 +631,12 @@ _t2go() (
   fi
   echo "== 센서 확인 (4초)"
   _t2check_sens || { echo "!! 센서가 다 안 나와서 켜지 않습니다. 터미널 1에서 t2sens"; exit 1; }
-  desc="$kind $mode${corner:+ 코너=$corner}${heading:+ 방향격자=$heading}${lsrc:+ 차선점=$lsrc}"
+  desc="$kind $mode${corner:+ 코너=$corner}${heading:+ 방향격자=$heading}${lsrc:+ 차선점=$lsrc}${follower:+ 추적=$follower}"
   if [ "$mode" != dry ]; then
     echo "!! 실제 PWM: $desc. $([ $mode = run ] && echo '바퀴가 돌아 차가 달립니다' || echo '조향만, 속도 0. 바퀴 띄우기')"
     read -p "진행? [y/N] " a; [ "$a" = y ] || { echo "취소"; exit 0; }
   fi
-  name=${kind}_${mode}_$(date +%m%d_%H%M%S)${corner:+_$corner}${heading:+_h$heading}${lsrc:+_$lsrc}$tag
+  name=${kind}_${mode}_$(date +%m%d_%H%M%S)${corner:+_$corner}${heading:+_h$heading}${lsrc:+_$lsrc}${follower:+_$follower}$tag
   mkdir -p $T2_BAGS
   cp $T2_WS/src/tt02_lane_follow/config/lane_test.yaml $T2_BAGS/${name}_lane_test.yaml
   [ $kind != lane ] && cp $T2_WS/src/tt02_mission_test/config/$kind.yaml $T2_BAGS/${name}_$kind.yaml
@@ -645,7 +648,7 @@ _t2go() (
   ( sleep 15; python3 ~/tt02_claude/tools/topic_rate.py /lane/points 5 2>/dev/null | sed 's/^/>> /' ) &
   trap ':' INT
   case $mode in dry) args="";; steer) args="dry_run:=false";; run) args="dry_run:=false run:=true";; esac
-  la="${corner:+corner:=$corner} ${lsrc:+lane_source:=$lsrc}"
+  la="${corner:+corner:=$corner} ${lsrc:+lane_source:=$lsrc} ${follower:+follower:=$follower}"
   if [ $kind = lane ]; then ros2 launch tt02_lane_follow lane_test.launch.py drive:=true camera:=false $args $la
   else ros2 launch tt02_mission_test mission_test.launch.py mission:=$kind camera:=false $args $la ${heading:+heading:=$heading}; fi
   _t2kill_group $rpid; kill $tpid 2>/dev/null
