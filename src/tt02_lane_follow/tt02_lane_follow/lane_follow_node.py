@@ -10,6 +10,8 @@
   /lane_follow/steer_rad   std_msgs/Float32  조향각 명령 [rad], + = 왼쪽
   /lane_follow/speed_mps   std_msgs/Float32  속도 명령 [m/s]
   /lane_follow/debug       std_msgs/Float32MultiArray [e0, psi0, k0, k1, k_far, Ld, mode_code, v_enc, v_set_eff]
+  /lane_follow/input_stamp std_msgs/Header  이번 조향을 계산한 /lane/points 의 header.stamp (= 영상 촬영 시각) 그대로.
+                 12-04 도균 결정: 기록만 추가 (조향 계산은 그대로). bag 에서 조향 ↔ 점 메시지 ↔ 영상을 한 장씩 짝짓는 데 씀.
   조향은 각도 [rad]만 낸다. µs 변환은 drive_node 한 곳 (vehicle.yaml 조향 표).
 
 안전
@@ -24,7 +26,7 @@ from rclpy.node import Node
 from rclpy.qos import QoSProfile, ReliabilityPolicy, HistoryPolicy
 from sensor_msgs.msg import PointCloud2
 from sensor_msgs_py import point_cloud2
-from std_msgs.msg import Float32, Float32MultiArray, String
+from std_msgs.msg import Float32, Float32MultiArray, Header, String
 
 from tt02_lane_follow.lane_core import (LaneFollower, LaneParams, PurePursuit, PPParams, Stanley, StanleyParams)
 import tt02_lane_follow.lane_core as LC
@@ -100,6 +102,7 @@ class LaneFollowNode(Node):
         self.pub_d = self.create_publisher(Float32, "/lane_follow/steer_rad", 10)
         self.pub_v = self.create_publisher(Float32, "/lane_follow/speed_mps", 10)
         self.pub_dbg = self.create_publisher(Float32MultiArray, "/lane_follow/debug", 10)
+        self.pub_in = self.create_publisher(Header, "/lane_follow/input_stamp", 10)   # 기록용: 어떤 점 메시지로 계산했는지
         self.create_timer(0.05, self.watchdog)
         self.get_logger().info(f"lane_follow 시작: controller={name}, enable={g('enable')} (false면 속도 0)")
 
@@ -192,6 +195,7 @@ class LaneFollowNode(Node):
         if not self.get_parameter("enable").value:
             v = 0.0
         self.t_last_pts = t_now
+        self.pub_in.publish(Header(stamp=msg.header.stamp, frame_id=msg.header.frame_id))   # 조향보다 먼저 냄 (짝짓기 순서 고정)
         self.pub_d.publish(Float32(data=float(d)))
         self.pub_v.publish(Float32(data=float(v)))
         lp = info.get("lp", np.zeros(4))

@@ -13,6 +13,7 @@
 /lane/area_width
 /lane_follow/corner
 /lane_follow/debug
+/lane_follow/input_stamp
 /lane_follow_raw/speed_mps
 /lane_follow_raw/steer_rad
 /lane_follow/speed_mps

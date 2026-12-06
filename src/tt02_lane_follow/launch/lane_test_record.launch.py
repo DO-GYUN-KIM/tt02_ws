@@ -11,7 +11,7 @@ from launch.substitutions import LaunchConfiguration, PathJoinSubstitution
 TOPICS = [
     "/camera/image_raw/compressed", "/camera/camera_info",          # 카메라 원본 (압축)
     "/lane/points", "/lane/proc_ms",                                # 차선 점, 처리 시간
-    "/lane_follow/steer_rad", "/lane_follow/speed_mps", "/lane_follow/debug",
+    "/lane_follow/steer_rad", "/lane_follow/speed_mps", "/lane_follow/debug", "/lane_follow/input_stamp",
     "/lane_to_drive/state", "/drive_auto", "/drive", "/drive/output_us",
     "/encoder/hz", "/estop", "/rosout",
 ]
