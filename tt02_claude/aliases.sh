@@ -709,3 +709,27 @@ t2steer_limit_test() (
   sleep 3; kill -0 $dpid 2>/dev/null || { echo "!! drive 가 안 켜짐: /tmp/t2steer_limit_drive.log"; exit 1; }
   python3 ~/tt02_claude/tools/steer_limit_test.py $side 1.5
 )
+
+# ---- 12-06 조향 반응 시험 (sim-to-real, 도균 승인 12-06 20:31): t2PWM_steer_step lift|floor [항목=all] [속도=0.3]
+#      lift = 바퀴 들고 속도 0 (먼저 이것). floor = 바닥 저속, 항목 하나씩 (step08 step17 step25 sq1 sq2 sq4). 녹화함 ----
+t2PWM_steer_step() (
+  mode=${1:-lift}; item=${2:-all}; v=${3:-0.3}
+  case $mode in lift|floor) ;; *) echo "사용: t2PWM_steer_step lift|floor [항목=all] [속도=0.3]"; exit 1;; esac
+  p=$(ps -ef | grep -Ei 'pwm|pololu|drive_node|lane_to_drive|lane_points_node|lane_follow_node|avoid_node|park_run_node|teleop|ros2 bag record' | grep -v grep)
+  [ -n "$p" ] && { echo "!! 이미 켜진 노드가 있습니다 (t2stop)"; echo "$p"; exit 1; }
+  t2env || exit 1
+  _t2check_sens || { echo "!! 센서가 다 안 나와서 출발하지 않습니다 (t2sens)"; exit 1; }
+  if [ $mode = lift ]; then echo "!! 실제 조향 PWM, 속도 0. 차를 들어 바퀴가 바닥에 안 닿게"
+  else echo "!! 실제 PWM, 바닥 ${v} m/s. 앞 2 m 비우기. 항목마다 멈추면 차를 다시 놓고 Enter"; fi
+  read -p "진행? [y/N] " a; [ "$a" = y ] || { echo "취소"; exit 0; }
+  T2_REC_TOPICS="$(_t2topics) /steer_test/cmd /steer_test/phase"
+  name=steerstep_${mode}_$(date +%m%d_%H%M%S); mkdir -p $T2_BAGS
+  cp $T2_WS/src/tt02_bringup/config/tt02.yaml $T2_BAGS/${name}_tt02.yaml; cp $T2_WS/src/tt02_bringup/config/vehicle.yaml $T2_BAGS/${name}_vehicle.yaml
+  setsid -w ros2 bag record -o $T2_BAGS/$name $T2_REC_TOPICS > $T2_BAGS/${name}_rec.log 2>&1 & rpid=$!
+  setsid -w ros2 launch tt02_lane_follow lane_test.launch.py lane:=false camera:=false drive:=true dry_run:=false > $T2_BAGS/${name}_launch.log 2>&1 & lpid=$!
+  trap '_t2kill_group $lpid; _t2kill_group $rpid' EXIT
+  sleep 5; trap ':' INT
+  python3 ~/tt02_claude/tools/steer_step_test.py $mode $item $v
+  sleep 1; _t2kill_group $lpid; sleep 1; _t2kill_group $rpid; trap - EXIT
+  echo "== 녹화 저장: $T2_BAGS/$name"
+)
