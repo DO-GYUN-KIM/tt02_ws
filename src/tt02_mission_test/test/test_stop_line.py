@@ -23,7 +23,16 @@ def test_far_not_used_and_remaining():
 def test_turning_rejected():
     a = LineAnchor(AnchorCfg())
     r = drive(a, 3.0, np.arange(2.3, 2.45, 0.05), yaw_rate=math.radians(15))
-    assert set(r) == {'turn'} and not a.fixed and a.remaining((2.5, 0, 0)) is None
+    assert set(r) == {'turn'} and a.fixed and a.from_turn                  # 직선 관측이 없으면 회전 관측으로 대신
+    assert abs(a.remaining((2.5, 0, 0)) - (3.0 - 2.5 - 0.257)) < 1e-6
+
+
+def test_straight_overrides_turn():
+    a = LineAnchor(AnchorCfg(wheel_ahead=0.0))
+    a.observe((0, 0, 0), math.radians(20), 0.70)      # 회전 중 (5 cm 틀린 값)
+    a.observe((0, 0, 0), 0.0, 0.75)                   # 직선
+    a.observe((0, 0, 0), math.radians(20), 0.70)      # 직선 고정 뒤 회전 관측은 버림
+    assert not a.from_turn and abs(a.remaining((0, 0, 0)) - 0.75) < 1e-9
 
 
 def test_keeps_updating_median():

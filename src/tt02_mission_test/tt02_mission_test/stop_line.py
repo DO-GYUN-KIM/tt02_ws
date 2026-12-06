@@ -40,20 +40,27 @@ class LineAnchor:
     pts: list = field(default_factory=list)     # [(px, py, nx, ny)] odom 좌표 선 위 점과 선의 법선(차 진행 방향 쪽)
     n_far: int = 0
     n_turn: int = 0
+    turn_pts: list = field(default_factory=list)  # 회전 중 관측 (직선 관측이 하나도 없을 때만 대신 씀, 도균 12-06 카드)
     n_jump: int = 0
 
     def reset(self):
-        self.pts.clear(); self.n_far = self.n_turn = self.n_jump = 0
+        self.pts.clear(); self.turn_pts.clear(); self.n_far = self.n_turn = self.n_jump = 0
 
     @property
     def fixed(self):
-        return len(self.pts) > 0
+        return len(self.pts) > 0 or len(self.turn_pts) > 0
+
+    @property
+    def from_turn(self):
+        """True 면 지금 고정값이 회전 중 관측에서 나옴 (직선 관측 없음). 녹화 재생 7/96 패스가 이 경우 [측정 12-06]."""
+        return not self.pts and len(self.turn_pts) > 0
 
     def anchor(self):
         """(점 x, y, 법선 nx, ny) — 최근 keep_n 개 중앙값. 없으면 None."""
-        if not self.pts:
+        src = self.pts if self.pts else self.turn_pts
+        if not src:
             return None
-        A = np.array(self.pts[-self.cfg.keep_n:])
+        A = np.array(src[-self.cfg.keep_n:])
         p = np.median(A[:, :2], axis=0); n = np.median(A[:, 2:], axis=0); n = n / max(1e-9, np.linalg.norm(n))
         return float(p[0]), float(p[1]), float(n[0]), float(n[1])
 
@@ -64,12 +71,17 @@ class LineAnchor:
         c = self.cfg
         if x_line > c.anchor_max_x or x_line < c.anchor_min_x:
             self.n_far += 1; return 'far'
-        if abs(math.degrees(yaw_rate)) >= c.max_yaw_rate_deg:
-            self.n_turn += 1; return 'turn'
+        turning = abs(math.degrees(yaw_rate)) >= c.max_yaw_rate_deg
         R = _rot(pose[2])
         p = np.array(pose[:2]) + R @ np.array([x_line, 0.0])
         n = R @ (np.array([1.0, -slope]) / math.hypot(1.0, slope))   # 선 X - slope*Y = c 의 법선 (앞쪽)
-        a = self.anchor()
+        if turning:
+            # 직선 관측이 이미 있으면 버림. 없으면 회전 관측끼리 모아 둠 (anchor 가 대신 씀)
+            self.n_turn += 1
+            if not self.pts:
+                self.turn_pts.append((float(p[0]), float(p[1]), float(n[0]), float(n[1])))
+            return 'turn'
+        a = self.anchor() if self.pts else None
         if a is not None and abs((p[0] - a[0]) * a[2] + (p[1] - a[1]) * a[3]) > c.max_jump:
             self.n_jump += 1; return 'jump'
         self.pts.append((float(p[0]), float(p[1]), float(n[0]), float(n[1])))

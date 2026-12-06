@@ -4,7 +4,7 @@
       /odom                   lidar_odom 노드 (뒷축 자세). 회전 속도는 이 자세 이력에서 계산 (엔코더 거리 안 씀)
       /stop_line/arm          std_msgs/Bool. true = 새 선을 찾기 시작(이전 고정 지움), false = 끔. 미션 순서 노드가 켬
 출력  /stop_line/state  Float32MultiArray
-      [armed, fixed, 앞바퀴->선 남은 거리 m (없으면 nan), 지금 보이는 선 X (nan), 고정에 쓴 수, 멀어서 뺀 수, 회전 중이라 뺀 수, 다른 선이라 뺀 수]
+      [armed, fixed, 앞바퀴->선 남은 거리 m (없으면 nan), 지금 보이는 선 X (nan), 고정에 쓴 수, 멀어서 뺀 수, 회전 중이라 뺀 수, 다른 선이라 뺀 수, 회전 관측으로 대신 고정(1/0)]
 이 노드는 거리만 냄. 감속·정지 명령은 미션 순서 노드(아직 없음)가 이 값을 보고 정함.
 """
 import math
@@ -89,7 +89,7 @@ class StopLineNode(Node):
         r = self.an.remaining(p) if (self.armed and p is not None) else None
         a = self.an
         self.pub.publish(Float32MultiArray(data=[float(v) for v in (
-            self.armed, a.fixed, r if r is not None else float('nan'), self.x_vis, len(a.pts), a.n_far, a.n_turn, a.n_jump)]))
+            self.armed, a.fixed, r if r is not None else float('nan'), self.x_vis, len(a.pts), a.n_far, a.n_turn, a.n_jump, a.from_turn)]))
 
 
 def main():
