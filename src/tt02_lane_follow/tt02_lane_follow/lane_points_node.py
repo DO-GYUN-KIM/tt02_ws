@@ -28,14 +28,14 @@ from std_msgs.msg import Header, Float32
 P_CLASSICAL = dict(y_h=(15, 40), y_s_min=60, y_v_min=110, horizon_frac=0.36, min_area=60)
 
 
-def yellow_mask_classical(img, p=P_CLASSICAL):
+def yellow_mask_classical(img, p=P_CLASSICAL, roi_row=None):
+    """roi_row 를 주면 그 행 위를 버림 (원본 영상용), 없으면 horizon_frac (예전 방식)"""
     hsv = cv2.cvtColor(img, cv2.COLOR_BGR2HSV); H, S, V = cv2.split(hsv)
     m = ((H >= p["y_h"][0]) & (H <= p["y_h"][1]) & (S >= p["y_s_min"]) & (V >= p["y_v_min"])).astype(np.uint8)
-    m[: int(m.shape[0] * p["horizon_frac"])] = 0
+    m[: (int(roi_row) if roi_row is not None else int(m.shape[0] * p["horizon_frac"]))] = 0
     n, lab, st, _ = cv2.connectedComponentsWithStats(m, 8)
-    for i in range(1, n):
-        if st[i, cv2.CC_STAT_AREA] < p["min_area"]:
-            m[lab == i] = 0
+    small = np.zeros(n, bool); small[1:] = st[1:, cv2.CC_STAT_AREA] < p["min_area"]
+    m[small[lab]] = 0
     return m
 
 
@@ -54,6 +54,9 @@ class LanePointsNode(Node):
         P("y_h_min", P_CLASSICAL["y_h"][0]); P("y_h_max", P_CLASSICAL["y_h"][1])
         P("y_s_min", P_CLASSICAL["y_s_min"]); P("y_v_min", P_CLASSICAL["y_v_min"])
         P("horizon_frac", P_CLASSICAL["horizon_frac"]); P("min_area", P_CLASSICAL["min_area"])
+        # 12-06 영상처리 시험: true = 원본(왜곡 보정 전) 영상에 색 규칙 -> 점만 왜곡 보정 (trt_seg 와 같은 순서).
+        # 영상 전체를 왜곡 보정하면 가장자리(차 가까운 오른선)가 잘림 [12-04 §17 확인]. false = 11-24 예전 방식 (전체 remap + horizon_frac)
+        P("c_on_raw", True); P("c_roi_row", 180)
         P("yolo_weights", ""); P("yellow_class", "yellow_lane"); P("yolo_conf", 0.3)
         P("seg_engine", ""); P("engine_io", "yolo_raw")
         P("seg_names", ["lane_yellow", "lane_white_dashed", "stop_line"])   # lane_seg_v4.onnx 메타데이터 순서
@@ -126,12 +129,12 @@ class LanePointsNode(Node):
             self.K = K; self.D = np.array(m.d, float)
             self.get_logger().info(f"camera_info 받음: fx {self.K[0,0]:.1f} fy {self.K[1,1]:.1f} (fx·fy 차이가 크면 보정 재확인)")
 
-    def mask(self, img):
+    def mask(self, img, roi_row=None):
         if self.model is None:
             g = lambda n: self.get_parameter(n).value
             return yellow_mask_classical(img, dict(y_h=(g("y_h_min"), g("y_h_max")), y_s_min=g("y_s_min"),
                                                    y_v_min=g("y_v_min"), horizon_frac=g("horizon_frac"),
-                                                   min_area=g("min_area")))
+                                                   min_area=g("min_area")), roi_row=roi_row)
         r = self.model.predict(img, conf=float(self.get_parameter("yolo_conf").value), verbose=False)[0]
         m = np.zeros(img.shape[:2], np.uint8)
         if r.masks is None:
@@ -182,6 +185,15 @@ class LanePointsNode(Node):
             if len(u) > nmax:
                 idx = np.linspace(0, len(u) - 1, nmax).astype(int); u, v = u[idx], v[idx]
             if len(u):   # 원본 픽셀 -> 왜곡 보정된 픽셀 (같은 K로)
+                q = cv2.undistortPoints(np.c_[u, v].astype(np.float32).reshape(-1, 1, 2), self.K, self.D, P=self.K).reshape(-1, 2)
+                u, v = q[:, 0].astype(float), q[:, 1].astype(float)
+        elif self.model is None and self.get_parameter("c_on_raw").value:   # 영상처리 (12-06): 원본에 색 규칙 -> 점만 왜곡 보정
+            m = self.mask(img, roi_row=int(self.get_parameter("c_roi_row").value))
+            v, u = np.nonzero(m)
+            self.pub_n.publish(Float32(data=float(len(u))))                  # 영상처리는 노란 픽셀 수 (솎기 전)
+            if len(u) > nmax:
+                idx = np.linspace(0, len(u) - 1, nmax).astype(int); u, v = u[idx], v[idx]
+            if len(u):
                 q = cv2.undistortPoints(np.c_[u, v].astype(np.float32).reshape(-1, 1, 2), self.K, self.D, P=self.K).reshape(-1, 2)
                 u, v = q[:, 0].astype(float), q[:, 1].astype(float)
         else:
