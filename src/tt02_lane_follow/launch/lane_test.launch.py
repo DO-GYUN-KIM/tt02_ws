@@ -24,7 +24,8 @@ from launch_ros.parameter_descriptions import ParameterValue
 def lane_nodes(ctx, cfg, run, LaneArg, veh):
     a = ctx.launch_configurations
     lp = [veh, cfg] + ([{"lane_source": a["lane_source"]}] if a.get("lane_source") else [])
-    lf = [cfg, veh, {"enable": run}]   # 12-04 Jetson: veh(/**) 가 앞이면 lane_test.yaml 의 enable: false 가 launch 값을 덮음 + ([{"corner_mode": a["corner"]}] if a.get("corner") else [])
+    # 12-04 Jetson: veh(/**) 가 앞이면 lane_test.yaml 의 enable: false 가 launch 값을 덮음 -> cfg, veh 순서
+    lf = [cfg, veh, {"enable": run}] + ([{"corner_mode": a["corner"]}] if a.get("corner") else [])
     return [Node(package="tt02_lane_follow", executable="lane_points_node", name="lane_points", parameters=lp,
                  on_exit=Shutdown(reason="노드가 죽음: 전체 종료"), condition=IfCondition(LaneArg)),
             # 12-05 follower: perline = 현재 차 방식만 (기본, 전과 같음) / shadow = 현재 차 방식이 운전 + 새 방식(LMT)은 계산·기록만
