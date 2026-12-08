@@ -1,0 +1,348 @@
+--- a/tt02_common/test/test_vehicle.py
++++ b/tt02_common/test/test_vehicle.py
+@@ -1,7 +1,7 @@
+ import math
+ import pytest
+ from tt02_common.vehicle import from_dict, FIELDS
+-from tt02_common.encoder import EncoderSpeed, EncoderDistance
++from tt02_common.encoder import EncoderSpeed, EncoderDistance, Sustained
+ 
+ BASE = dict(wb=0.257, steer_angle_rad=[-0.3148, 0.0, 0.2970], steer_us=[1335.0, 1604.0, 1860.0],
+             enc_m_per_count=0.000887, lidar_x=0.283, lidar_y=0.0, lidar_yaw=math.pi, lidar_self_r=0.18,
+@@ -42,3 +42,24 @@
+     assert s.v == pytest.approx(1.0) and s.hz == pytest.approx(1000.0)
+     d = EncoderDistance(0.001)
+     assert d.step(10) == 0.0 and d.step(30) == pytest.approx(0.02) and d.step(5) == 0.0
++
++
++def test_encoder_burst_uses_stamp():
++    """12-08: 0.1 s 끊겼다 한꺼번에 들어와도 stamp 로 계산하면 속도가 그대로 (실제 0.6 m/s 근처)."""
++    k = 0.000868
++    s = EncoderSpeed(k, 0.1)
++    c = 0.0; vs = []
++    for i in range(100):                      # 50 Hz, 700 카운트/s (0.61 m/s)
++        t = i * 0.02; c = 700.0 * t
++        s.update(c, t); vs.append(s.v)
++    assert max(vs[10:]) == pytest.approx(700 * k, rel=0.03)
++    assert s.hz < 1600
++
++
++def test_sustained():
++    h = Sustained(0.1)
++    assert not h.update(True, 0.0)            # 한 번 튄 값
++    assert not h.update(False, 0.1)
++    assert not h.update(True, 0.2)
++    assert h.update(True, 0.3)                # 창 두 개 연달아 = 0.1 s 이상 계속
++    assert Sustained(0.0).update(True, 5.0)   # 0 = 예전처럼 즉시
+--- a/tt02_common/tt02_common/encoder.py
++++ b/tt02_common/tt02_common/encoder.py
+@@ -1,5 +1,10 @@
+ """엔코더 환산 한 곳 (12-04 정리 C). /encoder/hz = [hz(카운트/s), 마지막 에지 후 s, 누적 카운트].
+ 
++12-08: /encoder/state (sensor_msgs/JointState) 추가. header.stamp = encoder_node 가 카운트를 읽은 시각,
++position[0] = 누적 카운트, velocity[0] = 에지 Hz. 속도는 이 stamp 로 계산해야 한다.
++'받은 시각'으로 계산하면 Jetson 이 바쁠 때 메시지가 0.1 s 끊겼다 한꺼번에 들어와서
++(예: 0.1 s 동안 센 카운트가 0.05 s 에 들어온 것처럼 보여) 속도가 2배로 튄다 (12-08 143411_fast fault 4, 12-07 174030 fault 5).
++
+ 전에는 lane_follow·lane_to_drive(SpeedFromCount), 회피·주차·lidar_odom(EncDist)에 따로 있었음.
+ 1 카운트 = vehicle.enc_m_per_count [m] (12-02 0.887 mm 측정). 예전 한 상 모터의 속도 의존 항(k1)은 없앰.
+ """
+@@ -11,10 +16,13 @@
+     def __init__(self, m_per_count, win=0.1):
+         self.k, self.win = float(m_per_count), float(win)
+         self.c_prev = None; self.t_prev = None
+-        self.v = 0.0; self.hz = 0.0
++        self.v = 0.0; self.hz = 0.0; self.fresh = False
+ 
+     def update(self, count, t):
+-        if self.c_prev is None or count < self.c_prev:      # 처음 또는 encoder_node 다시 켜짐
++        """count 와 t 는 같은 순간의 값이어야 한다 (t = 카운트를 읽은 시각. 받은 시각 아님).
++        새 창이 끝나 값이 바뀌면 self.fresh = True."""
++        self.fresh = False
++        if self.c_prev is None or count < self.c_prev or t < self.t_prev:   # 처음 / encoder_node 다시 켜짐 / 시각 되돌아감
+             self.c_prev, self.t_prev = count, t
+             return self.v
+         dt = t - self.t_prev
+@@ -23,9 +31,31 @@
+             self.hz = dc / dt
+             self.v = self.k * dc / dt
+             self.c_prev, self.t_prev = count, t
++            self.fresh = True
+         return self.v
+ 
+ 
++class Sustained:
++    """값이 한도를 '창 하나 길이 이상' 계속 넘을 때만 True.
++    속도 창(win)은 서로 겹치지 않으므로, 넘은 창이 연달아 두 번 나와야(= 넘은 상태가 win 초 이상) 참이 된다.
++    시각은 엔코더 stamp 를 쓴다. hold_s 0 이면 한 번만 넘어도 참(예전 방식)."""
++
++    def __init__(self, hold_s):
++        self.hold = float(hold_s); self.t0 = None
++
++    def update(self, over, t):
++        if not over:
++            self.t0 = None
++            return False
++        if self.t0 is None:
++            self.t0 = t
++        return t - self.t0 >= self.hold - 1e-9
++
++
++def stamp_s(header):
++    return header.stamp.sec + header.stamp.nanosec * 1e-9
++
++
+ class EncoderDistance:
+     """누적 카운트 -> 지난번 이후 간 거리 [m]. 처음·카운트 되돌아감(노드 재시작)이면 0.
+     max_step 이상 한 번에 튀면 버림 (예전 EncDist 와 같음, 0 이면 안 거름)."""
+--- a/tt02_drive/package.xml
++++ b/tt02_drive/package.xml
+@@ -9,6 +9,7 @@
+   <exec_depend>tt02_common</exec_depend>
+   <exec_depend>ackermann_msgs</exec_depend>
+   <exec_depend>std_msgs</exec_depend>
++  <exec_depend>sensor_msgs</exec_depend>
+   <export>
+     <build_type>ament_python</build_type>
+   </export>
+--- a/tt02_drive/tt02_drive/encoder_node.py
++++ b/tt02_drive/tt02_drive/encoder_node.py
+@@ -1,6 +1,9 @@
+ """엔코더 한 상 -> 주파수 (Hz). 커널 GPIO uAPI v2를 직접 쓴다(libgpiod 불필요).
+ 
+ - 발행: encoder/hz (Float32MultiArray) = [hz, 마지막 엣지 이후 경과(s), 카운트(한 상: 상승 엣지 수, 쿼드러처: 4X 위치·부호 있음)]. 50 Hz
++- 12-08 추가 발행: encoder/state (sensor_msgs/JointState). header.stamp = 이 노드가 카운트를 읽은 시각(ROS 시계),
++  name ['drive_count'], position [누적 카운트], velocity [에지 Hz]. 받는 쪽은 받은 시각이 아니라 이 stamp 로 속도를 계산한다
++  (Jetson 이 바쁘면 메시지가 몰려 들어와 받은 시각 기준 속도가 튐). encoder/hz 는 예전 그대로 둔다(drive_node, 녹화 호환).
+ - 핀: line = A상(기본 물리 31번 = line 106). line_b를 주면(예: 물리 7번 = line 144) 두 상 쿼드러처로 읽는다(방향, 4X, 잡음 엣지 거절)
+   29번(line 105)은 선이 약해서 쓰지 않는다 (2026-11-19 오실로스코프 비교)
+ - GPIO를 못 열면(다른 프로세스가 점유 등) 에러를 남기고 종료한다. drive_node는 메시지가 없으면 열린 루프 표로 대체한다.
+@@ -14,6 +17,7 @@
+ import rclpy
+ from rclpy.executors import ExternalShutdownException
+ from rclpy.node import Node
++from sensor_msgs.msg import JointState
+ from std_msgs.msg import Float32MultiArray
+ 
+ from .speed_loop import FreqEstimator, QuadDecoder
+@@ -76,6 +80,7 @@
+         self.lost = 0
+         self.fd = self._open_line()
+         self.pub = self.create_publisher(Float32MultiArray, 'encoder/hz', 10)
++        self.pub_state = self.create_publisher(JointState, 'encoder/state', 10)
+         self.thread = threading.Thread(target=self._reader, daemon=True)
+         self.thread.start()
+         self.timer = self.create_timer(0.02, self.tick)
+@@ -129,13 +134,21 @@
+                         self.edges += 1
+ 
+     def tick(self):
+-        now = time.monotonic()
+         with self.lock:
++            stamp = self.get_clock().now()          # 카운트를 읽는 순간의 시각 (이 값과 카운트가 한 쌍)
++            now = time.monotonic()
+             src = self.qd if self.quad else self.est
+             hz = src.freq(now)
+             age = 99.0 if src.last_edge_s is None else now - src.last_edge_s
+             edges = self.qd.count if self.quad else self.edges
+         self.pub.publish(Float32MultiArray(data=[float(hz), float(age), float(edges)]))
++        js = JointState()
++        js.header.stamp = stamp.to_msg()
++        js.header.frame_id = 'encoder'
++        js.name = ['drive_count']
++        js.position = [float(edges)]
++        js.velocity = [float(hz)]
++        self.pub_state.publish(js)
+ 
+ 
+ def main():
+--- a/tt02_lane_follow/launch/lane_test_record.launch.py
++++ b/tt02_lane_follow/launch/lane_test_record.launch.py
+@@ -13,7 +13,7 @@
+     "/lane/points", "/lane/proc_ms",                                # 차선 점, 처리 시간
+     "/lane_follow/steer_rad", "/lane_follow/speed_mps", "/lane_follow/debug",
+     "/lane_to_drive/state", "/drive_auto", "/drive", "/drive/output_us",
+-    "/encoder/hz", "/estop", "/rosout",
++    "/encoder/hz", "/encoder/state", "/estop", "/rosout",
+ ]
+ 
+ 
+--- a/tt02_lane_follow/tt02_lane_follow/lane_follow_node.py
++++ b/tt02_lane_follow/tt02_lane_follow/lane_follow_node.py
+@@ -24,11 +24,12 @@
+ from rclpy.qos import QoSProfile, ReliabilityPolicy, HistoryPolicy
+ from sensor_msgs.msg import PointCloud2
+ from sensor_msgs_py import point_cloud2
++from sensor_msgs.msg import JointState
+ from std_msgs.msg import Float32, Float32MultiArray, String
+ 
+ from tt02_lane_follow.lane_core import (LaneFollower, LaneParams, PurePursuit, PPParams, Stanley, StanleyParams)
+ import tt02_lane_follow.lane_core as LC
+-from tt02_common.encoder import EncoderSpeed
++from tt02_common.encoder import EncoderSpeed, stamp_s
+ from tt02_common.ros_vehicle import load_vehicle
+ from tt02_lane_follow.f_corner import corner_path
+ 
+@@ -106,7 +107,11 @@
+         self.t_enc = None                 # 마지막 엔코더 메시지 시각
+         qos = QoSProfile(depth=1, reliability=ReliabilityPolicy.BEST_EFFORT, history=HistoryPolicy.KEEP_LAST)
+         self.create_subscription(PointCloud2, "/lane/points", self.on_points, qos)
+-        self.create_subscription(Float32MultiArray, "/encoder/hz", self.on_enc, 10)
++        # 12-08: state = /encoder/state stamp(엔코더가 센 시각)로 속도 / hz = 예전(받은 시각). 되돌릴 때 hz
++        if self.declare_parameter("enc_source", "state").value == "state":
++            self.create_subscription(JointState, "/encoder/state", self.on_state, 50)
++        else:
++            self.create_subscription(Float32MultiArray, "/encoder/hz", self.on_enc, 10)
+         self.create_subscription(String, "/lane_follow/route_side", self.on_side, 10)
+         self.pub_d = self.create_publisher(Float32, "/lane_follow/steer_rad", 10)
+         self.pub_v = self.create_publisher(Float32, "/lane_follow/speed_mps", 10)
+@@ -172,6 +177,11 @@
+             self.t_enc = self.now()
+             self.v_meas = self.spd.update(float(m.data[2]), self.now())
+ 
++    def on_state(self, m):
++        if len(m.position) >= 1:
++            self.t_enc = self.now()
++            self.v_meas = self.spd.update(float(m.position[0]), stamp_s(m.header))
++
+     def on_side(self, m):
+         s = m.data.strip().upper()
+         self.F.est.prefer = s if s in ("L", "R") else None
+--- a/tt02_lane_follow/tt02_lane_follow/lane_to_drive_node.py
++++ b/tt02_lane_follow/tt02_lane_follow/lane_to_drive_node.py
+@@ -3,7 +3,8 @@
+ 입력
+   /lane_follow/steer_rad  std_msgs/Float32  조향각 [rad], + = 왼쪽
+   /lane_follow/speed_mps  std_msgs/Float32  목표 속도 [m/s] (0이면 정지)
+-  /encoder/hz             std_msgs/Float32MultiArray [hz, 마지막 에지 후 s, 누적 카운트]
++  /encoder/state          sensor_msgs/JointState (12-08) stamp = 엔코더가 센 시각, position[0] = 누적 카운트  <- 기본
++  /encoder/hz             std_msgs/Float32MultiArray [hz, 마지막 에지 후 s, 누적 카운트]  (enc_source: hz 일 때만, 예전 방식)
+ 출력
+   /drive_auto             ackermann_msgs/AckermannDriveStamped -> cmd_mux -> /drive -> drive_node(µs 출력)
+   /lane_to_drive/state    std_msgs/Float32MultiArray
+@@ -14,6 +15,8 @@
+ 속도 제어 (speed_mode: pi)
+   스로틀 µs = us_start + kp*(목표-실측) + 적분. us_start는 "바닥에서 겨우 움직이는 µs"로 둔다.
+   엔코더 속도 = 0.1 s 카운트 차분 x vehicle.enc_m_per_count (tt02_common.encoder, 12-04).
++  12-08: 시간은 '엔코더가 센 시각'(encoder/state stamp). 예전엔 '받은 시각'이라 Jetson 과부하로 메시지가 몰려 들어오면
++  속도가 2배까지 튀어 fault 4/5 로 섰다 (143411_fast 1.17 m/s, 174030 2409 카운트/s; 실제 0.6 m/s 근처).
+   출발 (11-30): 목표가 0 -> 양수가 되면 us_start(이전 출발 µs-kick_back_us가 더 크면 그 값)부터 kick_rate_us/s로
+   올리다가 엔코더 카운트가 move_counts 늘면 그 µs-base_drop_us를 PI 기준(base)으로 기억하고 PI로 넘긴다.
+   kick_max_us까지 올려도 stall_s 동안 안 움직이면 고장 3 래치. 주행 중 stall_s 넘게 멈추면 출발 단계로 돌아간다.
+@@ -22,7 +25,9 @@
+ 안전 (상한 µs 대신 '속도'와 '응답'으로 막는다)
+   - 엔코더 카운트 속도가 enc_hz_max(1600 카운트/s = 한 상 400 Hz) 이상이면 불감대라 값을 믿을 수 없음 -> 즉시 중립 + 래치.
+     (불감대에서는 카운트가 줄어 실제보다 느려 보이고, 그러면 PI가 스로틀을 더 올리는 폭주가 된다)
+-  - 목표 속도 상한 v_max_cmd, 실측 속도가 v_fault를 넘으면 즉시 중립 + 래치 (사람이 다시 켜야 함)
++  - 목표 속도 상한 v_max_cmd, 실측 속도가 v_fault를 넘으면 중립 + 래치 (사람이 다시 켜야 함)
++  - 12-08: fault 4/5 는 넘은 상태가 fault_hold_s(기본 = enc_win_s, 겹치지 않는 속도 창 2개 연속) 이상 계속될 때만.
++    한 창만 넘은 값은 경고 로그만 남긴다. fault_hold_s: 0 이면 예전처럼 한 번에 정지.
+   - 스로틀이 us_start+stall_us 이상인데 enc 속도가 stall_v 아래로 stall_s 넘게 유지되면 중립 + 래치
+     (엔코더가 끊기거나 바퀴가 헛돌 때 적분이 µs를 계속 올리는 것을 막는다)
+   - 엔코더 메시지가 enc_timeout_s 넘게 없으면 중립 (래치 아님)
+@@ -33,8 +38,9 @@
+ import rclpy
+ from rclpy.node import Node
+ from ackermann_msgs.msg import AckermannDriveStamped
++from sensor_msgs.msg import JointState
+ from std_msgs.msg import Float32, Float32MultiArray
+-from tt02_common.encoder import EncoderSpeed
++from tt02_common.encoder import EncoderSpeed, Sustained, stamp_s
+ from tt02_common.ros_vehicle import load_vehicle
+ 
+ 
+@@ -55,6 +61,10 @@
+         P("enc_hz_max", 1600.0)        # 카운트/s. 쿼드러처 1600 = 한 상 400 Hz (불감대 시작) [기록 도균 11-25, 계산 11-30]
+         P("v_max_cmd", 0.8)            # 목표 속도 상한 [m/s]
+         P("v_fault", 1.1)              # 실측이 이보다 빠르면 고장으로 보고 정지 [m/s]
++        # 12-08: state = /encoder/state stamp(엔코더가 센 시각)로 속도 계산 / hz = 예전(받은 시각). 되돌릴 때 hz
++        P("enc_source", "state")
++        # 12-08: fault 4/5 가 걸리려면 넘은 상태가 이만큼 계속돼야 함 [s]. 음수 = enc_win_s 와 같게(속도 창 2개 연속). 0 = 예전(즉시)
++        P("fault_hold_s", -1.0)
+         P("stall_us", 30.0); P("stall_v", 0.05); P("stall_s", 1.0)
+         P("steer_sign", 1.0)
+         P("steer_trim_rad", 0.0)
+@@ -72,6 +82,10 @@
+         g = self.g
+         self.veh = load_vehicle(self)
+         self.spd = EncoderSpeed(self.veh.enc_m_per_count, g("enc_win_s"))
++        hold = g("fault_hold_s"); hold = g("enc_win_s") if hold < 0 else hold
++        self.over_v = Sustained(hold); self.over_hz = Sustained(hold)
++        self.trip_v = False; self.trip_hz = False
++        self.use_state = self.get_parameter("enc_source").value == "state"
+         self.d = None; self.t_d = None
+         self.v_tgt = 0.0; self.v_enc = 0.0; self.t_enc = None
+         self.i_us = 0.0; self.us_out = g("neutral_us")
+@@ -82,7 +96,10 @@
+         self.us_kick = g("us_start"); self.c_kick0 = None
+         self.create_subscription(Float32, "/lane_follow/steer_rad", self.on_d, 10)
+         self.create_subscription(Float32, "/lane_follow/speed_mps", self.on_v, 10)
+-        self.create_subscription(Float32MultiArray, "/encoder/hz", self.on_enc, 10)
++        if self.use_state:
++            self.create_subscription(JointState, "/encoder/state", self.on_state, 50)
++        else:
++            self.create_subscription(Float32MultiArray, "/encoder/hz", self.on_enc, 10)
+         self.pub = self.create_publisher(AckermannDriveStamped, "drive_auto", 10)
+         self.pub_state = self.create_publisher(Float32MultiArray, "/lane_to_drive/state", 10)
+         self.dt = 1.0 / g("rate_hz")
+@@ -93,7 +110,8 @@
+         else:
+             self.create_timer(self.dt, self.tick)
+         self.get_logger().info(f"lane_to_drive 시작: mode={self.get_parameter('speed_mode').value}, "
+-                               f"us_start={g('us_start')}, v_fault={g('v_fault')}")
++                               f"us_start={g('us_start')}, v_fault={g('v_fault')}, "
++                               f"enc_source={self.get_parameter('enc_source').value}, fault_hold_s={hold}")
+ 
+     def g(self, n):
+         return float(self.get_parameter(n).value)
+@@ -113,11 +131,33 @@
+     def on_v(self, m):
+         self.v_tgt = min(float(m.data), self.g("v_max_cmd"))
+ 
+-    def on_enc(self, m):
++    def on_enc(self, m):                            # 예전 방식 (enc_source: hz): 받은 시각으로 계산
+         if len(m.data) >= 3:
+             self.t_enc = self.now()
+             self.c_now = float(m.data[2])
+             self.v_enc = self.spd.update(self.c_now, self.t_enc)
++            if self.spd.fresh:
++                self.check_over(self.t_enc)
++
++    def on_state(self, m):                          # 12-08 기본: 엔코더가 센 시각으로 계산
++        if len(m.position) >= 1:
++            self.t_enc = self.now()                     # 끊김 판정(enc_timeout_s)은 받은 시각으로
++            self.c_now = float(m.position[0])
++            ts = stamp_s(m.header)
++            self.v_enc = self.spd.update(self.c_now, ts)
++            if self.spd.fresh:
++                self.check_over(ts)
++
++    def check_over(self, ts):
++        """속도 창이 새로 끝날 때마다 과속·불감대 판정. 계속 넘을 때만 trip."""
++        hz_max, v_f = self.g("enc_hz_max"), self.g("v_fault")
++        ov_hz = self.spd.hz >= hz_max
++        ov_v = v_f > 0 and self.v_enc > v_f
++        if (ov_hz or ov_v) and self.fault == 0 and not (self.trip_hz or self.trip_v):
++            self.get_logger().warn(f"엔코더 한 창 넘음: {self.v_enc:.2f} m/s, {self.spd.hz:.0f} 카운트/s (계속되면 정지)",
++                                   throttle_duration_sec=1.0)
++        self.trip_hz = self.trip_hz or self.over_hz.update(ov_hz, ts)
++        self.trip_v = self.trip_v or self.over_v.update(ov_v, ts)
+ 
+     def latch(self, code, why):
+         if self.fault == 0:
+@@ -130,11 +170,11 @@
+         neutral = self.g("neutral_us")
+         if self.fault:
+             return neutral
+-        if self.spd.hz >= self.g("enc_hz_max"):
+-            self.latch(5, f"엔코더 {self.spd.hz:.0f} Hz >= {self.g('enc_hz_max'):.0f} Hz (불감대, 값을 믿을 수 없음)")
++        if self.trip_hz:
++            self.latch(5, f"엔코더 {self.spd.hz:.0f} 카운트/s >= {self.g('enc_hz_max'):.0f} 가 계속됨 (불감대, 값을 믿을 수 없음)")
+             return neutral
+-        if self.g("v_fault") > 0 and self.v_enc > self.g("v_fault"):
+-            self.latch(4, f"실측 속도 {self.v_enc:.2f} m/s > v_fault"); return neutral
++        if self.trip_v:
++            self.latch(4, f"실측 속도 {self.v_enc:.2f} m/s > v_fault 가 계속됨"); return neutral
+         if self.get_parameter("speed_mode").value != "pi":
+             return self.g("run_throttle_us") if self.v_tgt > 0.0 else neutral
+         if self.v_tgt <= 0.0:
