@@ -44,14 +44,28 @@ class ParkSwitch:
         return self.on
 
 
-def sign_conf_from_det(data, cls_id):
-    """box_det_node /det/boxes [t_img, n, (cls, conf, X, Y, u1, v1, u2, v2) x n] -> 그 클래스 최고 점수"""
+def sign_dist(X, cam_x, cam_h, sign_h):
+    """box_det 의 X (상자 아래 끝을 '바닥'으로 보고 투영) -> 실제 앞 거리 [m, 뒷축 기준].
+    표지판 판 아래 끝은 바닥이 아니라 sign_h 높이에 떠 있음 -> 카메라에서 나간 같은 시선이 sign_h 높이에서 만나는 점.
+    시선 길이가 (cam_h - sign_h)/cam_h 배로 줄어듦 (X, Y 모두 같은 비율). sign_h = 0 이면 그대로."""
+    if X is None or not np.isfinite(X) or sign_h >= cam_h:
+        return float("nan")
+    return cam_x + (float(X) - cam_x) * (cam_h - sign_h) / cam_h
+
+
+def sign_conf_from_det(data, cls_id, d_max=0.0, cam_x=0.0, cam_h=1.0, sign_h=0.0):
+    """box_det_node /det/boxes [t_img, n, (cls, conf, X, Y, u1, v1, u2, v2) x n] -> 그 클래스 최고 점수.
+    d_max > 0 이면 실제 앞 거리(sign_dist) <= d_max 인 상자만 (12-08 도균: 8 m 밖에서 보이자마자 켜지면 안 됨)"""
     if data is None or len(data) < 2:
         return 0.0
     n = int(data[1]); best = 0.0
     for i in range(n):
         b = data[2 + 8 * i: 10 + 8 * i]
         if len(b) == 8 and int(round(b[0])) == cls_id:
+            if d_max > 0:
+                d = sign_dist(b[2], cam_x, cam_h, sign_h)
+                if not (np.isfinite(d) and d <= d_max):
+                    continue
             best = max(best, float(b[1]))
     return best
 

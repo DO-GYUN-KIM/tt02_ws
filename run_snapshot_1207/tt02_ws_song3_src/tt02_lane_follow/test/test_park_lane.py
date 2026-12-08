@@ -49,3 +49,15 @@ def test_left_line_gate_and_missing():
     assert pts is None                    # 지난 선에서 20 cm 튄 점은 버림
     pts, coef, info = left_line_lane(np.array([0.5, 0.6]), np.array([0.25, 0.25]))
     assert pts is None and info["reason"] == "few"
+
+
+def test_sign_dist_gate():
+    from tt02_lane_follow.park_lane import sign_dist
+    # 높이 0 이면 그대로, 높이 h 면 (cam_h-h)/cam_h 배
+    assert abs(sign_dist(2.0, 0.3, 0.2, 0.0) - 2.0) < 1e-9
+    assert abs(sign_dist(6.3, 0.3, 0.2, 0.1) - (0.3 + 6.0 * 0.5)) < 1e-9
+    assert np.isnan(sign_dist(2.0, 0.3, 0.2, 0.25))
+    d = [0.0, 1, 2, 0.9, 6.3, -0.5, 0, 0, 0, 0]          # 바닥이라 치면 6.3 m, 실제 3.3 m
+    assert sign_conf_from_det(d, 2, 4.0, 0.3, 0.2, 0.1) == 0.9
+    assert sign_conf_from_det(d, 2, 3.0, 0.3, 0.2, 0.1) == 0.0
+    assert sign_conf_from_det(d, 2) == 0.9               # d_max 0 = 예전

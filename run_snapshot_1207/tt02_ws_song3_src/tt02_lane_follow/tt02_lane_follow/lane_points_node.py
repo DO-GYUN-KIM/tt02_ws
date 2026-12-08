@@ -151,6 +151,12 @@ class LanePointsNode(Node):
         P("park_sign_conf", 0.5); P("park_sign_n", 3)       # 12-07 녹화 2개: 칸 3.7 m 앞부터 점수 0.83~0.96 (det_v7·v8c 같음)
         P("park_width_min", 0.60); P("park_width_n", 3)     # 12-07 녹화 2개: 직선 0.45~0.52, 칸 시작에서 0.57~1.04
         P("park_w_line", 0.52)                              # 선 가운데 사이 [m] = lane_test.yaml lane_width 와 같은 값
+        # 12-08 도균 "8 m 뒤에서 보인다고 주차 모드 켜지면 어떡함": 표지판까지 실제 거리 <= park_sign_d_on 일 때만 셈.
+        #   거리 = box_det X 를 표지판 판 아래 끝 높이(park_sign_h)로 고친 값 (park_lane.sign_dist). 0 = 거리 안 봄 (예전).
+        P("park_sign_d_on", 0.0); P("park_sign_h", 0.0)
+        # 12-08 도균: 가로선 후보(/lane/white_line_cands, white_line_dist)는 주차 모드가 켜진 뒤에만 냄
+        #   (출발 앞 횡단보도 줄을 칸 앞 가로선으로 잘못 씀 -> 칸이 2 m 가깝게 잡힘). false = 예전처럼 늘 냄.
+        P("park_cands_after_mode", False)
         from .park_lane import ParkSwitch
         g0 = lambda n: self.get_parameter(n).value
         self.park_sw = ParkSwitch(g0("park_trigger"), g0("park_sign_conf"), g0("park_sign_n"), g0("park_width_min"), g0("park_width_n"))
@@ -162,6 +168,8 @@ class LanePointsNode(Node):
             self.create_subscription(Float32MultiArray, "/det/boxes", self.on_det, 10)
             if not g0("white_line_pub"):
                 self.get_logger().error("park_switch: 선 모델이 안 돎 (white_line_pub false) -> 주차 모드가 켜져도 area 그대로 씀")
+            self.get_logger().info(f"(안내) 주차 모드 기능 준비: 실제로 켜지면 '주차 모드 켜짐' 줄이 따로 나옴. 표지판 거리 <= {g0('park_sign_d_on')} m (0 = 안 봄), "
+                                   f"가로선 후보는 주차 모드 뒤에만: {g0('park_cands_after_mode')}")
             self.get_logger().info(f"주차 모드 전환 켬: {g0('park_trigger')} (표지판 {g0('park_sign_class')} 점수 {g0('park_sign_conf')} x{g0('park_sign_n')}, "
                                    f"area 폭 > {g0('park_width_min')} x{g0('park_width_n')})")
 
@@ -194,7 +202,9 @@ class LanePointsNode(Node):
     def on_det(self, m):
         from .park_lane import sign_conf_from_det
         was = self.park_sw.on
-        self.park_sw.on_sign(sign_conf_from_det(list(m.data), self.park_cls))
+        g = lambda n: self.get_parameter(n).value
+        self.park_sw.on_sign(sign_conf_from_det(list(m.data), self.park_cls, float(g("park_sign_d_on")),
+                                                self.veh.cam_x, self.veh.cam_h, float(g("park_sign_h"))))
         if self.park_sw.on and not was:
             self.get_logger().info(f"주차 모드 켜짐 ({self.park_sw.why}): 이제 왼쪽 노란 선 기준")
 
@@ -225,7 +235,7 @@ class LanePointsNode(Node):
                 _uv, cnt = self.seg.infer(np.ascontiguousarray(rgb), list(g("seg_classes")), roi_row=int(g("seg_roi_row")),
                                           conf=float(g("seg_conf")), up=int(g("seg_up")))
                 self.pub_n.publish(Float32(data=float(sum(x for x in cnt.values() if np.isscalar(x)))))
-                if "boxes" in cnt:
+                if "boxes" in cnt and not (g("park_switch") and g("park_cands_after_mode") and not self.park_sw.on):
                     self.white_line(cnt)
             park_on = bool(g("park_switch")) and self.park_sw.on and _uv is not None
             if park_on:   # 12-08 주차 모드: area 안 돌림. 선 모델 점 -> 왼쪽 노란 선 + 가상 오른쪽 선
