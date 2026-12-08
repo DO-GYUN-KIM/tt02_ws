@@ -1,0 +1,369 @@
+diff --git a/run_snapshot_1207/tt02_ws_song3_src/tt02_lane_follow/test/test_park_lane.py b/run_snapshot_1207/tt02_ws_song3_src/tt02_lane_follow/test/test_park_lane.py
+new file mode 100644
+index 0000000..e23bd33
+--- /dev/null
++++ b/run_snapshot_1207/tt02_ws_song3_src/tt02_lane_follow/test/test_park_lane.py
+@@ -0,0 +1,51 @@
++"""12-08 주차 모드 (park_lane.py) 시험: ROS 없이 pytest"""
++import math
++import numpy as np
++from tt02_lane_follow.park_lane import ParkSwitch, left_line_lane, sign_conf_from_det
++
++
++def test_switch_sign_needs_n_in_a_row():
++    s = ParkSwitch("sign_or_width", sign_conf=0.5, sign_n=3)
++    assert not s.on_sign(0.9) and not s.on_sign(0.9)
++    assert not s.on_sign(0.2)            # 끊기면 처음부터
++    s.on_sign(0.9); s.on_sign(0.9)
++    assert s.on_sign(0.9) and "sign" in s.why
++    assert s.on_sign(0.0)                # 한 번 켜지면 유지
++
++
++def test_switch_width():
++    s = ParkSwitch("width", width_min=0.6, width_n=3)
++    for w in (0.48, 0.5, float("nan"), 0.65, 0.7):
++        assert not s.on_width(w)
++    assert s.on_width(0.9)
++    s2 = ParkSwitch("sign"); [s2.on_width(1.0) for _ in range(5)]
++    assert not s2.on                     # sign 만일 때 폭은 무시
++
++
++def test_sign_conf_from_det():
++    d = [12.3, 2, 11, 0.8, 1, 0, 0, 0, 0, 0, 2, 0.91, 3, 0.4, 0, 0, 0, 0]
++    assert abs(sign_conf_from_det(d, 2) - 0.91) < 1e-6
++    assert sign_conf_from_det(d, 5) == 0.0 and sign_conf_from_det([], 2) == 0.0
++
++
++def test_left_line_picks_near_left_line_and_ignores_slots():
++    rng = np.random.default_rng(0)
++    x = rng.uniform(0.35, 1.6, 200)
++    left = np.c_[x, 0.25 + 0.03 * x + rng.normal(0, 0.005, 200)]           # 왼쪽 노란 선 (약 1.7°)
++    far = np.c_[x, 0.77 + rng.normal(0, 0.005, 200)]                       # 옆 차로 노란 선
++    slot = np.c_[rng.uniform(0.4, 1.5, 100), rng.uniform(-0.6, -0.2, 100)]  # 오른쪽 칸 선
++    P = np.r_[left, far, slot]
++    pts, coef, info = left_line_lane(P[:, 0], P[:, 1], None, w_line=0.52)
++    assert pts is not None
++    assert abs(coef[0] - 0.25) < 0.01 and abs(info["psi_deg"] - math.degrees(math.atan(0.03))) < 0.5
++    assert abs(info["centre"] - (0.25 - 0.26)) < 0.01
++    R = pts[len(pts) // 2:]
++    assert np.all(np.abs(R[:, 1] - (0.25 + 0.03 * R[:, 0] - 0.52)) < 0.02)   # 가상 오른쪽 선 = 0.52 m 오른쪽
++
++
++def test_left_line_gate_and_missing():
++    x = np.linspace(0.4, 1.5, 60)
++    pts, coef, info = left_line_lane(x, np.full(60, 0.45), prev=[0.25, 0.0, 0.0], gate=0.10)
++    assert pts is None                    # 지난 선에서 20 cm 튄 점은 버림
++    pts, coef, info = left_line_lane(np.array([0.5, 0.6]), np.array([0.25, 0.25]))
++    assert pts is None and info["reason"] == "few"
+diff --git a/run_snapshot_1207/tt02_ws_song3_src/tt02_lane_follow/tt02_lane_follow/lane_follow_node.py b/run_snapshot_1207/tt02_ws_song3_src/tt02_lane_follow/tt02_lane_follow/lane_follow_node.py
+index 0788a1a..6093b38 100644
+--- a/run_snapshot_1207/tt02_ws_song3_src/tt02_lane_follow/tt02_lane_follow/lane_follow_node.py
++++ b/run_snapshot_1207/tt02_ws_song3_src/tt02_lane_follow/tt02_lane_follow/lane_follow_node.py
+@@ -100,6 +100,11 @@ class LaneFollowNode(Node):
+             self.F.est = self.make_perline()
+         self.cstat = {}; self.c_ms = 0.0; self.c_mode = ""; self.t_stat = 0.0
+         self.pub_c = self.create_publisher(Float32MultiArray, "/lane_follow/corner", 10)
++        # 12-08 주차 모드 (lane_points /lane/park_mode = 1): 차로 가운데에서 park_lat_offset 만큼 더 옆으로 (+ 왼쪽).
++        #   /lane_follow/debug 의 e0 (주차 노드가 칸 위치 계산에 씀) 는 그대로 차로 가운데. 기본 0 = 예전 그대로.
++        P("park_lat_offset", 0.0)
++        self.park_mode = False
++        self.create_subscription(Float32, "/lane/park_mode", self.on_park_mode, 10)
+         self.spd = EncoderSpeed(V.enc_m_per_count, 0.1)
+         self.v_meas = 0.0
+         self.t_last_pts = 0.0
+@@ -141,7 +146,7 @@ class LaneFollowNode(Node):
+         if m != self.c_mode:
+             self.get_logger().info(f"corner_mode = {m} (center 가운데 / inside B / inner F d_in {g('d_in')})")
+             self.c_mode = m; self.cstat = {}
+-        off = float(g("lat_offset"))
++        off = float(g("lat_offset")) + (float(g("park_lat_offset")) if self.park_mode else 0.0)   # 12-08 주차 모드 옆 이동
+         if off != 0.0:                    # 차로 가운데 곡선을 옆으로 평행 이동 (차 기준 옆 위치 e0 에 더함, psi 는 그대로)
+             lp = np.array(lp, float).copy(); lp[0] += off / max(math.cos(lp[1]), 0.5)
+         if m == "center":
+@@ -164,6 +169,12 @@ class LaneFollowNode(Node):
+             self.get_logger().info(f"F: 코너 장면 {cs}, 안쪽 선 씀 {ins} ({100.0 * ins / max(cs, 1):.0f}%), 이번 {self.c_ms:.1f} ms")
+         return out
+ 
++    def on_park_mode(self, m):
++        on = m.data > 0.5
++        if on and not self.park_mode:
++            self.get_logger().info(f"주차 모드: 차로 가운데에서 {self.get_parameter('park_lat_offset').value:+.3f} m 옆으로")
++        self.park_mode = on
++
+     def now(self):
+         return self.get_clock().now().nanoseconds * 1e-9
+ 
+diff --git a/run_snapshot_1207/tt02_ws_song3_src/tt02_lane_follow/tt02_lane_follow/lane_points_node.py b/run_snapshot_1207/tt02_ws_song3_src/tt02_lane_follow/tt02_lane_follow/lane_points_node.py
+index 10c453f..7c5651e 100644
+--- a/run_snapshot_1207/tt02_ws_song3_src/tt02_lane_follow/tt02_lane_follow/lane_points_node.py
++++ b/run_snapshot_1207/tt02_ws_song3_src/tt02_lane_follow/tt02_lane_follow/lane_points_node.py
+@@ -141,6 +141,29 @@ class LanePointsNode(Node):
+         P("debug_image", True); P("debug_every", 3); P("debug_jpeg_q", 60)
+         self.pub_dbg = self.create_publisher(CompressedImage, "/lane/debug/compressed", 1)
+         self.pub_par = self.create_publisher(Float32, "/lane/area_par", 10)   # 좌우 곡선 거리 흔들림 [m] (nan = 한쪽만)
++        # 12-08 주차 모드 (park_lane.py, 도균 결정): 주차 표지판(YOLO /det/boxes) 또는 area 폭으로 한 번 켜지면 끝까지,
++        #   그 뒤로 주행 점 = 선 모델의 왼쪽 노란 선 + 선 간격만큼 오른쪽 가상 선 (area 는 주차 칸을 영역으로 잡아서 안 씀).
++        #   기본 false = 예전 동작 그대로. park.yaml 이 주차 시험 때만 켬. 선 모델이 돌아야 함 (white_line_pub: true).
++        P("park_switch", False)
++        P("park_trigger", "sign_or_width")      # sign / width / sign_or_width
++        P("park_sign_class", "parking"); P("det_class_names", ['slow_down', 'no_speed_limit', 'parking', 'fork_a', 'fork_b',
++              'light_stop', 'light_go', 'road_slow', 'road_crosswalk', 'road_a', 'road_b', 'box', 'cone'])   # box_det_node NAMES_V8C 순서
++        P("park_sign_conf", 0.5); P("park_sign_n", 3)       # 12-07 녹화 2개: 칸 3.7 m 앞부터 점수 0.83~0.96 (det_v7·v8c 같음)
++        P("park_width_min", 0.60); P("park_width_n", 3)     # 12-07 녹화 2개: 직선 0.45~0.52, 칸 시작에서 0.57~1.04
++        P("park_w_line", 0.52)                              # 선 가운데 사이 [m] = lane_test.yaml lane_width 와 같은 값
++        from .park_lane import ParkSwitch
++        g0 = lambda n: self.get_parameter(n).value
++        self.park_sw = ParkSwitch(g0("park_trigger"), g0("park_sign_conf"), g0("park_sign_n"), g0("park_width_min"), g0("park_width_n"))
++        self.park_prev = None
++        self.pub_pm = self.create_publisher(Float32, "/lane/park_mode", 10)   # 0 = area, 1 = 주차 모드 (왼쪽 노란 선). lane_follow 가 받음
++        if g0("park_switch"):
++            names = list(g0("det_class_names"))
++            self.park_cls = names.index(g0("park_sign_class")) if g0("park_sign_class") in names else -1
++            self.create_subscription(Float32MultiArray, "/det/boxes", self.on_det, 10)
++            if not g0("white_line_pub"):
++                self.get_logger().error("park_switch: 선 모델이 안 돎 (white_line_pub false) -> 주차 모드가 켜져도 area 그대로 씀")
++            self.get_logger().info(f"주차 모드 전환 켬: {g0('park_trigger')} (표지판 {g0('park_sign_class')} 점수 {g0('park_sign_conf')} x{g0('park_sign_n')}, "
++                                   f"area 폭 > {g0('park_width_min')} x{g0('park_width_n')})")
+ 
+     def on_info(self, m):
+         if self.K is None:
+@@ -168,6 +191,13 @@ class LanePointsNode(Node):
+                 m |= (cv2.resize(mk, (img.shape[1], img.shape[0])) > 0.5).astype(np.uint8)
+         return m
+ 
++    def on_det(self, m):
++        from .park_lane import sign_conf_from_det
++        was = self.park_sw.on
++        self.park_sw.on_sign(sign_conf_from_det(list(m.data), self.park_cls))
++        if self.park_sw.on and not was:
++            self.get_logger().info(f"주차 모드 켜짐 ({self.park_sw.why}): 이제 왼쪽 노란 선 기준")
++
+     def on_img(self, msg):
+         if self.K is None:
+             return
+@@ -190,13 +220,23 @@ class LanePointsNode(Node):
+             #   선 모델 엔진은 주차의 흰 정지선 상자(white_line_pub: true, park.yaml)가 필요할 때만 돌림. 되돌리기: .bak_1204_areaonly
+             u = v = np.zeros(0)
+             dbg = dict(am=None, eu=None, ev=None, use=None, wd=float("nan"))
++            _uv = None
+             if g("white_line_pub"):
+                 _uv, cnt = self.seg.infer(np.ascontiguousarray(rgb), list(g("seg_classes")), roi_row=int(g("seg_roi_row")),
+                                           conf=float(g("seg_conf")), up=int(g("seg_up")))
+                 self.pub_n.publish(Float32(data=float(sum(x for x in cnt.values() if np.isscalar(x)))))
+                 if "boxes" in cnt:
+                     self.white_line(cnt)
+-            if self.area is None:
++            park_on = bool(g("park_switch")) and self.park_sw.on and _uv is not None
++            if park_on:   # 12-08 주차 모드: area 안 돌림. 선 모델 점 -> 왼쪽 노란 선 + 가상 오른쪽 선
++                from .park_lane import left_line_lane
++                pu, pv = _uv
++                PX, PY = self.undist_ground(pu, pv)
++                q, coef, pinfo = left_line_lane(PX, PY, self.park_prev, w_line=float(g("park_w_line")))
++                self.park_prev = coef   # 못 찾으면 None -> 다음 장은 거름 없이 다시 찾음
++                G = (q[:, 0], q[:, 1]) if q is not None else (np.zeros(0), np.zeros(0))
++                dbg.update(park=pinfo)
++            elif self.area is None:
+                 self.get_logger().error("area 엔진이 없음 -> 차선 점 없음 (속도 0). lane_source: area 와 area_engine 확인",
+                                         throttle_duration_sec=2.0)
+             else:
+@@ -222,6 +262,10 @@ class LanePointsNode(Node):
+                     self.pub_par.publish(Float32(data=finfo["par"]))
+                     dbg.update(fit=finfo, G=G)
+                 self.pub_aw.publish(Float32(data=wd))
++                if g("park_switch") and not self.park_sw.on:
++                    self.park_sw.on_width(wd)
++                    if self.park_sw.on:
++                        self.get_logger().info(f"주차 모드 켜짐 ({self.park_sw.why}): 다음 장부터 왼쪽 노란 선 기준")
+                 self.pub_src.publish(Float32(data=1.0 if len(eu) else 0.0))   # 1 = area 점 있음 (이제 line 대체 없음)
+             if len(u) > nmax:
+                 idx = np.linspace(0, len(u) - 1, nmax).astype(int); u, v = u[idx], v[idx]
+@@ -234,6 +278,8 @@ class LanePointsNode(Node):
+             v, u = np.nonzero(m)
+             if len(u) > nmax:
+                 idx = np.linspace(0, len(u) - 1, nmax).astype(int); u, v = u[idx], v[idx]
++        if self.get_parameter("park_switch").value:
++            self.pub_pm.publish(Float32(data=1.0 if self.park_sw.on else 0.0))
+         X, Y = (np.asarray(G[0], float), np.asarray(G[1], float)) if G is not None else self.ground(u.astype(float), v.astype(float))
+         g = lambda n: float(self.get_parameter(n).value)
+         ok = np.isfinite(X) & (X - self.veh.cam_x <= g("x_max")) & (np.abs(Y) <= g("y_max"))
+@@ -278,7 +324,10 @@ class LanePointsNode(Node):
+         y0 = int(g("seg_roi_row")); cv2.line(bgr, (0, y0), (W - 1, y0), (255, 120, 0), 1)
+         fi = dbg.get("fit")
+         ftxt = "edges raw" if fi is None else " ".join(f"{sd}:" + ("--" if fi[sd] is None else (f"line{fi['n'+sd]}" if fi[sd][0] == "line" else f"R{fi[sd][1][2]:.2f}m/{fi['n'+sd]}")) for sd in ("L", "R")) + f" w={fi['wd']:.2f}m" + (f" L-in{g('area_lshift')*100:.0f}cm" if fi.get("lshift") else "") + f" par={fi['par']*100:.0f}cm" + (f" Ldrop:{fi['ldrop']}" if fi.get("ldrop") else "")
+-        txt = [f"AREA only  {ftxt}",
++        pk = dbg.get("park")
++        if pk is not None:   # 12-08 주차 모드
++            ftxt = f"PARK left line n={pk.get('n_left', 0)} " + (f"centre {pk['centre']:+.2f}m psi {pk['psi_deg']:+.0f}deg" if "centre" in pk else pk.get("reason", ""))
++        txt = [f"{'PARK' if pk is not None else 'AREA only'}  {ftxt}",
+                f"pts={n_used} proc={ms:.0f}ms"]
+         for i, t in enumerate(txt):
+             cv2.putText(bgr, t, (6, 20 + 20 * i), cv2.FONT_HERSHEY_SIMPLEX, 0.55, (0, 0, 0), 3, cv2.LINE_AA)
+diff --git a/run_snapshot_1207/tt02_ws_song3_src/tt02_lane_follow/tt02_lane_follow/park_lane.py b/run_snapshot_1207/tt02_ws_song3_src/tt02_lane_follow/tt02_lane_follow/park_lane.py
+new file mode 100644
+index 0000000..c2480cb
+--- /dev/null
++++ b/run_snapshot_1207/tt02_ws_song3_src/tt02_lane_follow/tt02_lane_follow/park_lane.py
+@@ -0,0 +1,101 @@
++"""주차 구간 차선 (12-08, 도균 결정): 주차 표지판(YOLO) 또는 area 폭으로 '주차 모드'로 바꾸고, 그 뒤로는
++선 모델의 왼쪽 노란 선만 믿어 차로를 만든다.
++
++왜 (12-07 녹화 142824 42.75 s, 142957 103.75 s, 결과 park_song3_1208/결과_주차_song3_1208.md):
++  - area 모델은 주차 칸을 주행 영역으로 잡음 -> 폭 0.48 -> 0.9~1.04 m, 차로 방향 +22~36° 틀어짐.
++  - 칸이 시작되는 곳에서 오른쪽 노란 선이 끝남 -> 선 모델 + perline 도 '왼쪽만' 모드에서 가운데 +0.10~0.17 m 틀어짐.
++  - 왼쪽 노란 선 자체는 끝까지 안정 (가운데 +0.01~0.05 m, 0~10°).
++그래서 주차 모드에서는 왼쪽 노란 선 점 + 그 선을 선 간격(w_line)만큼 오른쪽으로 옮긴 '가상 오른쪽 선' 점을 낸다.
++lane_follow(perline)는 바꾸지 않아도 두 선을 보고 가운데 = 왼쪽 선 - w_line/2 를 만든다.
++
++이 파일은 ROS 없이 시험할 수 있게 순수 numpy 만 쓴다.
++"""
++import math
++import numpy as np
++
++
++class ParkSwitch:
++    """주차 모드 전환 (한 번 켜지면 끝까지 유지 = latch).
++    trigger: sign = 주차 표지판 / width = area 폭 / sign_or_width = 둘 중 먼저 오는 것"""
++
++    def __init__(self, trigger="sign_or_width", sign_conf=0.5, sign_n=3, width_min=0.60, width_n=3):
++        self.trigger = trigger
++        self.sign_conf = float(sign_conf); self.sign_n = int(sign_n)
++        self.width_min = float(width_min); self.width_n = int(width_n)
++        self.k_sign = 0; self.k_w = 0
++        self.on = False; self.why = ""
++
++    def on_sign(self, conf_max):
++        """검출 메시지 한 번마다: 주차 표지판의 가장 높은 점수 (없으면 0)"""
++        if self.on or self.trigger not in ("sign", "sign_or_width"):
++            return self.on
++        self.k_sign = self.k_sign + 1 if conf_max >= self.sign_conf else 0
++        if self.k_sign >= self.sign_n:
++            self.on = True; self.why = f"sign conf>={self.sign_conf} x{self.sign_n}"
++        return self.on
++
++    def on_width(self, w):
++        """area 영상 한 장마다: 앞 0.45~0.95 m 영역 폭 [m] (nan = 못 잼)"""
++        if self.on or self.trigger not in ("width", "sign_or_width"):
++            return self.on
++        self.k_w = self.k_w + 1 if (w is not None and np.isfinite(w) and w > self.width_min) else 0
++        if self.k_w >= self.width_n:
++            self.on = True; self.why = f"area width>{self.width_min} x{self.width_n}"
++        return self.on
++
++
++def sign_conf_from_det(data, cls_id):
++    """box_det_node /det/boxes [t_img, n, (cls, conf, X, Y, u1, v1, u2, v2) x n] -> 그 클래스 최고 점수"""
++    if data is None or len(data) < 2:
++        return 0.0
++    n = int(data[1]); best = 0.0
++    for i in range(n):
++        b = data[2 + 8 * i: 10 + 8 * i]
++        if len(b) == 8 and int(round(b[0])) == cls_id:
++            best = max(best, float(b[1]))
++    return best
++
++
++def left_line_lane(X, Y, prev=None, w_line=0.52, x_rng=(0.35, 1.60), y_rng=(0.02, 0.70), bin_dx=0.10,
++                   band=0.05, gate=0.10, min_pts=12, n_out=40):
++    """선 모델 바닥 점 (X 앞, Y 왼쪽, 뒷축 기준) -> 왼쪽 노란 선 + 가상 오른쪽 선 점.
++    왼쪽 선 고르기: X 칸(bin_dx)마다 왼쪽 띠(y_rng) 안에서 차에 가장 가까운 점(최소 Y) 주변 band 안의 점.
++      (그 바깥 +0.5 m 쯤의 옆 차로 노란 선, 오른쪽 칸 선(Y<0)은 빠짐)
++    prev (지난번 맞춘 [a, b, c]) 가 있으면 그 곡선에서 gate 넘게 벗어난 점은 버림 (급점프 막기).
++    반환: (pts (N,2) 또는 None, coef [a,b,c] 또는 None, info dict)"""
++    X = np.asarray(X, float); Y = np.asarray(Y, float)
++    ok = np.isfinite(X) & np.isfinite(Y) & (X >= x_rng[0]) & (X <= x_rng[1]) & (Y >= y_rng[0]) & (Y <= y_rng[1])
++    X, Y = X[ok], Y[ok]
++    info = dict(n_in=int(ok.sum()), n_left=0, reason="")
++    if prev is not None:
++        a, b, c = prev
++        near = np.abs(Y - (a + b * X + c * X * X)) < gate
++        X, Y = X[near], Y[near]
++    if len(X) < min_pts:
++        info["reason"] = "few"; return None, None, info
++    keep = np.zeros(len(X), bool)
++    edges = np.arange(x_rng[0], x_rng[1] + bin_dx, bin_dx)
++    for lo in edges[:-1]:
++        m = (X >= lo) & (X < lo + bin_dx)
++        if m.any():
++            keep |= m & (Y <= Y[m].min() + band)
++    Xl, Yl = X[keep], Y[keep]
++    info["n_left"] = int(len(Xl))
++    if len(Xl) < min_pts or np.ptp(Xl) < 0.25:
++        info["reason"] = "short"; return None, None, info
++    deg = 2 if np.ptp(Xl) >= 0.6 else 1
++    co = np.polyfit(Xl, Yl, deg)
++    for _ in range(2):                                  # 한 번 더: 곡선에서 3 cm 넘게 먼 점 빼고 다시
++        r = np.abs(Yl - np.polyval(co, Xl)); k = r < 0.03
++        if k.sum() < min_pts:
++            break
++        Xl, Yl = Xl[k], Yl[k]; co = np.polyfit(Xl, Yl, deg)
++    coef = [float(co[-1]), float(co[-2]), float(co[0]) if deg == 2 else 0.0]
++    a, b, c = coef
++    xs = np.linspace(max(x_rng[0], Xl.min()), min(x_rng[1], Xl.max()), n_out)
++    yl = a + b * xs + c * xs * xs
++    th = np.arctan(b + 2 * c * xs)                      # 선 방향
++    xr = xs + w_line * np.sin(th); yr = yl - w_line * np.cos(th)   # 선에 수직으로 오른쪽 w_line
++    pts = np.r_[np.c_[xs, yl], np.c_[xr, yr]]
++    info.update(a=a, psi_deg=math.degrees(math.atan(b)), centre=a - w_line / 2)
++    return pts, coef, info
+diff --git a/run_snapshot_1207/tt02_ws_song3_src/tt02_mission_test/config/park.yaml b/run_snapshot_1207/tt02_ws_song3_src/tt02_mission_test/config/park.yaml
+index a64850c..3de01df 100644
+--- a/run_snapshot_1207/tt02_ws_song3_src/tt02_mission_test/config/park.yaml
++++ b/run_snapshot_1207/tt02_ws_song3_src/tt02_mission_test/config/park.yaml
+@@ -68,6 +68,22 @@ lane_points:
+     white_line_class: 2      # lane_seg_v4: 0 lane_yellow / 1 lane_white_dashed / 2 stop_line
+     white_line_conf: 0.4     # [가정]
+     entry_line_pub: false    # 12-04: 입구선은 entry_line 노드가 따로 냄 (여기서 계산하면 차선 21.8 Hz [측정])
++    # 12-08 주차 모드 (도균 결정): 주차 표지판(YOLO) 또는 area 폭 > 0.6 m 이면 그 뒤로 area 대신 선 모델 왼쪽 노란 선 기준.
++    #   area 는 주차 칸을 주행 영역으로 잡음 (12-07 녹화 2개: 폭 0.48 -> 0.9~1.04 m, 방향 +22~36°).
++    #   되돌리기: park_switch: false (예전 = 끝까지 area)
++    park_switch: true
++    park_trigger: sign_or_width
++    park_sign_conf: 0.5      # 12-07 녹화 2개: 칸 3.7 m 앞부터 1.2 m 앞까지 점수 0.83~0.96, 모든 장면 검출
++    park_sign_n: 3           # 연속 3번 (box_det 15 Hz -> 0.2 s)
++    park_width_min: 0.60     # 표지판을 놓쳤을 때 대신. 직선 0.45~0.52 m, 칸 시작 0.57~1.04 m. 코너도 0.6 을 넘으므로 주차 시험(칸 2~3 m 앞 출발)에서만 씀
++    park_width_n: 3
++
++# 12-08 주차 모드일 때 옆으로 붙기 (도균: 왼쪽 노란 선에서 8 cm 띄워 붙어 가기)
++#   차로 안쪽 폭 0.50 [도면], 차 폭 0.2086 [CAD] -> 차 가운데 = 차로 가운데 + (0.25 - 0.08 - 0.1043) = +0.066 (+ 왼쪽)
++#   주차 기하 계산 (parking_1204 식, 전진 한 번 꺾기): 칸 다 들어갈 확률 83 -> 90 %, 대신 차로 선 넘을 확률 0 -> 1.3 % (오차 2배면 1.5 -> 13.5 %)
++lane_follow:
++  ros__parameters:
++    park_lat_offset: 0.066
+ 
+ # 칸 입구선 노드 (mission:=park 일 때 launch 가 켬)
+ entry_line:
+diff --git a/run_snapshot_1207/tt02_ws_song3_src/tt02_mission_test/launch/mission_test.launch.py b/run_snapshot_1207/tt02_ws_song3_src/tt02_mission_test/launch/mission_test.launch.py
+index 516cacb..68f1a8a 100644
+--- a/run_snapshot_1207/tt02_ws_song3_src/tt02_mission_test/launch/mission_test.launch.py
++++ b/run_snapshot_1207/tt02_ws_song3_src/tt02_mission_test/launch/mission_test.launch.py
+@@ -42,8 +42,8 @@ def setup(context):
+     # veh 가 먼저면 yaml 의 enable: false 가 launch 의 {"enable": run} 을 덮어씀 -> run 인데 속도 0 (lane_run_1204_152709)
+     nodes = [
+         Node(package="tt02_lane_follow", executable="lane_points_node", name="lane_points", parameters=lp_params, **down),
+-        Node(package="tt02_lane_follow", executable="lane_follow_node", name="lane_follow",
+-             parameters=[lane_cfg, veh, {"enable": run}] + lf_extra + rep, remappings=raw, **down),
++        Node(package="tt02_lane_follow", executable="lane_follow_node", name="lane_follow",   # 12-08 주차: park.yaml lane_follow(park_lat_offset)
++             parameters=[lane_cfg] + ([mcfg] if mission == "park" else []) + [veh, {"enable": run}] + lf_extra + rep, remappings=raw, **down),
+         Node(package="tt02_mission_test", executable="avoid_node" if mission == "avoid" else "park_run_node",
+              name="avoid" if mission == "avoid" else "park", parameters=[mcfg, veh, {"enable": run}] + m_extra + rep, **down),
+         Node(package="tt02_mission_test", executable="lidar_odom_node", name="lidar_odom",     # 12-03 LiDAR 위치
+@@ -53,6 +53,10 @@ def setup(context):
+         d_extra = [{"engine": a("det_engine")}] if a("det_engine") else []
+         nodes.append(Node(package="tt02_mission_test", executable="box_det_node", name="box_det",
+                           parameters=[veh, mcfg] + d_extra, **down))
++    if mission == "park" and a("det") == "true":   # 12-08: 주차 표지판 -> 주차 모드 (park.yaml lane_points park_switch). 설정은 avoid.yaml box_det 그대로
++        d_extra = [{"engine": a("det_engine")}] if a("det_engine") else []
++        nodes.append(Node(package="tt02_mission_test", executable="box_det_node", name="box_det",
++                          parameters=[veh, os.path.join(share, "config", "avoid.yaml")] + d_extra, **down))
+     if mission == "park":   # 12-04: 칸 입구선은 따로 (lane_points 안에서 하면 차선 Hz 가 떨어짐)
+         nodes.append(Node(package="tt02_lane_follow", executable="entry_line_node", name="entry_line",
+                           parameters=[veh, lane_cfg, mcfg] + rep, **down))
+@@ -80,7 +84,7 @@ def generate_launch_description():
+         DeclareLaunchArgument("corner", default_value=""),       # inner / inside / center (비우면 yaml)
+         DeclareLaunchArgument("heading", default_value=""),      # true / false = 회피 방향 격자 sl3 (비우면 yaml)
+         DeclareLaunchArgument("lane_source", default_value=""),  # line / area / hybrid (비우면 yaml)
+-        DeclareLaunchArgument("det", default_value="true"),      # 12-08: avoid 때 YOLO 검출 노드 켜기
++        DeclareLaunchArgument("det", default_value="true"),      # 12-08: avoid·park 때 YOLO 검출 노드 켜기
+         DeclareLaunchArgument("det_engine", default_value=""),   # 비우면 avoid.yaml box_det.engine
+         OpaqueFunction(function=setup),
+     ])

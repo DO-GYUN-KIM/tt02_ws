@@ -100,6 +100,11 @@ class LaneFollowNode(Node):
             self.F.est = self.make_perline()
         self.cstat = {}; self.c_ms = 0.0; self.c_mode = ""; self.t_stat = 0.0
         self.pub_c = self.create_publisher(Float32MultiArray, "/lane_follow/corner", 10)
+        # 12-08 주차 모드 (lane_points /lane/park_mode = 1): 차로 가운데에서 park_lat_offset 만큼 더 옆으로 (+ 왼쪽).
+        #   /lane_follow/debug 의 e0 (주차 노드가 칸 위치 계산에 씀) 는 그대로 차로 가운데. 기본 0 = 예전 그대로.
+        P("park_lat_offset", 0.0)
+        self.park_mode = False
+        self.create_subscription(Float32, "/lane/park_mode", self.on_park_mode, 10)
         self.spd = EncoderSpeed(V.enc_m_per_count, 0.1)
         self.v_meas = 0.0
         self.t_last_pts = 0.0
@@ -141,7 +146,7 @@ class LaneFollowNode(Node):
         if m != self.c_mode:
             self.get_logger().info(f"corner_mode = {m} (center 가운데 / inside B / inner F d_in {g('d_in')})")
             self.c_mode = m; self.cstat = {}
-        off = float(g("lat_offset"))
+        off = float(g("lat_offset")) + (float(g("park_lat_offset")) if self.park_mode else 0.0)   # 12-08 주차 모드 옆 이동
         if off != 0.0:                    # 차로 가운데 곡선을 옆으로 평행 이동 (차 기준 옆 위치 e0 에 더함, psi 는 그대로)
             lp = np.array(lp, float).copy(); lp[0] += off / max(math.cos(lp[1]), 0.5)
         if m == "center":
@@ -163,6 +168,12 @@ class LaneFollowNode(Node):
             self.t_stat = time.time()
             self.get_logger().info(f"F: 코너 장면 {cs}, 안쪽 선 씀 {ins} ({100.0 * ins / max(cs, 1):.0f}%), 이번 {self.c_ms:.1f} ms")
         return out
+
+    def on_park_mode(self, m):
+        on = m.data > 0.5
+        if on and not self.park_mode:
+            self.get_logger().info(f"주차 모드: 차로 가운데에서 {self.get_parameter('park_lat_offset').value:+.3f} m 옆으로")
+        self.park_mode = on
 
     def now(self):
         return self.get_clock().now().nanoseconds * 1e-9

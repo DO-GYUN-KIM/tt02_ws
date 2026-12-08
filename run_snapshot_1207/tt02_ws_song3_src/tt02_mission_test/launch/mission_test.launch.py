@@ -42,8 +42,8 @@ def setup(context):
     # veh 가 먼저면 yaml 의 enable: false 가 launch 의 {"enable": run} 을 덮어씀 -> run 인데 속도 0 (lane_run_1204_152709)
     nodes = [
         Node(package="tt02_lane_follow", executable="lane_points_node", name="lane_points", parameters=lp_params, **down),
-        Node(package="tt02_lane_follow", executable="lane_follow_node", name="lane_follow",
-             parameters=[lane_cfg, veh, {"enable": run}] + lf_extra + rep, remappings=raw, **down),
+        Node(package="tt02_lane_follow", executable="lane_follow_node", name="lane_follow",   # 12-08 주차: park.yaml lane_follow(park_lat_offset)
+             parameters=[lane_cfg] + ([mcfg] if mission == "park" else []) + [veh, {"enable": run}] + lf_extra + rep, remappings=raw, **down),
         Node(package="tt02_mission_test", executable="avoid_node" if mission == "avoid" else "park_run_node",
              name="avoid" if mission == "avoid" else "park", parameters=[mcfg, veh, {"enable": run}] + m_extra + rep, **down),
         Node(package="tt02_mission_test", executable="lidar_odom_node", name="lidar_odom",     # 12-03 LiDAR 위치
@@ -53,6 +53,10 @@ def setup(context):
         d_extra = [{"engine": a("det_engine")}] if a("det_engine") else []
         nodes.append(Node(package="tt02_mission_test", executable="box_det_node", name="box_det",
                           parameters=[veh, mcfg] + d_extra, **down))
+    if mission == "park" and a("det") == "true":   # 12-08: 주차 표지판 -> 주차 모드 (park.yaml lane_points park_switch). 설정은 avoid.yaml box_det 그대로
+        d_extra = [{"engine": a("det_engine")}] if a("det_engine") else []
+        nodes.append(Node(package="tt02_mission_test", executable="box_det_node", name="box_det",
+                          parameters=[veh, os.path.join(share, "config", "avoid.yaml")] + d_extra, **down))
     if mission == "park":   # 12-04: 칸 입구선은 따로 (lane_points 안에서 하면 차선 Hz 가 떨어짐)
         nodes.append(Node(package="tt02_lane_follow", executable="entry_line_node", name="entry_line",
                           parameters=[veh, lane_cfg, mcfg] + rep, **down))
@@ -80,7 +84,7 @@ def generate_launch_description():
         DeclareLaunchArgument("corner", default_value=""),       # inner / inside / center (비우면 yaml)
         DeclareLaunchArgument("heading", default_value=""),      # true / false = 회피 방향 격자 sl3 (비우면 yaml)
         DeclareLaunchArgument("lane_source", default_value=""),  # line / area / hybrid (비우면 yaml)
-        DeclareLaunchArgument("det", default_value="true"),      # 12-08: avoid 때 YOLO 검출 노드 켜기
+        DeclareLaunchArgument("det", default_value="true"),      # 12-08: avoid·park 때 YOLO 검출 노드 켜기
         DeclareLaunchArgument("det_engine", default_value=""),   # 비우면 avoid.yaml box_det.engine
         OpaqueFunction(function=setup),
     ])

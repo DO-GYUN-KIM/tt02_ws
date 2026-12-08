@@ -141,6 +141,29 @@ class LanePointsNode(Node):
         P("debug_image", True); P("debug_every", 3); P("debug_jpeg_q", 60)
         self.pub_dbg = self.create_publisher(CompressedImage, "/lane/debug/compressed", 1)
         self.pub_par = self.create_publisher(Float32, "/lane/area_par", 10)   # 좌우 곡선 거리 흔들림 [m] (nan = 한쪽만)
+        # 12-08 주차 모드 (park_lane.py, 도균 결정): 주차 표지판(YOLO /det/boxes) 또는 area 폭으로 한 번 켜지면 끝까지,
+        #   그 뒤로 주행 점 = 선 모델의 왼쪽 노란 선 + 선 간격만큼 오른쪽 가상 선 (area 는 주차 칸을 영역으로 잡아서 안 씀).
+        #   기본 false = 예전 동작 그대로. park.yaml 이 주차 시험 때만 켬. 선 모델이 돌아야 함 (white_line_pub: true).
+        P("park_switch", False)
+        P("park_trigger", "sign_or_width")      # sign / width / sign_or_width
+        P("park_sign_class", "parking"); P("det_class_names", ['slow_down', 'no_speed_limit', 'parking', 'fork_a', 'fork_b',
+              'light_stop', 'light_go', 'road_slow', 'road_crosswalk', 'road_a', 'road_b', 'box', 'cone'])   # box_det_node NAMES_V8C 순서
+        P("park_sign_conf", 0.5); P("park_sign_n", 3)       # 12-07 녹화 2개: 칸 3.7 m 앞부터 점수 0.83~0.96 (det_v7·v8c 같음)
+        P("park_width_min", 0.60); P("park_width_n", 3)     # 12-07 녹화 2개: 직선 0.45~0.52, 칸 시작에서 0.57~1.04
+        P("park_w_line", 0.52)                              # 선 가운데 사이 [m] = lane_test.yaml lane_width 와 같은 값
+        from .park_lane import ParkSwitch
+        g0 = lambda n: self.get_parameter(n).value
+        self.park_sw = ParkSwitch(g0("park_trigger"), g0("park_sign_conf"), g0("park_sign_n"), g0("park_width_min"), g0("park_width_n"))
+        self.park_prev = None
+        self.pub_pm = self.create_publisher(Float32, "/lane/park_mode", 10)   # 0 = area, 1 = 주차 모드 (왼쪽 노란 선). lane_follow 가 받음
+        if g0("park_switch"):
+            names = list(g0("det_class_names"))
+            self.park_cls = names.index(g0("park_sign_class")) if g0("park_sign_class") in names else -1
+            self.create_subscription(Float32MultiArray, "/det/boxes", self.on_det, 10)
+            if not g0("white_line_pub"):
+                self.get_logger().error("park_switch: 선 모델이 안 돎 (white_line_pub false) -> 주차 모드가 켜져도 area 그대로 씀")
+            self.get_logger().info(f"주차 모드 전환 켬: {g0('park_trigger')} (표지판 {g0('park_sign_class')} 점수 {g0('park_sign_conf')} x{g0('park_sign_n')}, "
+                                   f"area 폭 > {g0('park_width_min')} x{g0('park_width_n')})")
 
     def on_info(self, m):
         if self.K is None:
@@ -168,6 +191,13 @@ class LanePointsNode(Node):
                 m |= (cv2.resize(mk, (img.shape[1], img.shape[0])) > 0.5).astype(np.uint8)
         return m
 
+    def on_det(self, m):
+        from .park_lane import sign_conf_from_det
+        was = self.park_sw.on
+        self.park_sw.on_sign(sign_conf_from_det(list(m.data), self.park_cls))
+        if self.park_sw.on and not was:
+            self.get_logger().info(f"주차 모드 켜짐 ({self.park_sw.why}): 이제 왼쪽 노란 선 기준")
+
     def on_img(self, msg):
         if self.K is None:
             return
@@ -190,13 +220,23 @@ class LanePointsNode(Node):
             #   선 모델 엔진은 주차의 흰 정지선 상자(white_line_pub: true, park.yaml)가 필요할 때만 돌림. 되돌리기: .bak_1204_areaonly
             u = v = np.zeros(0)
             dbg = dict(am=None, eu=None, ev=None, use=None, wd=float("nan"))
+            _uv = None
             if g("white_line_pub"):
                 _uv, cnt = self.seg.infer(np.ascontiguousarray(rgb), list(g("seg_classes")), roi_row=int(g("seg_roi_row")),
                                           conf=float(g("seg_conf")), up=int(g("seg_up")))
                 self.pub_n.publish(Float32(data=float(sum(x for x in cnt.values() if np.isscalar(x)))))
                 if "boxes" in cnt:
                     self.white_line(cnt)
-            if self.area is None:
+            park_on = bool(g("park_switch")) and self.park_sw.on and _uv is not None
+            if park_on:   # 12-08 주차 모드: area 안 돌림. 선 모델 점 -> 왼쪽 노란 선 + 가상 오른쪽 선
+                from .park_lane import left_line_lane
+                pu, pv = _uv
+                PX, PY = self.undist_ground(pu, pv)
+                q, coef, pinfo = left_line_lane(PX, PY, self.park_prev, w_line=float(g("park_w_line")))
+                self.park_prev = coef   # 못 찾으면 None -> 다음 장은 거름 없이 다시 찾음
+                G = (q[:, 0], q[:, 1]) if q is not None else (np.zeros(0), np.zeros(0))
+                dbg.update(park=pinfo)
+            elif self.area is None:
                 self.get_logger().error("area 엔진이 없음 -> 차선 점 없음 (속도 0). lane_source: area 와 area_engine 확인",
                                         throttle_duration_sec=2.0)
             else:
@@ -222,6 +262,10 @@ class LanePointsNode(Node):
                     self.pub_par.publish(Float32(data=finfo["par"]))
                     dbg.update(fit=finfo, G=G)
                 self.pub_aw.publish(Float32(data=wd))
+                if g("park_switch") and not self.park_sw.on:
+                    self.park_sw.on_width(wd)
+                    if self.park_sw.on:
+                        self.get_logger().info(f"주차 모드 켜짐 ({self.park_sw.why}): 다음 장부터 왼쪽 노란 선 기준")
                 self.pub_src.publish(Float32(data=1.0 if len(eu) else 0.0))   # 1 = area 점 있음 (이제 line 대체 없음)
             if len(u) > nmax:
                 idx = np.linspace(0, len(u) - 1, nmax).astype(int); u, v = u[idx], v[idx]
@@ -234,6 +278,8 @@ class LanePointsNode(Node):
             v, u = np.nonzero(m)
             if len(u) > nmax:
                 idx = np.linspace(0, len(u) - 1, nmax).astype(int); u, v = u[idx], v[idx]
+        if self.get_parameter("park_switch").value:
+            self.pub_pm.publish(Float32(data=1.0 if self.park_sw.on else 0.0))
         X, Y = (np.asarray(G[0], float), np.asarray(G[1], float)) if G is not None else self.ground(u.astype(float), v.astype(float))
         g = lambda n: float(self.get_parameter(n).value)
         ok = np.isfinite(X) & (X - self.veh.cam_x <= g("x_max")) & (np.abs(Y) <= g("y_max"))
@@ -278,7 +324,10 @@ class LanePointsNode(Node):
         y0 = int(g("seg_roi_row")); cv2.line(bgr, (0, y0), (W - 1, y0), (255, 120, 0), 1)
         fi = dbg.get("fit")
         ftxt = "edges raw" if fi is None else " ".join(f"{sd}:" + ("--" if fi[sd] is None else (f"line{fi['n'+sd]}" if fi[sd][0] == "line" else f"R{fi[sd][1][2]:.2f}m/{fi['n'+sd]}")) for sd in ("L", "R")) + f" w={fi['wd']:.2f}m" + (f" L-in{g('area_lshift')*100:.0f}cm" if fi.get("lshift") else "") + f" par={fi['par']*100:.0f}cm" + (f" Ldrop:{fi['ldrop']}" if fi.get("ldrop") else "")
-        txt = [f"AREA only  {ftxt}",
+        pk = dbg.get("park")
+        if pk is not None:   # 12-08 주차 모드
+            ftxt = f"PARK left line n={pk.get('n_left', 0)} " + (f"centre {pk['centre']:+.2f}m psi {pk['psi_deg']:+.0f}deg" if "centre" in pk else pk.get("reason", ""))
+        txt = [f"{'PARK' if pk is not None else 'AREA only'}  {ftxt}",
                f"pts={n_used} proc={ms:.0f}ms"]
         for i, t in enumerate(txt):
             cv2.putText(bgr, t, (6, 20 + 20 * i), cv2.FONT_HERSHEY_SIMPLEX, 0.55, (0, 0, 0), 3, cv2.LINE_AA)

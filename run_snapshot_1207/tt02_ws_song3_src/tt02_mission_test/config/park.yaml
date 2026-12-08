@@ -68,6 +68,22 @@ lane_points:
     white_line_class: 2      # lane_seg_v4: 0 lane_yellow / 1 lane_white_dashed / 2 stop_line
     white_line_conf: 0.4     # [가정]
     entry_line_pub: false    # 12-04: 입구선은 entry_line 노드가 따로 냄 (여기서 계산하면 차선 21.8 Hz [측정])
+    # 12-08 주차 모드 (도균 결정): 주차 표지판(YOLO) 또는 area 폭 > 0.6 m 이면 그 뒤로 area 대신 선 모델 왼쪽 노란 선 기준.
+    #   area 는 주차 칸을 주행 영역으로 잡음 (12-07 녹화 2개: 폭 0.48 -> 0.9~1.04 m, 방향 +22~36°).
+    #   되돌리기: park_switch: false (예전 = 끝까지 area)
+    park_switch: true
+    park_trigger: sign_or_width
+    park_sign_conf: 0.5      # 12-07 녹화 2개: 칸 3.7 m 앞부터 1.2 m 앞까지 점수 0.83~0.96, 모든 장면 검출
+    park_sign_n: 3           # 연속 3번 (box_det 15 Hz -> 0.2 s)
+    park_width_min: 0.60     # 표지판을 놓쳤을 때 대신. 직선 0.45~0.52 m, 칸 시작 0.57~1.04 m. 코너도 0.6 을 넘으므로 주차 시험(칸 2~3 m 앞 출발)에서만 씀
+    park_width_n: 3
+
+# 12-08 주차 모드일 때 옆으로 붙기 (도균: 왼쪽 노란 선에서 8 cm 띄워 붙어 가기)
+#   차로 안쪽 폭 0.50 [도면], 차 폭 0.2086 [CAD] -> 차 가운데 = 차로 가운데 + (0.25 - 0.08 - 0.1043) = +0.066 (+ 왼쪽)
+#   주차 기하 계산 (parking_1204 식, 전진 한 번 꺾기): 칸 다 들어갈 확률 83 -> 90 %, 대신 차로 선 넘을 확률 0 -> 1.3 % (오차 2배면 1.5 -> 13.5 %)
+lane_follow:
+  ros__parameters:
+    park_lat_offset: 0.066
 
 # 칸 입구선 노드 (mission:=park 일 때 launch 가 켬)
 entry_line:
