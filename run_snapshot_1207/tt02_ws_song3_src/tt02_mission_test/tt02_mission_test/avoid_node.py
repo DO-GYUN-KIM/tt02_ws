@@ -37,6 +37,13 @@ class AvoidNode(MissionNode):
             self.declare_parameter(k, v)
         P = self.declare_parameter
         P('v_avoid', 0.25)                 # 회피 중 목표 속도 [m/s] (12-03 도균 0.35 -> 0.25)
+        # 12-08 도균: 회피 가변 속도 (시작 순간 상자 거리·차 방향으로 회피 속도를 정함). fixed = 위 v_avoid 그대로
+        P('v_avoid_mode', 'fixed')         # fixed | var
+        P('v_var_fast', 0.5)               # 여유 있을 때 회피 속도 [m/s] (상자 회피 최대 속도 분석: 0.5, 범위 0.45~0.6)
+        P('v_var_slow', 0.25)              # 여유 없을 때 [m/s] (12-07 까지 고정값)
+        P('v_var_dist', 1.4)               # 뒷축->상자 거리가 이 이상이고 [m] (0.5 m/s 반대쪽 회피에 1.31 m 필요 + 여유)
+        P('v_var_head_deg', 10.0)          # 차선 대비 차 방향이 이 이하일 때만 빠르게 [deg] (코너 출구 +17~29° 는 느리게)
+        P('v_var_yolo_bias', 0.25)         # YOLO 바닥 투영 거리가 실제보다 먼 양 [m] (12-07 재생 중앙 +0.16~0.34)
         P('trigger_x', 1.9)                # 뒷축 앞 이 거리 안 [m] (앞범퍼 앞 약 1.58 m)
         P('trigger_x_min', 0.35)
         P('corridor_half', 0.22)           # 내 차선 가운데에서 좌우 이 안 [m] (상자 반 0.15 + 여유)
@@ -88,6 +95,7 @@ class AvoidNode(MissionNode):
         tk = ('trigger_mode', 'trigger_band', 'trigger_x_min', 'trigger_x', 'corridor_half', 'trigger_min_pts', 'trigger_scans',
               'yolo_class', 'yolo_conf', 'yolo_dist', 'yolo_half', 'yolo_min_x', 'yolo_n', 'yolo_max_gap_s', 'yolo_arm_s', 'yolo_fresh_s')
         self.trig = TC.TriggerLogic({k: g(k) for k in tk})
+        self.v_run = float(g('v_avoid'))     # 12-08: 이번 회피 속도 (v_avoid_mode var 면 시작 때 pick_speed 가 정함)
         self.det_t = -1e9
         self.create_subscription(Float32MultiArray, g('det_topic'), self.on_det, 10)
         self.pub_trig = self.create_publisher(Float32MultiArray, '/avoid/trigger', 10)
@@ -204,7 +212,20 @@ class AvoidNode(MissionNode):
                                f"d {self.pose[1]:+.2f} 방향 {math.degrees(self.pose[2]):+.1f}°, 차선 {'봄' if self.lane.good(t, 1.0) else '못 봄'}, "
                                f"{self.head_info}, 원점 odom ({o[0]:.3f}, {o[1]:.3f}, {math.degrees(o[2]):+.1f}°)")
         self.hold_t = None
+        self.v_run = self.pick_speed(yb, n_hit)
         self.replan()
+
+    def pick_speed(self, yb, n_hit):
+        """12-08 회피 가변 속도: 시작 순간 상자까지 거리와 차 방향으로 회피 속도 하나를 정함 (회피 끝날 때까지 유지)"""
+        v0 = float(self.g('v_avoid'))
+        if self.g('v_avoid_mode') != 'var':
+            return v0
+        dist = float(yb[0]) - float(self.g('v_var_yolo_bias')) if math.isfinite(float(yb[0])) else float('nan')
+        head = abs(math.degrees(self.pose[2]))
+        fast = math.isfinite(dist) and dist >= float(self.g('v_var_dist')) and head <= float(self.g('v_var_head_deg'))
+        v = float(self.g('v_var_fast')) if fast else float(self.g('v_var_slow'))
+        self.get_logger().info(f"회피 속도 {v:.2f} m/s ({'빠르게' if fast else '느리게'}): 상자 거리 {dist:.2f} m (YOLO, 보정 후), 차 방향 {head:.1f}°")
+        return v
 
     def start_heading(self, t, th_old):
         """회피 좌표에서 지금 차 방향 (= -차 기준 차선 방향). None 이면 시작 보류"""
@@ -237,7 +258,7 @@ class AvoidNode(MissionNode):
             return
         s, d, th = self.pose
         self.goal = self.pl.goal_s(0.0)
-        vmax = float(self.g('v_avoid'))
+        vmax = float(self.v_run)
         t0 = time.perf_counter()
         st = (s, d, math.tan(th))
         if self.g('planner_compare'):
@@ -270,7 +291,7 @@ class AvoidNode(MissionNode):
         other = 'sl3' if self.g('use_heading') else 'numba'
         for impl in ('python', other):
             t0 = time.perf_counter()
-            out[impl] = (self.pl.plan(st, self.goal, float(self.g('v_avoid')), self.path, impl=impl), (time.perf_counter() - t0) * 1e3)
+            out[impl] = (self.pl.plan(st, self.goal, float(self.v_run), self.path, impl=impl), (time.perf_counter() - t0) * 1e3)
         (a, ta), (b, tb) = out['python'], out[other]
         mis = float((a is None) != (b is None))
         diff = 0.0 if (a is None or b is None) else float(np.max(np.abs(np.interp(a[0], b[0], b[1]) - a[1])))
@@ -291,7 +312,7 @@ class AvoidNode(MissionNode):
         if self.path is None:
             d_cmd, v = self.steer, 0.0
         else:
-            v_ref = self.pl.speed_at(self.path, s, float(self.g('v_avoid')))
+            v_ref = self.pl.speed_at(self.path, s, float(self.v_run))
             d_cmd = self.pl.pursuit(self.path, self.pose, v_ref, self.g('Ld0'), self.g('kv'), self.g('Ld_min'))
             v = v_ref
         self.send(d_cmd, v)                  # enable 꺼짐·/odom 끊김이면 속도 0
