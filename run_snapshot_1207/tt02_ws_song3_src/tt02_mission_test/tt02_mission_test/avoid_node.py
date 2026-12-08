@@ -41,8 +41,10 @@ class AvoidNode(MissionNode):
         P('v_avoid_mode', 'fixed')         # fixed | var
         P('v_var_fast', 0.5)               # 여유 있을 때 회피 속도 [m/s] (상자 회피 최대 속도 분석: 0.5, 범위 0.45~0.6)
         P('v_var_slow', 0.25)              # 여유 없을 때 [m/s] (12-07 까지 고정값)
-        P('v_var_dist', 1.4)               # 뒷축->상자 거리가 이 이상이고 [m] (0.5 m/s 반대쪽 회피에 1.31 m 필요 + 여유)
-        P('v_var_head_deg', 10.0)          # 차선 대비 차 방향이 이 이하일 때만 빠르게 [deg] (코너 출구 +17~29° 는 느리게)
+        P('v_var_dist_lo', 1.2)            # 상자 거리 이하면 느리게 [m] (반대쪽만 열렸을 때 0.25 m/s 에 1.17 m 필요)
+        P('v_var_dist_hi', 1.4)            # 상자 거리 이상이면 빠르게 [m] (0.5 m/s 에 1.31 m 필요 + 여유). 사이는 선형
+        P('v_var_head_lo', 10.0)           # 차선 대비 차 방향 이하면 빠르게 [deg] (12-07 빠른 회차는 거의 곧게 들어와 통과)
+        P('v_var_head_hi', 20.0)           # 이상이면 느리게 [deg] (코너 출구 시작 17~29° 에서 부딪힘). 사이는 선형
         P('v_var_yolo_bias', 0.25)         # YOLO 바닥 투영 거리가 실제보다 먼 양 [m] (12-07 재생 중앙 +0.16~0.34)
         P('trigger_x', 1.9)                # 뒷축 앞 이 거리 안 [m] (앞범퍼 앞 약 1.58 m)
         P('trigger_x_min', 0.35)
@@ -222,9 +224,14 @@ class AvoidNode(MissionNode):
             return v0
         dist = float(yb[0]) - float(self.g('v_var_yolo_bias')) if math.isfinite(float(yb[0])) else float('nan')
         head = abs(math.degrees(self.pose[2]))
-        fast = math.isfinite(dist) and dist >= float(self.g('v_var_dist')) and head <= float(self.g('v_var_head_deg'))
-        v = float(self.g('v_var_fast')) if fast else float(self.g('v_var_slow'))
-        self.get_logger().info(f"회피 속도 {v:.2f} m/s ({'빠르게' if fast else '느리게'}): 상자 거리 {dist:.2f} m (YOLO, 보정 후), 차 방향 {head:.1f}°")
+        lin = lambda x, lo, hi: min(1.0, max(0.0, (x - lo) / (hi - lo))) if hi != lo else float(x >= hi)
+        r_d = lin(dist, float(self.g('v_var_dist_lo')), float(self.g('v_var_dist_hi'))) if math.isfinite(dist) else 0.0
+        r_h = 1.0 - lin(head, float(self.g('v_var_head_lo')), float(self.g('v_var_head_hi')))
+        r = min(r_d, r_h)
+        vs, vf = float(self.g('v_var_slow')), float(self.g('v_var_fast'))
+        v = vs + r * (vf - vs)
+        self.get_logger().info(f"회피 속도 {v:.2f} m/s: 상자 거리 {dist:.2f} m (YOLO, 보정 후) -> 비율 {r_d:.2f}, "
+                               f"차 방향 {head:.1f}° -> 비율 {r_h:.2f}, 작은 쪽 {r:.2f} ({vs:.2f}~{vf:.2f} 사이)")
         return v
 
     def start_heading(self, t, th_old):
