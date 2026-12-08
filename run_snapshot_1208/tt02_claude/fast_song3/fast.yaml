@@ -1,0 +1,9 @@
+# 12-07 도균 "fast 속도 2배": song3 yaml 은 그대로 두고, 노드를 켤 때 이 값만 맨 뒤에 덮어씀 (s3fast, s3avoidfast).
+# 1.5배 값은 fast_1p5.yaml (되돌리려면 그 내용을 이 파일에 복사). 원래 값은 song3 lane_test.yaml / avoid.yaml.
+lane_follow:
+  v_set: 0.8          # 직선 목표 [m/s] (원래 0.4). lane_to_drive 목표 상한 v_max_cmd 0.8 과 같음
+  v_min: 0.7          # 곡률 감속 하한 (원래 0.35)
+  v_steer: 0.9        # 크게 꺾을 때 목표 (원래 0.45). v_set 보다 커서 실제로는 감속 효과 없음
+  a_lat_max: 1.2      # 코너 상한 sqrt(a/k) 2배 = 4배 (원래 0.3). 반경 0.77 m 코너도 0.96 -> 결국 0.8
+avoid:
+  v_avoid: 0.5        # 상자 피하는 중 목표 (원래 0.25)

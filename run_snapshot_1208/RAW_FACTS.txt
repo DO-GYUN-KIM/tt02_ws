@@ -1,0 +1,308 @@
+RAW_FACTS — run_snapshot_1208 (read-only collection)
+date: 2026-12-08T19:07:45+09:00
+host: localhost.localdomain
+
+=== ls -la ~/tt02_ws_song3 ===
+total 28
+drwxrwxr-x  7 KNU KNU 4096 2026-12-08 13:11:09.789259248 +0900 .
+drwxr-x--- 52 KNU KNU 4096 2026-12-08 19:06:39.529512500 +0900 ..
+drwxrwxr-x 14 KNU KNU 4096 2026-12-04 15:04:22.292465747 +0900 build
+drwxrwxr-x 14 KNU KNU 4096 2026-12-04 15:04:26.860561632 +0900 install
+drwxrwxr-x  4 KNU KNU 4096 2026-12-08 12:43:25.777193602 +0900 log
+drwxrwxr-x  4 KNU KNU 4096 2026-12-08 13:26:07.655519913 +0900 parking_hardcoded
+drwxrwxr-x 14 KNU KNU 4096 2026-12-04 10:32:03.000000000 +0900 src
+
+=== ls -la ~/tt02_ws_song4 ===
+total 28
+drwxrwxr-x  7 KNU KNU 4096 2026-12-08 13:23:11.547034102 +0900 .
+drwxr-x--- 52 KNU KNU 4096 2026-12-08 19:06:39.529512500 +0900 ..
+drwxrwxr-x 14 KNU KNU 4096 2026-12-08 13:24:50.297530901 +0900 build
+drwxrwxr-x 14 KNU KNU 4096 2026-12-08 13:24:55.077653019 +0900 install
+drwxrwxr-x  7 KNU KNU 4096 2026-12-08 15:00:19.044083298 +0900 log
+drwxrwxr-x  3 KNU KNU 4096 2026-12-08 13:20:00.662379181 +0900 parking_hardcoded
+drwxrwxr-x 14 KNU KNU 4096 2026-12-04 10:32:03.000000000 +0900 src
+
+=== ls -la ~/tt02_claude ===
+total 34796
+drwxrwxr-x  28 KNU KNU     4096 2026-12-08 18:42:56.285508963 +0900 .
+drwxr-x---  52 KNU KNU     4096 2026-12-08 19:06:39.529512500 +0900 ..
+-rw-rw-r--   1 KNU KNU      776 2026-12-07 14:05:52.634192316 +0900 aliases_avoid6.sh
+-rw-rw-r--   1 KNU KNU    48475 2026-12-04 15:03:26.931263107 +0900 aliases.sh
+-rw-------   1 KNU KNU     5734 2026-11-30 18:35:23.855589717 +0900 aliases.sh.bak_1130b
+-rw-------   1 KNU KNU    38925 2026-12-03 14:26:41.581447899 +0900 aliases.sh.bak_1203_rec
+-rw-------   1 KNU KNU    47916 2026-12-04 10:25:29.401736748 +0900 aliases.sh.bak_pre_C_1204
+-rw-------   1 KNU KNU     1624 2026-12-07 17:44:01.932083372 +0900 aliases_song3_fast.sh
+-rw-------   1 KNU KNU     8815 2026-12-08 17:21:23.584226685 +0900 aliases_song3.sh
+-rw-------   1 KNU KNU     1208 2026-12-07 17:34:16.411507594 +0900 aliases_song3.sh.bak_1207_fast
+-rw-rw-r--   1 KNU KNU    11326 2026-12-08 14:48:56.834545880 +0900 aliases_song4.sh
+-rw-rw-r--   1 KNU KNU    10709 2026-12-08 14:30:37.584886666 +0900 aliases_song4.sh.bak_pre_encstamp_1208
+-rw-rw-r--   1 KNU KNU     9833 2026-12-08 14:30:24.428523221 +0900 aliases_song4.sh.bak_pre_fast_1208
+-rw-rw-r--   1 KNU KNU     8716 2026-12-08 13:46:29.552531614 +0900 aliases_song4.sh.bak_pre_fork_1208
+drwxrwxr-x  16 KNU KNU     4096 2026-12-08 18:55:55.667831582 +0900 analysis
+-rw-rw-r--   1 KNU KNU    20115 2026-12-08 12:49:25.265155051 +0900 avoid_node.py.bak_pre_var_1208
+-rw-rw-r--   1 KNU KNU    21991 2026-12-08 12:53:15.627011660 +0900 avoid_node.py.bak_pre_varlin_1208
+-rw-rw-r--   1 KNU KNU    22601 2026-12-08 12:53:19.587115762 +0900 avoid_node.py.orig
+drwxrwxr-x   2 KNU KNU     4096 2026-12-04 14:44:33.338044009 +0900 avoid_pr6_check_1204
+-rw-rw-r--   1 KNU KNU     8390 2026-12-08 12:49:25.269155149 +0900 avoid.yaml.bak_pre_var_1208
+-rw-rw-r--   1 KNU KNU     8735 2026-12-08 12:53:15.627011660 +0900 avoid.yaml.bak_pre_varlin_1208
+-rw-rw-r--   1 KNU KNU     9212 2026-12-08 12:53:19.591115867 +0900 avoid.yaml.orig
+-rw-rw-r--   1 KNU KNU    11005 2026-12-08 14:09:57.950678225 +0900 avoid.yaml.song4.bak_pre_vmin035_1208
+drwxrwxr-x   3 KNU KNU     4096 2026-12-02 15:19:39.240271775 +0900 b1_check
+drwxrwxr-x   4 KNU KNU     4096 2026-12-01 13:13:44.020517321 +0900 backup
+-rw-rw-r--   1 KNU KNU   529858 2026-12-04 14:42:19.733511683 +0900 backup_avoid_pr6_1204.tgz
+-rw-rw-r--   1 KNU KNU  1404346 2026-12-04 10:25:29.385736190 +0900 backup_song2_src_pre_C_1204.tgz
+-rw-rw-r--   1 KNU KNU   375763 2026-12-08 12:43:24.849175738 +0900 backup_song3_mission_test_pre_yolo_1208.tgz
+-rw-rw-r--   1 KNU KNU   390689 2026-12-08 13:36:23.565660660 +0900 backup_song4_mission_test_pre_fork_1208.tgz
+-rw-rw-r--   1 KNU KNU    13661 2026-12-08 14:47:49.370837452 +0900 backup_song4_pre_encstamp_1208.tgz
+-rw-rw-r--   1 KNU KNU     5499 2026-12-08 15:00:10.472342526 +0900 backup_song4_pre_entryidle_1208.tgz
+-rw-rw-r--   1 KNU KNU    18820 2026-12-08 14:47:52.002388467 +0900 backup_song4_pre_parkmode_1208.tgz
+-rw-rw-r--   1 KNU KNU    16462 2026-12-08 18:04:57.521846063 +0900 backup_song4_pre_signdist_1208.tgz
+-rw-rw-r--   1 KNU KNU 14246115 2026-12-04 10:25:30.717782615 +0900 backup_tools_pre_C_1204.tgz
+drwxrwxr-x 134 KNU KNU    36864 2026-12-08 14:18:45.785230680 +0900 bags
+drwxrwxr-x  57 KNU KNU    20480 2026-12-08 18:36:05.689840379 +0900 bags_song3
+drwxrwxr-x  47 KNU KNU    20480 2026-12-08 18:46:09.817119448 +0900 bags_song4
+-rw-rw-r--   1 KNU KNU     2745 2026-12-04 14:05:16.737669768 +0900 common.py.orig
+drwxrwxr-x   3 KNU KNU     4096 2026-10-21 14:23:18.171073158 +0900 configs
+drwxrwxr-x   2 KNU KNU     4096 2026-12-08 14:47:37.281330691 +0900 encstamp_1208
+-rw-rw-r--   1 KNU KNU     2832 2026-12-08 15:00:11.892300247 +0900 entry_wait_1208.diff
+drwx------   3 KNU KNU     4096 2026-12-07 17:44:01.216058147 +0900 fast_song3
+drwxrwxr-x   3 KNU KNU     4096 2026-12-08 14:33:24.661502409 +0900 fast_song4
+-rw-rw-r--   1 KNU KNU     7248 2026-10-21 13:54:26.456864032 +0900 INDEX.md
+-rw-rw-r--   1 KNU KNU    15106 2026-12-08 14:47:49.382835343 +0900 lane_follow_node.py.orig_song4_1208
+-rw-------   1 KNU KNU     9786 2026-12-08 17:05:03.850634588 +0900 lane_test.yaml.song4.bak_pre_gain10_1208
+-rw-------   1 KNU KNU     9283 2026-12-08 13:11:44.510270619 +0900 lane_test.yaml.song4.bak_pre_speed1_1208
+drwxrwxr-x   2 KNU KNU     4096 2026-12-08 18:42:56.305510152 +0900 ld_fix_1208
+drwxrwxr-x   2 KNU KNU     4096 2026-12-03 17:11:41.514245906 +0900 logs
+-rw-rw-r--   1 KNU KNU     3323 2026-12-02 17:45:20.248671819 +0900 명령정리.md
+drwxrwxr-x   7 KNU KNU     4096 2026-12-08 13:02:44.998703181 +0900 models
+drwxrwxr-x   3 KNU KNU     4096 2026-12-01 13:26:48.015824875 +0900 notes
+-rw-rw-r--   1 KNU KNU   118472 2026-12-08 17:45:33.678748177 +0900 park_run_1208_174016_frame2.jpg
+-rw-rw-r--   1 KNU KNU   124302 2026-12-08 17:45:33.662747909 +0900 park_run_1208_174016_frame.jpg
+-rw-rw-r--   1 KNU KNU   118920 2026-12-08 17:45:34.326759101 +0900 park_run_1208_174100_frame2.jpg
+-rw-rw-r--   1 KNU KNU   113379 2026-12-08 17:45:34.318758966 +0900 park_run_1208_174100_frame.jpg
+-rw-rw-r--   1 KNU KNU   106203 2026-12-08 15:19:05.522462699 +0900 park_start_frame.jpg
+-rw-rw-r--   1 KNU KNU   106483 2026-12-08 15:19:05.522462699 +0900 park_start_frame_last.jpg
+-rw-rw-r--   1 KNU KNU     7718 2026-12-08 18:08:40.002219320 +0900 park.yaml.orig
+drwxrwxr-x   3 KNU KNU     4096 2026-12-03 13:08:27.175997679 +0900 perline_check
+drwxrwxr-x   2 KNU KNU     4096 2026-11-30 18:41:06.281061109 +0900 practice_1130
+drwxrwxr-x   2 KNU KNU     4096 2026-10-15 13:12:33.251313088 +0900 prompts
+-rw-rw-r--   1 KNU KNU      644 2026-12-08 13:46:29.580532342 +0900 rec_topics.txt
+-rw-rw-r--   1 KNU KNU      606 2026-12-08 13:46:29.556531718 +0900 rec_topics.txt.bak_pre_fork_1208
+drwxrwxr-x   3 KNU KNU     4096 2026-12-04 17:46:25.516085142 +0900 replay_song2_1204
+-rw-rw-r--   1 KNU KNU     6966 2026-12-08 18:04:57.505844664 +0900 sign_dist_1208.diff
+-rw-rw-r--   1 KNU KNU     1548 2026-12-08 18:07:33.389718753 +0900 sign_dist_yaml_1208.diff
+-rw-rw-r--   1 KNU KNU     5209 2026-12-08 18:06:27.681048110 +0900 sign_h_fit.py
+drwxrwxr-x   2 KNU KNU     4096 2026-12-04 10:28:15.543373433 +0900 steer_map_1204
+-rw-rw-r--   1 KNU KNU     2049 2026-12-07 13:10:31.427324262 +0900 steer_step.sh
+drwxrwxr-x   6 KNU KNU     4096 2026-11-30 16:02:26.704326654 +0900 tmp
+drwxrwxr-x   5 KNU KNU     4096 2026-12-07 13:27:21.504907933 +0900 tools
+drwxrwxr-x   2 KNU KNU     4096 2026-12-08 12:00:51.814111810 +0900 trt_1208
+-rw-rw-r--   1 KNU KNU 17279004 2026-12-04 18:07:24.431470021 +0900 tt02_song3_code_1204.zip
+drwxrwxr-x   5 KNU KNU     4096 2026-12-04 18:05:23.823145739 +0900 usb_song3_code_1204
+drwxrwxr-x   2 KNU KNU     4096 2026-10-21 14:35:38.813869395 +0900 videos
+drwxrwxr-x   2 KNU KNU     4096 2026-12-08 12:14:47.718175897 +0900 yolo_trig_1208
+
+=== 15 newest-mtime files in ~/tt02_ws_song3/src (no __pycache__) ===
+2026-12-08 13:11:44  /home/KNU/tt02_ws_song3/src/tt02_lane_follow/config/lane_test.yaml.bak_1208_v11
+2026-12-08 13:11:44  /home/KNU/tt02_ws_song3/src/tt02_lane_follow/config/lane_test.yaml
+2026-12-08 12:53:19  /home/KNU/tt02_ws_song3/src/tt02_mission_test/tt02_mission_test/avoid_node.py
+2026-12-08 12:53:19  /home/KNU/tt02_ws_song3/src/tt02_mission_test/config/avoid.yaml
+2026-12-08 12:43:24  /home/KNU/tt02_ws_song3/src/tt02_mission_test/tt02_mission_test/trigger_core.py
+2026-12-08 12:43:24  /home/KNU/tt02_ws_song3/src/tt02_mission_test/tt02_mission_test/common.py
+2026-12-08 12:43:24  /home/KNU/tt02_ws_song3/src/tt02_mission_test/tt02_mission_test/box_det_node.py
+2026-12-08 12:43:24  /home/KNU/tt02_ws_song3/src/tt02_mission_test/test/test_trigger_core.py
+2026-12-08 12:43:24  /home/KNU/tt02_ws_song3/src/tt02_mission_test/setup.py
+2026-12-08 12:43:24  /home/KNU/tt02_ws_song3/src/tt02_mission_test/launch/mission_test.launch.py
+2026-12-07 17:23:13  /home/KNU/tt02_ws_song3/src/tt02_lane_follow/config/lane_test.yaml.bak_1207_lat
+2026-12-07 13:46:47  /home/KNU/tt02_ws_song3/src/tt02_lane_follow/config/lane_test.yaml.bak_1207_v10
+2026-12-04 17:25:27  /home/KNU/tt02_ws_song3/src/tt02_lane_follow/tt02_lane_follow/lane_follow_node.py.bak_1204_sgain
+2026-12-04 17:25:27  /home/KNU/tt02_ws_song3/src/tt02_lane_follow/tt02_lane_follow/lane_follow_node.py
+2026-12-04 17:25:27  /home/KNU/tt02_ws_song3/src/tt02_lane_follow/tt02_lane_follow/lane_core.py.bak_1204_sgain
+
+=== 15 newest-mtime files in ~/tt02_ws_song4/src (no __pycache__) ===
+2026-12-08 18:12:35  /home/KNU/tt02_ws_song4/src/tt02_mission_test/config/park.yaml
+2026-12-08 18:05:03  /home/KNU/tt02_ws_song4/src/tt02_lane_follow/.pytest_cache/v/cache/stepwise
+2026-12-08 18:05:03  /home/KNU/tt02_ws_song4/src/tt02_lane_follow/.pytest_cache/v/cache/nodeids
+2026-12-08 18:05:02  /home/KNU/tt02_ws_song4/src/tt02_lane_follow/tt02_lane_follow/park_lane.py
+2026-12-08 18:05:02  /home/KNU/tt02_ws_song4/src/tt02_lane_follow/tt02_lane_follow/lane_points_node.py
+2026-12-08 18:05:02  /home/KNU/tt02_ws_song4/src/tt02_lane_follow/test/test_park_lane.py
+2026-12-08 17:59:04  /home/KNU/tt02_ws_song4/src/tt02_mission_test/tt02_mission_test/park_run_node.py
+2026-12-08 17:05:03  /home/KNU/tt02_ws_song4/src/tt02_lane_follow/config/lane_test.yaml
+2026-12-08 17:04:54  /home/KNU/tt02_ws_song4/src/tt02_lane_follow/tt02_lane_follow/lane_follow_node.py
+2026-12-08 15:00:17  /home/KNU/tt02_ws_song4/src/tt02_lane_follow/tt02_lane_follow/entry_line_node.py
+2026-12-08 14:48:56  /home/KNU/tt02_ws_song4/src/tt02_lane_follow/.pytest_cache/README.md
+2026-12-08 14:48:56  /home/KNU/tt02_ws_song4/src/tt02_lane_follow/.pytest_cache/.gitignore
+2026-12-08 14:48:56  /home/KNU/tt02_ws_song4/src/tt02_lane_follow/.pytest_cache/CACHEDIR.TAG
+2026-12-08 14:48:55  /home/KNU/tt02_ws_song4/src/tt02_mission_test/launch/mission_test.launch.py
+2026-12-08 14:48:27  /home/KNU/tt02_ws_song4/src/tt02_common/.pytest_cache/v/cache/stepwise
+
+=== alias/function definitions + workspace refs: aliases_song3.sh, aliases_song3_fast.sh, aliases_song4.sh ===
+--- aliases_song3.sh
+1:# 12-04 song3 시험 워크스페이스용 명령: t2XXX 와 같은 일을 ~/tt02_ws_song3 에서 하는 s3XXX
+4:# local 이라 그 명령이 도는 동안만 T2_WS 가 song3 이고, 끝나면 터미널은 다시 song2.
+5:# (s3env 는 song3 install 을 이 터미널에 source 한다. 그 뒤의 ros2 명령은 song3 환경)
+7:# 녹화도 따로: s3XXX 녹화는 ~/tt02_claude/bags_song3 (t2XXX 는 그대로 ~/tt02_claude/bags)
+8:T2_WS_SONG3=~/tt02_ws_song3
+9:T2_BAGS_SONG3=~/tt02_claude/bags_song3
+10:mkdir -p $T2_BAGS_SONG3
+11:for _f in $(compgen -A function | grep '^t2'); do
+12:  eval "s3${_f#t2}() { local T2_WS=\$T2_WS_SONG3 T2_BAGS=\$T2_BAGS_SONG3; $_f \"\$@\"; }"
+15:s3() { s3PWM_lane_run "$@"; }   # 12-04: s3 = song3 차선 실주행 (PWM, 진행 y 확인은 그대로)
+16:s3view() ( s3env > /dev/null || exit 1; exec python3 ~/tt02_claude/tools/lane_view.py; )   # 12-04: song3 차선 인식 화면 (읽기 전용). s3lane 등을 켠 뒤 다른 터미널에서
+18:eval "s3avoid_dry() $(declare -f s3avoid | tail -n +2)"
+19:s3avoid()     { s3PWM_avoid_run "$@"; }        # 회피 실주행 (진행 y 확인은 그대로)
+20:[ -f ~/tt02_claude/aliases_song3_fast.sh ] && source ~/tt02_claude/aliases_song3_fast.sh   # 속도 빠른 판
+21:s3fast()      { s3PWM_lane_run_fast "$@"; }    # 차선 실주행 빠른 판 (fast.yaml)
+22:s3avoidfast() { s3PWM_avoid_run_fast "$@"; }   # 회피 실주행 빠른 판 (fast.yaml)
+23:# ---- 12-08 새 주차 코드 (parking_hardcoded_v1 의 song3 사본 ~/tt02_ws_song3/parking_hardcoded) — 관찰 모드만 ----
+27:S3P2_DIR=~/tt02_ws_song3/parking_hardcoded
+35:  name=park2_obs_$(date +%m%d_%H%M%S)$tag; mkdir -p $T2_BAGS_SONG3
+36:  cp hardcoded_config.json $T2_BAGS_SONG3/${name}_hardcoded_config.json
+37:  $S3P2_PY parking_perception_node.py --ros-args --params-file parking_trial.yaml > $T2_BAGS_SONG3/${name}_perception.log 2>&1 & ppid=$!
+38:  $S3P2_PY parking_controller_node.py > $T2_BAGS_SONG3/${name}_controller.log 2>&1 & cpid=$!
+39:  ros2 bag record -o $T2_BAGS_SONG3/$name /camera/image_raw/compressed /camera/camera_info /scan /encoder/hz /tf_static \
+41:    /parking_trial/overlay/compressed /rosout > $T2_BAGS_SONG3/${name}_rec.log 2>&1 & rpid=$!
+44:  for x in "$ppid 인식" "$cpid 제어" "$rpid 녹화"; do set -- $x; kill -0 $1 2>/dev/null || echo "!! $2 가 죽음: $T2_BAGS_SONG3/${name}_*.log"; done
+45:  echo "== 새 주차 관찰 모드 켜짐 (차 안 움직임). 녹화 $T2_BAGS_SONG3/$name"
+50:  echo; echo "== 저장: $T2_BAGS_SONG3/$name (로그 ${name}_perception.log, ${name}_controller.log)"
+53:s3park2arm()   { _s3p2srv arm; }
+54:s3park2go()    { _s3p2srv continue; }
+55:s3park2reset() { _s3p2srv reset; }
+56:s3park2abort() { _s3p2srv abort; }
+86:  CFG=$S3P2_DIR/hardcoded_config.live.json; BR=$T2_WS_SONG3/install/tt02_bringup/share/tt02_bringup/config
+88:  name=park2_run_$(date +%m%d_%H%M%S)$tag; mkdir -p $T2_BAGS_SONG3; L=$T2_BAGS_SONG3/$name
+--- aliases_song3_fast.sh
+2:#   source ~/tt02_claude/aliases_song3_fast.sh
+5:# 원래 s3XXX 와 같은 일을 하되 'ros2 launch' 만 ~/tt02_claude/fast_song3/*_fast.launch.py 로 바꿈.
+6:# 바꾸는 값: ~/tt02_claude/fast_song3/fast.yaml (song3 yaml 은 안 고침). 이 파일을 지우면 끝.
+7:T2_FAST_DIR_SONG3=~/tt02_claude/fast_song3
+8:ros2() {
+18:      [ -n "$name" ] && [ -n "$T2_BAGS" ] && cp $T2_FAST_DIR_SONG3/fast.yaml $T2_BAGS/${name}_fast.yaml
+24:s3lane_fast()          { local T2_FAST_ON=1; s3lane "$@" fast; }
+25:s3avoid_fast()         { local T2_FAST_ON=1; s3avoid_dry "$@" fast; }   # PWM 없음
+26:s3PWM_lane_run_fast()  { local T2_FAST_ON=1; s3PWM_lane_run "$@" fast; }
+27:s3PWM_avoid_run_fast() { local T2_FAST_ON=1; s3PWM_avoid_run "$@" fast; }
+--- aliases_song4.sh
+2:#   ~/tt02_ws_song4 = ~/tt02_ws_song3 의 src 복사본 (12-08 도균 "회피까지는 그대로 하고 지금 상황 옮겨서 다른 워크스페이스 파자")
+4:# .bashrc 에는 안 넣음. 쓸 때: source ~/tt02_claude/aliases_song4.sh  (aliases.sh, aliases_song3.sh 가 이미 불린 터미널에서)
+5:# 녹화: s4XXX 녹화는 ~/tt02_claude/bags_song4
+7:T2_WS_SONG4=~/tt02_ws_song4
+8:T2_BAGS_SONG4=~/tt02_claude/bags_song4
+9:mkdir -p $T2_BAGS_SONG4
+10:for _f in $(compgen -A function | grep '^t2'); do
+11:  eval "s4${_f#t2}() { local T2_WS=\$T2_WS_SONG4 T2_BAGS=\$T2_BAGS_SONG4; $_f \"\$@\"; }"
+14:s4() { s4PWM_lane_run "$@"; }   # s4 = song4 차선 실주행 (PWM, 진행 y 확인은 그대로)
+15:s4view() ( s4env > /dev/null || exit 1; exec python3 ~/tt02_claude/tools/lane_view.py; )   # song4 차선 인식 화면 (읽기 전용)
+17:eval "s4avoid_dry() $(declare -f s4avoid | tail -n +2)"
+18:s4avoid()     { s4PWM_avoid_run "$@"; }        # 회피 실주행 (진행 y 확인은 그대로)
+19:# ---- 속도 빠른 판 (12-08 song4 전용): ~/tt02_claude/fast_song4/fast.yaml (lane_follow 만). aliases_song3_fast.sh 필요 없음 ----
+22:T2_FAST_DIR_SONG4=~/tt02_claude/fast_song4
+23:s4lane_fast()          { local T2_FAST4_ON=1; s4lane "$@" fast; }
+24:s4avoid_fast()         { local T2_FAST4_ON=1; s4avoid_dry "$@" fast; }   # PWM 없음
+25:s4PWM_lane_run_fast()  { local T2_FAST4_ON=1; s4PWM_lane_run "$@" fast; }
+26:s4PWM_avoid_run_fast() { local T2_FAST4_ON=1; s4PWM_avoid_run "$@" fast; }
+27:s4fast()      { s4PWM_lane_run_fast "$@"; }    # 차선 실주행 빠른 판 (fast_song4/fast.yaml)
+28:s4avoidfast() { s4PWM_avoid_run_fast "$@"; }   # 회피 실주행 빠른 판 (fast_song4/fast.yaml, lane_follow 만)
+29:# ---- 새 주차 코드 song4 사본 ~/tt02_ws_song4/parking_hardcoded — 관찰 모드 ----
+31:S4P2_DIR=~/tt02_ws_song4/parking_hardcoded
+39:  name=park2_obs_$(date +%m%d_%H%M%S)$tag; mkdir -p $T2_BAGS_SONG4
+40:  cp hardcoded_config.json $T2_BAGS_SONG4/${name}_hardcoded_config.json
+41:  $S4P2_PY parking_perception_node.py --ros-args --params-file parking_trial.yaml > $T2_BAGS_SONG4/${name}_perception.log 2>&1 & ppid=$!
+42:  $S4P2_PY parking_controller_node.py > $T2_BAGS_SONG4/${name}_controller.log 2>&1 & cpid=$!
+43:  ros2 bag record -o $T2_BAGS_SONG4/$name /camera/image_raw/compressed /camera/camera_info /scan /encoder/hz /tf_static \
+45:    /parking_trial/overlay/compressed /rosout > $T2_BAGS_SONG4/${name}_rec.log 2>&1 & rpid=$!
+48:  for x in "$ppid 인식" "$cpid 제어" "$rpid 녹화"; do set -- $x; kill -0 $1 2>/dev/null || echo "!! $2 가 죽음: $T2_BAGS_SONG4/${name}_*.log"; done
+49:  echo "== 새 주차 관찰 모드 켜짐 (차 안 움직임). 녹화 $T2_BAGS_SONG4/$name"
+54:  echo; echo "== 저장: $T2_BAGS_SONG4/$name (로그 ${name}_perception.log, ${name}_controller.log)"
+57:s4park2arm()   { _s4p2srv arm; }
+58:s4park2go()    { _s4p2srv continue; }
+59:s4park2reset() { _s4p2srv reset; }
+60:s4park2abort() { _s4p2srv abort; }
+87:  CFG=$S4P2_DIR/hardcoded_config.live.json; BR=$T2_WS_SONG4/install/tt02_bringup/share/tt02_bringup/config
+89:  name=park2_run_$(date +%m%d_%H%M%S)$tag; mkdir -p $T2_BAGS_SONG4; L=$T2_BAGS_SONG4/$name
+111:#   T2_WS 가 song4 이고 mission_test.launch.py mission:=avoid 일 때만 붙임 (t2/s3, 차선·주차는 그대로). fork:= 를 직접 주면 그 값.
+114:  if declare -f ros2 >/dev/null 2>&1; then eval "_s4fork_prev_ros2() $(declare -f ros2 | tail -n +2)"; else _s4fork_prev_ros2() { command ros2 "$@"; }; fi
+116:_s4fast4_ros2() {   # song4 fast 판: T2_FAST4_ON 일 때만 launch 를 fast_song4 로 바꿈. 아니면 앞의 ros2 그대로
+126:      [ -n "$name" ] && [ -n "$T2_BAGS" ] && cp $T2_FAST_DIR_SONG4/fast.yaml $T2_BAGS/${name}_fast.yaml
+132:ros2() {
+134:  if [ "$1 $2 $3" = "launch tt02_mission_test mission_test.launch.py" ] && [ -n "$T2_WS_SONG4" ] && [ "$T2_WS" = "$T2_WS_SONG4" ] \
+142:#   공용 rec_topics.txt (t2/s3 도 씀) 는 안 고침. T2_WS 가 song4 일 때만 _t2topics 뒤에 붙임. 되돌리기: aliases_song4.sh.bak_pre_encstamp_1208
+144:  eval "_s4encst_prev_t2topics() $(declare -f _t2topics | tail -n +2)"
+145:  _t2topics() {
+148:    if [ -n "$T2_WS_SONG4" ] && [ "$T2_WS" = "$T2_WS_SONG4" ] && [[ " $t " != *" /encoder/state "* ]]; then t="$t /encoder/state"; fi
+
+--- aliases.sh: workspace + s3*/s4* names (t2* functions use $T2_WS; s3*/s4* wrappers above override T2_WS to song3/song4)
+3:T2_WS=~/tt02_ws_song2
+--- aliases.sh: t2* definitions (name list)
+t2areaengine t2areahz t2avoid t2avoidbag t2cam t2check t2corner t2drive t2enc t2encmeter t2env t2help t2lane t2lanecheck t2lanerec t2lanewarm t2lidar t2mrec t2park t2ps t2PWM_avoid_run t2PWM_avoid_steer t2PWM_circle_test t2PWM_drive t2PWM_lane_run t2PWM_lane_steer t2PWM_park_run t2PWM_park_steer t2PWM_straight_test t2PWM_teleop t2rec t2recinfo t2sens t2steer_limit_test t2stop t2usb 
+
+=== --symlink-install check ===
+song3: /home/KNU/tt02_ws_song3/install/sllidar_ros2/share/sllidar_ros2/launch/sllidar_a2m8_launch.py
+lrwxrwxrwx 1 KNU KNU 70 Dec  4 15:04 /home/KNU/tt02_ws_song3/install/sllidar_ros2/share/sllidar_ros2/launch/sllidar_a2m8_launch.py -> /home/KNU/tt02_ws_song3/src/sllidar_ros2/launch/sllidar_a2m8_launch.py
+song3: symlinks into src in install/: 35
+song4: /home/KNU/tt02_ws_song4/install/sllidar_ros2/share/sllidar_ros2/launch/sllidar_a2m8_launch.py
+lrwxrwxrwx 1 KNU KNU 70 Dec  8 13:23 /home/KNU/tt02_ws_song4/install/sllidar_ros2/share/sllidar_ros2/launch/sllidar_a2m8_launch.py -> /home/KNU/tt02_ws_song4/src/sllidar_ros2/launch/sllidar_a2m8_launch.py
+song4: symlinks into src in install/: 35
+
+=== diff -rq song3/src vs song4/src (excluding __pycache__) ===
+Only in /home/KNU/tt02_ws_song4/src/tt02_common: .pytest_cache
+Files /home/KNU/tt02_ws_song3/src/tt02_common/test/test_vehicle.py and /home/KNU/tt02_ws_song4/src/tt02_common/test/test_vehicle.py differ
+Files /home/KNU/tt02_ws_song3/src/tt02_common/tt02_common/encoder.py and /home/KNU/tt02_ws_song4/src/tt02_common/tt02_common/encoder.py differ
+Files /home/KNU/tt02_ws_song3/src/tt02_drive/package.xml and /home/KNU/tt02_ws_song4/src/tt02_drive/package.xml differ
+Files /home/KNU/tt02_ws_song3/src/tt02_drive/tt02_drive/encoder_node.py and /home/KNU/tt02_ws_song4/src/tt02_drive/tt02_drive/encoder_node.py differ
+Files /home/KNU/tt02_ws_song3/src/tt02_lane_follow/config/lane_test.yaml and /home/KNU/tt02_ws_song4/src/tt02_lane_follow/config/lane_test.yaml differ
+Files /home/KNU/tt02_ws_song3/src/tt02_lane_follow/launch/lane_test_record.launch.py and /home/KNU/tt02_ws_song4/src/tt02_lane_follow/launch/lane_test_record.launch.py differ
+Only in /home/KNU/tt02_ws_song4/src/tt02_lane_follow: .pytest_cache
+Only in /home/KNU/tt02_ws_song4/src/tt02_lane_follow: test
+Files /home/KNU/tt02_ws_song3/src/tt02_lane_follow/tt02_lane_follow/entry_line_node.py and /home/KNU/tt02_ws_song4/src/tt02_lane_follow/tt02_lane_follow/entry_line_node.py differ
+Files /home/KNU/tt02_ws_song3/src/tt02_lane_follow/tt02_lane_follow/lane_follow_node.py and /home/KNU/tt02_ws_song4/src/tt02_lane_follow/tt02_lane_follow/lane_follow_node.py differ
+Files /home/KNU/tt02_ws_song3/src/tt02_lane_follow/tt02_lane_follow/lane_points_node.py and /home/KNU/tt02_ws_song4/src/tt02_lane_follow/tt02_lane_follow/lane_points_node.py differ
+Files /home/KNU/tt02_ws_song3/src/tt02_lane_follow/tt02_lane_follow/lane_to_drive_node.py and /home/KNU/tt02_ws_song4/src/tt02_lane_follow/tt02_lane_follow/lane_to_drive_node.py differ
+Only in /home/KNU/tt02_ws_song4/src/tt02_lane_follow/tt02_lane_follow: park_lane.py
+Files /home/KNU/tt02_ws_song3/src/tt02_mission_test/config/avoid.yaml and /home/KNU/tt02_ws_song4/src/tt02_mission_test/config/avoid.yaml differ
+Only in /home/KNU/tt02_ws_song4/src/tt02_mission_test/config: avoid.yaml.bak_pre_forkgoal_1208
+Files /home/KNU/tt02_ws_song3/src/tt02_mission_test/config/park.yaml and /home/KNU/tt02_ws_song4/src/tt02_mission_test/config/park.yaml differ
+Files /home/KNU/tt02_ws_song3/src/tt02_mission_test/launch/mission_test.launch.py and /home/KNU/tt02_ws_song4/src/tt02_mission_test/launch/mission_test.launch.py differ
+Files /home/KNU/tt02_ws_song3/src/tt02_mission_test/.pytest_cache/v/cache/nodeids and /home/KNU/tt02_ws_song4/src/tt02_mission_test/.pytest_cache/v/cache/nodeids differ
+Files /home/KNU/tt02_ws_song3/src/tt02_mission_test/setup.py and /home/KNU/tt02_ws_song4/src/tt02_mission_test/setup.py differ
+Only in /home/KNU/tt02_ws_song4/src/tt02_mission_test/test: test_fork_core.py
+Files /home/KNU/tt02_ws_song3/src/tt02_mission_test/tt02_mission_test/avoid_node.py and /home/KNU/tt02_ws_song4/src/tt02_mission_test/tt02_mission_test/avoid_node.py differ
+Only in /home/KNU/tt02_ws_song3/src/tt02_mission_test/tt02_mission_test: common.py.orig
+Only in /home/KNU/tt02_ws_song4/src/tt02_mission_test/tt02_mission_test: fork_core.py
+Only in /home/KNU/tt02_ws_song4/src/tt02_mission_test/tt02_mission_test: fork_node.py
+Files /home/KNU/tt02_ws_song3/src/tt02_mission_test/tt02_mission_test/park_run_node.py and /home/KNU/tt02_ws_song4/src/tt02_mission_test/tt02_mission_test/park_run_node.py differ
+
+=== engine/model files referenced in yaml configs (not copied) ===
+/home/KNU/tt02_ws_song3/src/tt02_lane_follow/config/lane_test.yaml:7:/home/KNU/tt02_claude/models/trt_1130/lane_seg_v4_fused_fp16.engine
+/home/KNU/tt02_ws_song3/src/tt02_lane_follow/config/lane_test.yaml:8:/home/KNU/tt02_claude/models/trt_1130/lane_seg_v4_fp16.engine
+/home/KNU/tt02_ws_song3/src/tt02_lane_follow/config/lane_test.yaml:14:/home/KNU/tt02_claude/models/trt_1208/area_reviewed_v11_fused_up2_fp16.engine
+/home/KNU/tt02_ws_song3/src/tt02_lane_follow/config/lane_test.yaml:15:area_v2p_fused_up2_fp16.engine
+/home/KNU/tt02_ws_song3/src/tt02_lane_follow/config/lane_test.yaml:15:area_v2p_fp16.engine
+/home/KNU/tt02_ws_song3/src/tt02_mission_test/config/avoid.yaml:120:/home/KNU/tt02_claude/trt_1208/det_v8c_fp16.engine
+/home/KNU/tt02_ws_song3/src/tt02_mission_test/config/avoid.yaml:120:det_v8c.onnx
+/home/KNU/tt02_ws_song4/src/tt02_lane_follow/config/lane_test.yaml:7:/home/KNU/tt02_claude/models/trt_1130/lane_seg_v4_fused_fp16.engine
+/home/KNU/tt02_ws_song4/src/tt02_lane_follow/config/lane_test.yaml:8:/home/KNU/tt02_claude/models/trt_1130/lane_seg_v4_fp16.engine
+/home/KNU/tt02_ws_song4/src/tt02_lane_follow/config/lane_test.yaml:14:/home/KNU/tt02_claude/models/trt_1208/area_reviewed_v11_fused_up2_fp16.engine
+/home/KNU/tt02_ws_song4/src/tt02_lane_follow/config/lane_test.yaml:15:area_v2p_fused_up2_fp16.engine
+/home/KNU/tt02_ws_song4/src/tt02_lane_follow/config/lane_test.yaml:15:area_v2p_fp16.engine
+/home/KNU/tt02_ws_song4/src/tt02_mission_test/config/avoid.yaml:152:/home/KNU/tt02_claude/trt_1208/det_v8c_fp16.engine
+/home/KNU/tt02_ws_song4/src/tt02_mission_test/config/avoid.yaml:152:det_v8c.onnx
+--- md5 of resolved files
+7e9b90d9d3087a50b98891ce4614db7f  8762524 B  /home/KNU/tt02_claude/models/trt_1203/area_v2p_fp16.engine  (ref: area_v2p_fp16.engine)
+3414f3ab5e2098847419bd3445209e15  8900932 B  /home/KNU/tt02_claude/models/trt_1203/area_v2p_fused_up2_fp16.engine  (ref: area_v2p_fused_up2_fp16.engine)
+det_v8c.onnx: NOT FOUND (relative name; base dir not resolved)
+14d9246bd124557921c6ecd97ba5013d  8689772 B  /home/KNU/tt02_claude/models/trt_1130/lane_seg_v4_fp16.engine  (ref: /home/KNU/tt02_claude/models/trt_1130/lane_seg_v4_fp16.engine)
+e4173e6bff70b08e04bea7f6018d52e9  9484364 B  /home/KNU/tt02_claude/models/trt_1130/lane_seg_v4_fused_fp16.engine  (ref: /home/KNU/tt02_claude/models/trt_1130/lane_seg_v4_fused_fp16.engine)
+9349d0dcb1c7fd86475811127f35d669  9489212 B  /home/KNU/tt02_claude/models/trt_1208/area_reviewed_v11_fused_up2_fp16.engine  (ref: /home/KNU/tt02_claude/models/trt_1208/area_reviewed_v11_fused_up2_fp16.engine)
+9c6e126bb0d2d7018e9ae46b46a26c31  7911140 B  /home/KNU/tt02_claude/trt_1208/det_v8c_fp16.engine  (ref: /home/KNU/tt02_claude/trt_1208/det_v8c_fp16.engine)
+
+=== excluded / skipped ===
+parking_hardcoded excluded entirely: ~/tt02_ws_song3/parking_hardcoded, ~/tt02_ws_song4/parking_hardcoded (outside src; not copied). None found inside src/fast_* trees.
+__pycache__ dirs excluded: 11
+other pattern-excluded or >5MB files in copied trees:
+(none)
+tt02_claude: only aliases*.sh, aliases_song4.sh.bak_*_1208 (3), rec_topics.txt, fast_song3/, fast_song4/ copied. Not copied: aliases.sh.bak_* / aliases_song3.sh.bak_1207_fast (not 12-08), rec_topics.txt.bak_pre_fork_1208 (not an aliases bak), everything else.
+secret scan (ghp_|github_pat|password|passwd|token=|api_key|sk-, case-insensitive): no matches
+.pytest_cache dirs (pytest cache, self-gitignored) removed from snapshot: 6 (song3: tt02_drive, tt02_mission_test; song4: tt02_common, tt02_drive, tt02_lane_follow, tt02_mission_test)
+note: Python packages are ament_python; --symlink-install evidence = 35 symlinks into src/ under install/ in each ws (launch/config). Installed .py modules not checked as symlinks.
+sllidar_ros2/.git (upstream Slamtec/sllidar_ros2 @ 34300099fadf, clean) removed from both copies; working files kept as plain files (same as run_snapshot_1207).

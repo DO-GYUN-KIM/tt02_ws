@@ -1,0 +1,66 @@
+"""2026-12-01 장애물 회피 / 주차 단독 시험 (미션 상태기계 없이 미션별로 켬).
+
+  ros2 launch tt02_mission_test mission_test.launch.py mission:=avoid                       # dry run: drive dry_run (PWM 없음)
+  ros2 launch tt02_mission_test mission_test.launch.py mission:=avoid dry_run:=false          # 바퀴 띄움: 조향만 (속도 0)
+  ros2 launch tt02_mission_test mission_test.launch.py mission:=avoid dry_run:=false run:=true  # 실주행
+  mission:=park 도 같음. replay:=true 는 bag 재생용 (카메라·drive 안 켬, 압축 영상, 11-24 엔코더 환산).
+
+구성: 카메라 + lane_points + lane_follow(출력 -> /lane_follow_raw/...) + 회피 또는 주차 노드(-> /lane_follow/...)
+      + lane_to_drive + drive + cmd_mux. 기존 tt02_lane_follow lane_test.launch.py 와 같은 노드·같은 config를 씀.
+엔코더(t2enc)와 LiDAR(t2lidar)는 따로 켬. tt02_bringup tt02.launch.py 는 쓰지 않음.
+"""
+import os
+import yaml
+from ament_index_python.packages import get_package_share_directory
+from launch import LaunchDescription
+from launch.actions import DeclareLaunchArgument, OpaqueFunction, Shutdown
+from launch_ros.actions import Node
+
+
+def setup(context):
+    a = lambda n: context.launch_configurations[n]
+    mission = a("mission")
+    replay = a("replay") == "true"
+    dry_run = a("dry_run") == "true"
+    run = a("run") == "true"
+    bring = os.path.join(get_package_share_directory("tt02_bringup"), "config", "tt02.yaml")
+    lane_cfg = os.path.join(get_package_share_directory("tt02_lane_follow"), "config", "lane_test.yaml")
+    share = get_package_share_directory("tt02_mission_test")
+    mcfg = os.path.join(share, "config", "avoid.yaml" if mission == "avoid" else "park.yaml")
+    rep = [os.path.join(share, "config", "replay_1124.yaml")] if replay else []
+    with open(lane_cfg) as f:
+        drive_over = yaml.safe_load(f).get("drive_override", {})
+    raw = [("/lane_follow/steer_rad", "/lane_follow_raw/steer_rad"), ("/lane_follow/speed_mps", "/lane_follow_raw/speed_mps")]
+    lp_params = [lane_cfg] + ([mcfg] if mission == "park" else []) + rep   # 주차: 흰 가로선 켜기
+    down = dict(on_exit=Shutdown(reason="노드가 죽음: 전체 종료 (drive도 꺼짐)"))   # 하나라도 죽으면 launch 전체를 내림 (12-01 lane_points 사고)
+    nodes = [
+        Node(package="tt02_lane_follow", executable="lane_points_node", name="lane_points", parameters=lp_params, **down),
+        Node(package="tt02_lane_follow", executable="lane_follow_node", name="lane_follow",
+             parameters=[lane_cfg, {"enable": run}] + rep, remappings=raw, **down),
+        Node(package="tt02_mission_test", executable="avoid_node" if mission == "avoid" else "park_run_node",
+             name="avoid" if mission == "avoid" else "park", parameters=[mcfg, {"enable": run}] + rep, **down),
+        Node(package="tt02_mission_test", executable="lidar_odom_node", name="lidar_odom",     # 12-03 LiDAR 위치
+             parameters=[os.path.join(share, "config", "lidar_odom.yaml")] + rep, **down),
+    ]
+    if not replay and a("camera") == "true":   # 12-02: t2sens 가 카메라를 먼저 켜면 camera:=false
+        nodes.append(Node(package="usb_cam", executable="usb_cam_node_exe", name="camera", namespace="camera",
+                          parameters=[bring], **down))
+    if not replay:
+        nodes += [
+            Node(package="tt02_lane_follow", executable="lane_to_drive_node", name="lane_to_drive", parameters=[lane_cfg], **down),
+            Node(package="tt02_drive", executable="drive_node", name="drive",
+                 parameters=[bring, {"dry_run": dry_run}] + ([drive_over] if drive_over else [])),
+            Node(package="tt02_drive", executable="cmd_mux_node", name="cmd_mux", parameters=[bring], **down),
+        ]
+    return nodes
+
+
+def generate_launch_description():
+    return LaunchDescription([
+        DeclareLaunchArgument("mission", default_value="avoid"),   # avoid / park
+        DeclareLaunchArgument("dry_run", default_value="true"),
+        DeclareLaunchArgument("run", default_value="false"),
+        DeclareLaunchArgument("replay", default_value="false"),
+        DeclareLaunchArgument("camera", default_value="true"),
+        OpaqueFunction(function=setup),
+    ])

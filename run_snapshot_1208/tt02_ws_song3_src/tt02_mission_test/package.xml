@@ -1,0 +1,18 @@
+<?xml version="1.0"?>
+<package format="3">
+  <name>tt02_mission_test</name>
+  <version>0.0.1</version>
+  <description>TT-02 장애물 회피(E안)·주차 단독 시험 노드 (12-01, 미션 상태기계 없이 미션별로 켬)</description>
+  <maintainer email="none@example.com">tt02</maintainer>
+  <license>MIT</license>
+  <exec_depend>rclpy</exec_depend>
+  <exec_depend>tt02_common</exec_depend>
+  <exec_depend>sensor_msgs</exec_depend>
+  <exec_depend>std_msgs</exec_depend>
+  <exec_depend>nav_msgs</exec_depend>
+  <exec_depend>geometry_msgs</exec_depend>
+  <exec_depend>tt02_lane_follow</exec_depend>
+  <exec_depend>python3-numpy</exec_depend>
+  <exec_depend>python3-scipy</exec_depend>
+  <export><build_type>ament_python</build_type></export>
+</package>

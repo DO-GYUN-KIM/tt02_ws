@@ -1,0 +1,8 @@
+# 12-08 도균 "s4avoidfast 넣어": song4 전용 빠른 판. song4 yaml 은 그대로 두고, 노드를 켤 때 이 값만 맨 뒤에 덮어씀 (s4fast, s4avoidfast).
+# lane_follow 만 바꿈. avoid 노드(v_avoid 등)는 안 건드림 -> song4 avoid.yaml 값 그대로.
+# 원래 값은 song4 lane_test.yaml (v_set 0.4, v_min 0.35, v_steer 0.45, a_lat_max 0.3). lane_to_drive v_max_cmd 0.8 은 그대로.
+lane_follow:
+  v_set: 0.8          # 직선 목표 [m/s]
+  v_min: 0.4          # 곡률 감속 하한
+  v_steer: 0.4        # 크게 꺾을 때 목표
+  a_lat_max: 0.2      # 코너 상한 sqrt(a/k)
