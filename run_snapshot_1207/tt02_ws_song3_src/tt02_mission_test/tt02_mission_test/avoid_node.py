@@ -14,6 +14,12 @@
   /avoid/state  Float32MultiArray [모드(0 평소/1 회피), s, d, 방향, goal, 계획 ms, 벌점경로 횟수, 직전유지 횟수,
                                     조향 rad, 속도, 기억 칸 수, e0, psi0, 차선 보정 횟수]
   /avoid/path   nav_msgs/Path (frame avoid, x=s, y=d) 녹화·확인용
+12-08 갈림길 (fork_goal: true 일 때, fork_node 의 /fork/state 를 받음)
+  - 상자 구간 바로 뒤가 갈림길 섬(가운데 차선 끝)이라, 회피가 끝나는 차선(goal_d)을 표지판 결정으로 바꿈:
+    A = 왼쪽 차선 (+lane_w), B = 오른쪽 차선 (-lane_w). 확정(fork_node lock) 전에는 goal_d 값(가운데) 그대로.
+  - 회피가 이미 끝나 차가 가운데 차선에 있는데 결정이 나오면, 장애물 없는 '차선 옮기기' 회피를 한 번 시작
+    (같은 계획기·같은 /odom 좌표, 목표 거리 fork_shift_len). 시작 방향은 회피 시작과 같은 방식.
+  - 지금 차선(lane_d_now): 회피가 끝날 때 d 를 차선 칸(lane_w 배수)으로 맞춰 기억. 갈림길 끝(/fork/state 끝=1)이면 entry_lane_d 로 되돌림.
 """
 import math
 import time
@@ -68,6 +74,10 @@ class AvoidNode(MissionNode):
         P('done_d', 0.08)
         P('fallback', 'proceed')           # proceed = 길 없으면 벌점 경로로 진행 (11-30 평가 기준) / stop
         P('Ld0', 0.3); P('kv', 0.5); P('Ld_min', 0.35)
+        P('fork_goal', False)              # 12-08 갈림길: true = /fork/state 결정으로 끝 차선 정함 (위 설명)
+        P('fork_lane_change', True)        # 회피 끝난 뒤 결정이 나오면 차선 옮기기 회피 시작
+        P('fork_shift_len', 1.6)           # 차선 옮기기 목표 거리 [m] (최소 반경 0.76~0.80 m 로 0.52 m 옮기기 기하 최소 약 1.15 m)
+        P('fork_timeout_s', 0.5)           # /fork/state 가 이만큼 안 오면 갈림길 정보 안 씀
         P('planner_compare', False)        # 12-02 시험용: 매 계획마다 python·numba 두 판을 모두 돌려 /avoid/compare 로 냄
         g = self.g
         self.pl = AvoidPlanner({k: g(k) for k in DEFAULT_CFG}, self.veh)
@@ -83,6 +93,10 @@ class AvoidNode(MissionNode):
         self.pub_cmp = self.create_publisher(Float32MultiArray, '/avoid/compare', 10)
         self.mode = 0
         self.goal = 0.0
+        self.fork = None; self.fork_t = -1e9      # /fork/state 마지막 값
+        self.lane_d_now = float(self.g('entry_lane_d'))
+        self.shift = False; self.shift_done = False
+        self.create_subscription(Float32MultiArray, '/fork/state', self.on_fork, 10)
         self.path = None
         self.trig_n = 0
         tk = ('trigger_mode', 'trigger_band', 'trigger_x_min', 'trigger_x', 'corridor_half', 'trigger_min_pts', 'trigger_scans',
@@ -100,6 +114,42 @@ class AvoidNode(MissionNode):
         self.create_timer(1.0 / g('ctrl_hz'), self.control)
         self.get_logger().info(f"avoid 시작: enable={g('enable')} v_avoid={g('v_avoid')} trigger_x={g('trigger_x')} "
                                f"fallback={g('fallback')}, 계획 방식 {'3D sl3' if g('use_heading') else '2D ' + g('planner_impl')} (평소엔 차선 추종 그대로)")
+
+    # ---------------- 12-08 갈림길 ----------------
+    def on_fork(self, m):
+        self.fork = list(m.data); self.fork_t = self.now()
+        if len(self.fork) >= 8 and self.fork[7] >= 0.5:          # 갈림길 끝 -> 다음 바퀴 준비
+            self.lane_d_now = float(self.g('entry_lane_d')); self.shift_done = False
+
+    def fork_choice(self):
+        """0 모름 / 1 A / 2 B (fork_goal 꺼짐, 오래됨, 무장 전, 끝난 뒤는 0)"""
+        f = self.fork
+        if not self.g('fork_goal') or f is None or self.now() - self.fork_t > self.g('fork_timeout_s') or len(f) < 8:
+            return 0
+        if f[0] < 0.5 or f[1] < 0.5 or f[7] >= 0.5:      # 무장 + 확정된 결정만 (확정 전 흔들리는 결정으로 옮기다 되돌아오면 선 이탈, 녹화 재생 14회 중 3회)
+            return 0
+        return int(round(f[2]))
+
+    def goal_d(self):
+        k = self.fork_choice()
+        if k == 1:
+            return float(self.g('lane_w'))
+        if k == 2:
+            return -float(self.g('lane_w'))
+        return float(self.g('goal_d'))
+
+    def maybe_fork_shift(self, P):
+        """회피 밖(모드 0)인데 갈림길 결정이 나왔고 지금 차선이 고른 차선이 아니면 차선 옮기기 시작"""
+        if not (self.g('fork_goal') and self.g('fork_lane_change')) or self.shift_done:
+            return False
+        if self.fork_choice() == 0 or abs(self.lane_d_now - self.goal_d()) < 0.5 * float(self.g('lane_w')):
+            return False
+        t = self.now()
+        th0 = self.start_heading(t, 0.0)
+        if th0 is None:
+            return False
+        self.start_session(P, th0, 0.0, 0.0, why='갈림길 차선 옮기기', shift=True)
+        return True
 
     # ---------------- 평소: 차선 추종 그대로 (MissionNode 가 통과시킴) ----------------
     def driving_lane(self):
@@ -153,7 +203,8 @@ class AvoidNode(MissionNode):
         if self.mode == 0:
             if self.g('start_heading') == 'wall_cam' and self.odom_ok():
                 self.lh.add_scan(self.now(), self.of.o[2], P)
-            self.check_trigger(P)
+            if not self.maybe_fork_shift(P):
+                self.check_trigger(P)
         else:
             F = to_frame(P, self.pose)
             self.remember(F)
@@ -191,15 +242,22 @@ class AvoidNode(MissionNode):
         th0 = self.start_heading(t, -psi0)
         if th0 is None:
             return                              # 보류: 다음 스캔에 다시 봄 (차선 추종 계속)
-        # 회피 시작: 차로 기준 좌표를 지금 잡음
-        self.reanchor([0.0, self.g('entry_lane_d') - e0 * math.cos(psi0), th0])   # 회피 좌표계 새로 시작
+        self.start_session(P, th0, e0, psi0, why='상자', shift=False, n_hit=n_hit, yb=yb)
+
+    def start_session(self, P, th0, e0, psi0, why='상자', shift=False, n_hit=0, yb=None):
+        t = self.now()
+        yb = yb or (float('nan'),) * 3
+        # 회피 시작: 차로 기준 좌표를 지금 잡음 (12-08: 차선 = lane_d_now, 처음엔 entry_lane_d)
+        self.reanchor([0.0, self.lane_d_now - e0 * math.cos(psi0), th0])   # 회피 좌표계 새로 시작
         self.pl.reset(); self.path = None; self.n_soft = self.n_keep = self.n_fix = self.n_psi_rej = 0
+        self.shift = shift
+        self.pl.c['min_goal'] = float(self.g('fork_shift_len')) if shift else float(self.g('min_goal'))
         F = to_frame(P, self.pose)
         self.remember(F)
         self.mode = 1
         self.get_logger().info(f"계획 방식: {'3D sl3 (방향 격자)' if self.impl() == 'sl3' else '2D ' + self.impl()}, /odom {'정상' if self.odom_ok() else '끊김 (속도 0)'}")
         o = self.of.o or (float('nan'),) * 3
-        self.get_logger().info(f"회피 시작 ({self.g('trigger_mode')}): 띠 안 LiDAR 점 {n_hit}개, "
+        self.get_logger().info(f"회피 시작 ({why if shift else self.g('trigger_mode')}, 끝 차선 d {self.goal_d():+.2f}): 띠 안 LiDAR 점 {n_hit}개, "
                                f"YOLO 연속 {self.trig.y_n}장, 상자 s {yb[0]:.2f} m l {yb[1]:+.2f} 점수 {yb[2]:.2f}, "
                                f"d {self.pose[1]:+.2f} 방향 {math.degrees(self.pose[2]):+.1f}°, 차선 {'봄' if self.lane.good(t, 1.0) else '못 봄'}, "
                                f"{self.head_info}, 원점 odom ({o[0]:.3f}, {o[1]:.3f}, {math.degrees(o[2]):+.1f}°)")
@@ -236,6 +294,7 @@ class AvoidNode(MissionNode):
         if self.mode != 1:
             return
         s, d, th = self.pose
+        self.pl.c['goal_d'] = self.goal_d()           # 12-08 갈림길: 표지판 결정에 따라 끝 차선
         self.goal = self.pl.goal_s(0.0)
         vmax = float(self.g('v_avoid'))
         t0 = time.perf_counter()
@@ -285,7 +344,7 @@ class AvoidNode(MissionNode):
         if s > self.g('max_avoid_len'):
             self.finish(f'최대 길이 {self.g("max_avoid_len")} m 넘음')
             return
-        if s > self.goal - self.g('end_margin') and abs(d - self.g('goal_d')) < self.g('done_d'):
+        if s > self.goal - self.g('end_margin') and abs(d - self.goal_d()) < self.g('done_d'):
             self.finish('복귀 완료')
             return
         if self.path is None:
@@ -307,6 +366,11 @@ class AvoidNode(MissionNode):
                                    f"{self.impl()} 중앙 {np.median(c[:,1]):.1f} / 최대 {c[:,1].max():.1f} ms, "
                                    f"경로 차이 최대 {c[:,2].max()*1000:.2f} mm, 불일치 {int(c[:,3].sum())}회")
             self.cmp = []
+        w = float(self.g('lane_w'))
+        self.lane_d_now = float(np.clip(round(d / w), -1, 1) * w)     # 12-08: 끝난 차선 기억 (다음 회피·갈림길 옮기기 시작점)
+        if self.shift or (self.fork_choice() and abs(self.lane_d_now - self.goal_d()) < 0.5 * w):
+            self.shift_done = True
+        self.shift = False
         self.mode = 0; self.trig_n = 0; self.trig.reset()
         self.publish_state()
 

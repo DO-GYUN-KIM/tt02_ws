@@ -78,6 +78,12 @@ avoid:
     # E 플래너 (avoid_sim_1130 값 그대로)
     kappa_frac: 1.0          # 12-04 도균: 실제 최소 반경 그대로 계획 (좌 0.80 / 우 0.76 m, vehicle.yaml 조향 표 끝). 12-03 상자 배치 시뮬: 0.80이면 5개 중 3개 닿음, 1.0이면 1개. 되돌리기 0.80
     lane_w: 0.52             # [도면]
+    # 12-08 갈림길: true = fork_node 결정으로 회피 끝 차선 A 왼쪽(+0.52) / B 오른쪽(-0.52), 회피가 이미 끝났으면 차선 옮기기 회피 한 번
+    #   상자 구간 끝 = 섬(가운데 차선 끝)이라 false 면 가운데 차선으로 돌아와 섬으로 감. launch fork:=true 와 같이 켤 것
+    fork_goal: false
+    fork_lane_change: true
+    fork_shift_len: 1.6      # 차선 옮기기 목표 거리 [m]. 시뮬: 결정이 섬 끝 1.1 m 앞이면 섬과 10 cm 여유
+    fork_timeout_s: 0.5
     yellow: 0.78             # [도면]
     edge_margin: 0.05        # 12-03 도균 B: 차체가 바깥 노란 선에서 5 cm 안쪽까지만 계획. 끄기: 0
     circ_off: [0.03, 0.135, 0.24]   # [CAD 기반] 차체 근사 원
@@ -104,6 +110,32 @@ avoid:
     min_goal: 2.0
 
 # 12-08 YOLO 검출 노드 (mission_test.launch.py det:=true 일 때 avoid 와 같이 켜짐)
+fork:
+  ros__parameters:
+    # 12-08 갈림길 표지판 투표 (fork_core.py 설명). 근거 = 11-24·12-01·12-03·12-07 녹화 재생 (학교컴 fork_1208)
+    conf_min: 0.25
+    h_min: 12.0              # 표지판 상자 최소 높이 [px]
+    u_margin: 8.0
+    h_ref: 20.0
+    size_pow: 2.0            # 가까울수록(상자 클수록) 표 무게 큼 = 마지막 frame 가중 (도균 12-08)
+    tau: 1.5                 # 오래된 표 줄어드는 시간상수 [s]
+    s_min: 1.5
+    r_min: 0.7
+    h_lock: 24.0             # 이 높이 이상 3장이면 확정 (표지판 약 1.8 m 앞, 섬 끝까지 약 1.6 m)
+    n_lock: 3
+    h_seen: 28.0
+    lost_s: 0.6
+    pre_s: 3.0
+    default: 2               # 표가 하나도 없이 확정해야 할 때 B
+    arm_on_avoid: true       # 회피(상자 구간) 시작 뒤 표만 셈 (위쪽 직선·출발점의 표지판 오검출 막기)
+    cone_conf: 0.4           # 갈림길 끝 = 콘 2개 이상이 1.2 m 안, 옆 0.6 m 안, 2장 연속 (도균 12-08 제안 + 녹화 확인)
+    cone_x: 1.2
+    cone_y: 0.6
+    cone_n: 2
+    cone_frames: 2
+    done_timeout_s: 12.0
+    done_hold_s: 1.0
+
 box_det:
   ros__parameters:
     engine: /home/KNU/tt02_claude/trt_1208/det_v8c_fp16.engine   # Jetson 에서 det_v8c.onnx 로 만들어야 함 (아직 없음)

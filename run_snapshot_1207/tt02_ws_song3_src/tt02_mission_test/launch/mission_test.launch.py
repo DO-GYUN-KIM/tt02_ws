@@ -53,6 +53,8 @@ def setup(context):
         d_extra = [{"engine": a("det_engine")}] if a("det_engine") else []
         nodes.append(Node(package="tt02_mission_test", executable="box_det_node", name="box_det",
                           parameters=[veh, mcfg] + d_extra, **down))
+        if a("fork") == "true":   # 12-08 갈림길: 표지판 A/B 투표 -> avoid 끝 차선 (avoid.yaml fork_goal)
+            nodes.append(Node(package="tt02_mission_test", executable="fork_node", name="fork", parameters=[mcfg], **down))
     if mission == "park":   # 12-04: 칸 입구선은 따로 (lane_points 안에서 하면 차선 Hz 가 떨어짐)
         nodes.append(Node(package="tt02_lane_follow", executable="entry_line_node", name="entry_line",
                           parameters=[veh, lane_cfg, mcfg] + rep, **down))
@@ -81,6 +83,7 @@ def generate_launch_description():
         DeclareLaunchArgument("heading", default_value=""),      # true / false = 회피 방향 격자 sl3 (비우면 yaml)
         DeclareLaunchArgument("lane_source", default_value=""),  # line / area / hybrid (비우면 yaml)
         DeclareLaunchArgument("det", default_value="true"),      # 12-08: avoid 때 YOLO 검출 노드 켜기
+        DeclareLaunchArgument("fork", default_value="false"),    # 12-08: 갈림길 노드 켜기 (det:=true 필요, avoid.yaml fork_goal 도 true 로)
         DeclareLaunchArgument("det_engine", default_value=""),   # 비우면 avoid.yaml box_det.engine
         OpaqueFunction(function=setup),
     ])
