@@ -77,10 +77,15 @@ for bag in a.bags:
         print("  white_line world positions along heading relative to sign (m: count):",
               ", ".join(f"{edges[i]:+.2f}:{hist[i]}" for i in range(len(hist)) if hist[i]))
     # 시점별: 고친 거리 d_on 넘는 첫 시각에 차 앞 가로선(횡단보도) 어디 있나
-    for d_on in (1.5, 1.8, 2.0, 2.3):
+    for d_on in (1.0, 1.2, 1.5, 1.8, 2.0, 2.3):
         kk = k; ok = [(t, p) for p, (t, c, X, Y) in zip(P, det) if a.cam_x + (X - a.cam_x) * kk <= d_on]
         if len(ok) >= 3:
             t_on, p = ok[2]
-            print(f"  d_on {d_on}: on at t={t_on - t0:.2f}s, car->sign true {math.hypot(p[1]-Wm[0], p[2]-Wm[1]):.2f} m")
+            msg = f"  d_on {d_on}: on at t={t_on - t0:.2f}s, car->sign true {math.hypot(p[1]-Wm[0], p[2]-Wm[1]):.2f} m"
+            if len(wl):
+                aft = [(t, x, a_) for (t, x), a_ in zip(wl, al) if t >= t_on]
+                msg += f"; white_line after on: {len(aft)} obs, rel-to-sign " + (", ".join(f"{a_:+.2f}" for _, _, a_ in aft[:40]))
+                msg += "; X ahead " + (", ".join(f"{x:.2f}" for _, x, _ in aft[:15]))
+            print(msg)
         else:
             print(f"  d_on {d_on}: never (<3 dets)")
