@@ -36,13 +36,30 @@ class EntryLineNode(Node):
         P("entry_tol", 0.015)               # [가정] 선폭 0.02 [도면] + 투영 잡음
         P("entry_min_inliers", 40)          # [가정]
         P("white_contrast", 35.0); P("white_v_min", 150); P("white_s_max", 255)
+        # 12-08 도균: 주차 모드(/lane/park_mode = 1, lane_points park_switch)가 켜지기 전에는 쉼 -> CPU 아낌.
+        #   쉬는 동안은 영상 구독 자체를 안 함. 켜지면 그때 구독 시작 (한 번 켜지면 끝까지). false = 예전처럼 처음부터 계산.
+        P("wait_park_mode", False)
         self.K = None; self.D = None; self.t_last = 0.0
         self.create_subscription(CameraInfo, self.g("info_topic"), self.on_info, 10)
-        q = QoSProfile(depth=1, reliability=ReliabilityPolicy.BEST_EFFORT, history=HistoryPolicy.KEEP_LAST)
-        self.create_subscription(CompressedImage, self.g("image_topic"), self.on_img, q)
+        self.sub_img = None
+        if self.g("wait_park_mode"):
+            self.create_subscription(Float32, "/lane/park_mode", self.on_park_mode, 10)
+            self.get_logger().info("entry_line: 주차 모드가 켜질 때까지 쉼 (wait_park_mode)")
+        else:
+            self.start_img()
         self.pub = self.create_publisher(Float32MultiArray, "/lane/entry_line", 10)
         self.pub_ms = self.create_publisher(Float32, "/lane/entry_ms", 10)
         self.get_logger().info(f"entry_line 시작: 최대 {self.g('max_hz')} Hz, {self.g('image_topic')}")
+
+    def start_img(self):
+        if self.sub_img is None:
+            q = QoSProfile(depth=1, reliability=ReliabilityPolicy.BEST_EFFORT, history=HistoryPolicy.KEEP_LAST)
+            self.sub_img = self.create_subscription(CompressedImage, self.g("image_topic"), self.on_img, q)
+
+    def on_park_mode(self, m):
+        if m.data > 0.5 and self.sub_img is None:
+            self.start_img()
+            self.get_logger().info("entry_line: 주차 모드 켜짐 -> 입구선 계산 시작")
 
     def g(self, n):
         return self.get_parameter(n).value

@@ -89,3 +89,4 @@ lane_follow:
 entry_line:
   ros__parameters:
     max_hz: 15.0             # [가정] 입구선 관측 주기 상한
+    wait_park_mode: true     # 12-08 도균: 주차 모드(표지판/area 폭) 전에는 쉼. 되돌리기 false (빌드 필요 없음)
