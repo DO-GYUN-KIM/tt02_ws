@@ -26,6 +26,7 @@ from std_msgs.msg import Float32MultiArray
 from tt02_common.geom import to_frame
 from .avoid_core import AvoidPlanner, DEFAULT_CFG
 from . import lane_heading as LH
+from . import trigger_core as TC
 from .mission_base import MissionNode
 
 
@@ -41,6 +42,13 @@ class AvoidNode(MissionNode):
         P('corridor_half', 0.22)           # 내 차선 가운데에서 좌우 이 안 [m] (상자 반 0.15 + 여유)
         P('trigger_min_pts', 4)
         P('trigger_scans', 2)
+        # 12-08 도균: 시작 조건 = YOLO 상자 검출 + 차선 따라 휘는 띠 (trigger_core.py 설명). 예전으로: trigger_mode lidar, trigger_band straight
+        P('trigger_mode', 'yolo')          # lidar / yolo / yolo_lidar
+        P('trigger_band', 'lane')          # LiDAR 띠: lane / straight
+        for k in ('yolo_class', 'yolo_conf', 'yolo_dist', 'yolo_half', 'yolo_min_x', 'yolo_n', 'yolo_max_gap_s', 'yolo_arm_s', 'yolo_fresh_s'):
+            P(k, TC.DEFAULT_CFG[k])
+        P('det_topic', '/det/boxes')
+        P('det_timeout_s', 1.0)            # YOLO 모드인데 검출 노드 출력이 이만큼 안 오면 경고 (회피 시작 못 함)
         P('entry_lane_d', 0.0)             # 회피 시작 때 차가 있는 차선 (0 = 가운데) [가정: 가운데로 진입]
         P('track_margin', 0.03)            # 바깥 노란 선 밖 이만큼 넘은 점은 버림 (벽·사람)
         P('zone_len', 4.8)                 # 회피 시작점에서 이 앞까지만 장애물로 기억 (구간 뒤 코너 벽이 차로 안에 찍히는 것 막기)
@@ -77,6 +85,12 @@ class AvoidNode(MissionNode):
         self.goal = 0.0
         self.path = None
         self.trig_n = 0
+        tk = ('trigger_mode', 'trigger_band', 'trigger_x_min', 'trigger_x', 'corridor_half', 'trigger_min_pts', 'trigger_scans',
+              'yolo_class', 'yolo_conf', 'yolo_dist', 'yolo_half', 'yolo_min_x', 'yolo_n', 'yolo_max_gap_s', 'yolo_arm_s', 'yolo_fresh_s')
+        self.trig = TC.TriggerLogic({k: g(k) for k in tk})
+        self.det_t = -1e9
+        self.create_subscription(Float32MultiArray, g('det_topic'), self.on_det, 10)
+        self.pub_trig = self.create_publisher(Float32MultiArray, '/avoid/trigger', 10)
         self.hold_t = None; self.head_info = ''
         self.lh = LH.LaneHeading({k: self.g('heading_' + k) for k in LH.DEFAULT_CFG})
         self.plan_ms = 0.0; self.n_soft = 0; self.n_keep = 0; self.n_fix = 0; self.n_psi_rej = 0
@@ -91,8 +105,19 @@ class AvoidNode(MissionNode):
     def driving_lane(self):
         return self.mode == 0
 
+    def on_det(self, m):
+        """box_det_node 출력 [t_img, n, (cls, conf, X, Y, u1, v1, u2, v2) x n] (t_img = 받은 시각 - tau_cam)"""
+        d = np.asarray(m.data, float)
+        if len(d) < 2:
+            return
+        n = int(d[1]); D = d[2:2 + 8 * n].reshape(n, 8) if n > 0 else np.zeros((0, 8))
+        self.det_t = self.now()
+        if self.mode == 0:
+            self.trig.on_yolo(self.det_t, D)    # 받은 시각 기준 (연속·신선도 판단용; 위치는 영상 시각 기준으로 이미 계산됨)
+
     def on_lane_obs(self):
         t = self.now()
+        self.trig.on_lane(self.lane.lp, self.lane.mode, self.lane.t)
         if self.mode == 0 and self.lane.mode in (1, 2, 3) and self.of.o is not None:
             self.lh.add_cam(t, self.of.o[2], self.lane.psi0)
         if self.mode != 1 or not self.g('lane_fix') or not self.lane.good(t, self.g('lane_timeout_s')):
@@ -146,10 +171,21 @@ class AvoidNode(MissionNode):
                                                # (18:58·18:59 코너에서 e0 -0.7 m 로 통로가 벽 쪽으로 옮겨져 벽을 상자로 잡음)
         else:
             e0, psi0 = 0.0, 0.0
-        x = P[:, 0]; yc = e0 + x * math.tan(psi0)
-        hit = (x > self.g('trigger_x_min')) & (x < self.g('trigger_x')) & (np.abs(P[:, 1] - yc) < self.g('corridor_half'))
-        self.trig_n = self.trig_n + 1 if hit.sum() >= self.g('trigger_min_pts') else 0
-        if self.trig_n < self.g('trigger_scans'):
+        if self.g('trigger_mode') != 'lidar' and t - self.det_t > self.g('det_timeout_s'):
+            self.get_logger().warn(f"YOLO 상자 검출({self.g('det_topic')})이 {self.g('det_timeout_s')} s 넘게 안 옴: box_det_node 확인. "
+                                   "이대로면 회피가 시작되지 않음", throttle_duration_sec=2.0)
+        if self.g('trigger_mode') == 'lidar' and self.g('trigger_band') == 'straight':
+            # 12-07 까지 방식 그대로 (cam_heading_with_lidar true 면 직선 띠를 옆으로 옮기고 기울임)
+            x = P[:, 0]; yc = e0 + x * math.tan(psi0)
+            hit = (x > self.g('trigger_x_min')) & (x < self.g('trigger_x')) & (np.abs(P[:, 1] - yc) < self.g('corridor_half'))
+            self.trig_n = self.trig_n + 1 if hit.sum() >= self.g('trigger_min_pts') else 0
+            fire = self.trig_n >= self.g('trigger_scans'); n_hit = int(hit.sum())
+        else:
+            fire = self.trig.on_scan(t, P); n_hit = self.trig.info.get('n_lidar', 0)
+        yb = self.trig.y_best or (float('nan'),) * 3
+        self.pub_trig.publish(Float32MultiArray(data=[float(fire), float(n_hit), float(self.trig.y_n), *map(float, yb),
+                                                      float(self.trig.lane_curve(t) is not None)]))
+        if not fire:
             self.hold_t = None
             return
         th0 = self.start_heading(t, -psi0)
@@ -163,7 +199,8 @@ class AvoidNode(MissionNode):
         self.mode = 1
         self.get_logger().info(f"계획 방식: {'3D sl3 (방향 격자)' if self.impl() == 'sl3' else '2D ' + self.impl()}, /odom {'정상' if self.odom_ok() else '끊김 (속도 0)'}")
         o = self.of.o or (float('nan'),) * 3
-        self.get_logger().info(f"회피 시작: 앞 점 {int(hit.sum())}개, 최근 x {float(x[hit].min()):.2f} m, "
+        self.get_logger().info(f"회피 시작 ({self.g('trigger_mode')}): 띠 안 LiDAR 점 {n_hit}개, "
+                               f"YOLO 연속 {self.trig.y_n}장, 상자 s {yb[0]:.2f} m l {yb[1]:+.2f} 점수 {yb[2]:.2f}, "
                                f"d {self.pose[1]:+.2f} 방향 {math.degrees(self.pose[2]):+.1f}°, 차선 {'봄' if self.lane.good(t, 1.0) else '못 봄'}, "
                                f"{self.head_info}, 원점 odom ({o[0]:.3f}, {o[1]:.3f}, {math.degrees(o[2]):+.1f}°)")
         self.hold_t = None
@@ -270,7 +307,7 @@ class AvoidNode(MissionNode):
                                    f"{self.impl()} 중앙 {np.median(c[:,1]):.1f} / 최대 {c[:,1].max():.1f} ms, "
                                    f"경로 차이 최대 {c[:,2].max()*1000:.2f} mm, 불일치 {int(c[:,3].sum())}회")
             self.cmp = []
-        self.mode = 0; self.trig_n = 0
+        self.mode = 0; self.trig_n = 0; self.trig.reset()
         self.publish_state()
 
     def publish_state(self):

@@ -13,10 +13,12 @@ class LaneObs:
 
     def __init__(self):
         self.e0 = 0.0; self.psi0 = 0.0; self.mode = 0; self.t = -1e9
+        self.lp = (0.0, 0.0, 0.0, 0.0)   # 12-08: 차로 가운데 곡선 [e0, psi0, k0, k1] 전체 (회피 시작 띠를 차선 따라 휘게)
 
     def update(self, data, t):
         if len(data) >= 7:
             self.e0, self.psi0, self.mode, self.t = float(data[0]), float(data[1]), int(data[6]), t
+            self.lp = tuple(float(x) for x in data[:4])
 
     def good(self, t, timeout):
         return self.mode in (1, 2, 3) and t - self.t < timeout

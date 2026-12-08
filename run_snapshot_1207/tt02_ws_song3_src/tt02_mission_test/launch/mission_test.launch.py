@@ -49,6 +49,10 @@ def setup(context):
         Node(package="tt02_mission_test", executable="lidar_odom_node", name="lidar_odom",     # 12-03 LiDAR 위치
              parameters=[veh, os.path.join(share, "config", "lidar_odom.yaml")] + rep, **down),
     ]
+    if mission == "avoid" and a("det") == "true":   # 12-08: 회피 시작 = YOLO 상자 (avoid.yaml trigger_mode). 끄면 trigger_mode lidar 로 같이 바꿀 것
+        d_extra = [{"engine": a("det_engine")}] if a("det_engine") else []
+        nodes.append(Node(package="tt02_mission_test", executable="box_det_node", name="box_det",
+                          parameters=[veh, mcfg] + d_extra, **down))
     if mission == "park":   # 12-04: 칸 입구선은 따로 (lane_points 안에서 하면 차선 Hz 가 떨어짐)
         nodes.append(Node(package="tt02_lane_follow", executable="entry_line_node", name="entry_line",
                           parameters=[veh, lane_cfg, mcfg] + rep, **down))
@@ -76,5 +80,7 @@ def generate_launch_description():
         DeclareLaunchArgument("corner", default_value=""),       # inner / inside / center (비우면 yaml)
         DeclareLaunchArgument("heading", default_value=""),      # true / false = 회피 방향 격자 sl3 (비우면 yaml)
         DeclareLaunchArgument("lane_source", default_value=""),  # line / area / hybrid (비우면 yaml)
+        DeclareLaunchArgument("det", default_value="true"),      # 12-08: avoid 때 YOLO 검출 노드 켜기
+        DeclareLaunchArgument("det_engine", default_value=""),   # 비우면 avoid.yaml box_det.engine
         OpaqueFunction(function=setup),
     ])

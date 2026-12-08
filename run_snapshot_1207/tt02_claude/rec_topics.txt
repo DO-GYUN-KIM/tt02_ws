@@ -28,3 +28,6 @@
 /rosout
 /scan
 /tf_static
+/avoid/trigger
+/det/boxes
+/det/hz

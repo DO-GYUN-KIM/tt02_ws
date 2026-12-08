@@ -10,5 +10,6 @@ setup(
     entry_points={"console_scripts": [
         "avoid_node = tt02_mission_test.avoid_node:main",
         "park_run_node = tt02_mission_test.park_run_node:main",
-        "lidar_odom_node = tt02_mission_test.lidar_odom_node:main"]},
+        "lidar_odom_node = tt02_mission_test.lidar_odom_node:main",
+        "box_det_node = tt02_mission_test.box_det_node:main"]},
 )

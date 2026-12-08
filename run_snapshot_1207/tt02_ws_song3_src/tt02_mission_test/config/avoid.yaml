@@ -12,6 +12,23 @@ avoid:
     corridor_half: 0.22      # [가정] 상자 반폭 0.10~0.15 [측정] + 여유
     trigger_min_pts: 4       # [가정]
     trigger_scans: 2         # [가정] 연속 스캔 수 (잡음 거르기)
+    # 12-08 도균: 시작 조건 = YOLO 상자 + 차선 따라 휘는 띠 (trigger_core.py). 근거 = 12-07 녹화 31개 재생 (학교컴 _claude_tmp/yolo_trig_1208)
+    #   지금 방식(lidar+straight): 상자 접근 15회 중 14회 시작, 상자 없는 벽·기둥에서 21회 시작
+    #   yolo (아래 값): 15회 모두 시작, 벽·기둥 0회 (트랙 옆에 쌓아 둔 진짜 상자에서 1회)
+    #   되돌리기: trigger_mode lidar, trigger_band straight, launch det:=false
+    trigger_mode: yolo       # lidar / yolo / yolo_lidar
+    trigger_band: lane       # LiDAR 띠 모양 (lidar, yolo_lidar 모드): lane = 카메라 차로 가운데 곡선 따라 / straight = 차 정면 직사각형(예전)
+    yolo_class: 11           # det_v8c 'box' 번호 (box_det.class_names 순서)
+    yolo_conf: 0.4           # 재생: 0.4~0.7 결과 같음
+    yolo_dist: 2.0           # 상자 바닥 투영 호 길이 [m] (투영이 실제보다 약 0.25 m 멀게 나옴 -> 실제 약 1.75 m). 2.4면 시작이 0.17 m 이르고 차 방향이 조금 더 틀어진 채 시작
+    yolo_half: 0.30          # 띠 반폭 [m]. 휘는 띠 또는 직선 띠 중 하나에 들면 인정
+    yolo_min_x: 0.25
+    yolo_n: 2                # 연속 장 수 (det_hz 15 기준)
+    yolo_max_gap_s: 0.25
+    yolo_fresh_s: 0.3
+    yolo_arm_s: 3.0          # yolo_lidar 모드만
+    det_topic: /det/boxes
+    det_timeout_s: 1.0
     entry_lane_d: 0.0        # [가정] 회피 구간에 가운데 차선으로 들어감. 다른 차선이면 -0.52(오른쪽)/+0.52(왼쪽)
     # 차 모델(휠베이스, 조향 한계·반경, LiDAR 장착값, 엔코더 환산)은 12-04부터 tt02_bringup/config/vehicle.yaml 한 곳
     # LiDAR
@@ -85,3 +102,13 @@ avoid:
     goal_d: 0.0              # 회피 끝나고 돌아갈 차선 (가운데)
     return_len: 1.6          # [가정] 마지막 장애물 점 뒤 이만큼에서 복귀 완료
     min_goal: 2.0
+
+# 12-08 YOLO 검출 노드 (mission_test.launch.py det:=true 일 때 avoid 와 같이 켜짐)
+box_det:
+  ros__parameters:
+    engine: /home/KNU/tt02_claude/trt_1208/det_v8c_fp16.engine   # Jetson 에서 det_v8c.onnx 로 만들어야 함 (아직 없음)
+    det_hz: 15.0             # 12-07 재생: 30/15/10 Hz 결과 같음. CPU 가 모자라면 10
+    conf: 0.25
+    iou: 0.5
+    max_det: 50
+    tau_cam: 0.10
