@@ -1,0 +1,101 @@
+diff --git a/tt02_lane_follow/test/test_park_lane.py b/tt02_lane_follow/test/test_park_lane.py
+index e23bd33..bd28b42 100644
+--- a/tt02_lane_follow/test/test_park_lane.py
++++ b/tt02_lane_follow/test/test_park_lane.py
+@@ -49,3 +49,15 @@ def test_left_line_gate_and_missing():
+     assert pts is None                    # 지난 선에서 20 cm 튄 점은 버림
+     pts, coef, info = left_line_lane(np.array([0.5, 0.6]), np.array([0.25, 0.25]))
+     assert pts is None and info["reason"] == "few"
++
++
++def test_sign_dist_gate():
++    from tt02_lane_follow.park_lane import sign_dist
++    # 높이 0 이면 그대로, 높이 h 면 (cam_h-h)/cam_h 배
++    assert abs(sign_dist(2.0, 0.3, 0.2, 0.0) - 2.0) < 1e-9
++    assert abs(sign_dist(6.3, 0.3, 0.2, 0.1) - (0.3 + 6.0 * 0.5)) < 1e-9
++    assert np.isnan(sign_dist(2.0, 0.3, 0.2, 0.25))
++    d = [0.0, 1, 2, 0.9, 6.3, -0.5, 0, 0, 0, 0]          # 바닥이라 치면 6.3 m, 실제 3.3 m
++    assert sign_conf_from_det(d, 2, 4.0, 0.3, 0.2, 0.1) == 0.9
++    assert sign_conf_from_det(d, 2, 3.0, 0.3, 0.2, 0.1) == 0.0
++    assert sign_conf_from_det(d, 2) == 0.9               # d_max 0 = 예전
+diff --git a/tt02_lane_follow/tt02_lane_follow/lane_points_node.py b/tt02_lane_follow/tt02_lane_follow/lane_points_node.py
+index 7c5651e..9ccabfb 100644
+--- a/tt02_lane_follow/tt02_lane_follow/lane_points_node.py
++++ b/tt02_lane_follow/tt02_lane_follow/lane_points_node.py
+@@ -151,6 +151,12 @@ class LanePointsNode(Node):
+         P("park_sign_conf", 0.5); P("park_sign_n", 3)       # 12-07 녹화 2개: 칸 3.7 m 앞부터 점수 0.83~0.96 (det_v7·v8c 같음)
+         P("park_width_min", 0.60); P("park_width_n", 3)     # 12-07 녹화 2개: 직선 0.45~0.52, 칸 시작에서 0.57~1.04
+         P("park_w_line", 0.52)                              # 선 가운데 사이 [m] = lane_test.yaml lane_width 와 같은 값
++        # 12-08 도균 "8 m 뒤에서 보인다고 주차 모드 켜지면 어떡함": 표지판까지 실제 거리 <= park_sign_d_on 일 때만 셈.
++        #   거리 = box_det X 를 표지판 판 아래 끝 높이(park_sign_h)로 고친 값 (park_lane.sign_dist). 0 = 거리 안 봄 (예전).
++        P("park_sign_d_on", 0.0); P("park_sign_h", 0.0)
++        # 12-08 도균: 가로선 후보(/lane/white_line_cands, white_line_dist)는 주차 모드가 켜진 뒤에만 냄
++        #   (출발 앞 횡단보도 줄을 칸 앞 가로선으로 잘못 씀 -> 칸이 2 m 가깝게 잡힘). false = 예전처럼 늘 냄.
++        P("park_cands_after_mode", False)
+         from .park_lane import ParkSwitch
+         g0 = lambda n: self.get_parameter(n).value
+         self.park_sw = ParkSwitch(g0("park_trigger"), g0("park_sign_conf"), g0("park_sign_n"), g0("park_width_min"), g0("park_width_n"))
+@@ -162,6 +168,8 @@ class LanePointsNode(Node):
+             self.create_subscription(Float32MultiArray, "/det/boxes", self.on_det, 10)
+             if not g0("white_line_pub"):
+                 self.get_logger().error("park_switch: 선 모델이 안 돎 (white_line_pub false) -> 주차 모드가 켜져도 area 그대로 씀")
++            self.get_logger().info(f"(안내) 주차 모드 기능 준비: 실제로 켜지면 '주차 모드 켜짐' 줄이 따로 나옴. 표지판 거리 <= {g0('park_sign_d_on')} m (0 = 안 봄), "
++                                   f"가로선 후보는 주차 모드 뒤에만: {g0('park_cands_after_mode')}")
+             self.get_logger().info(f"주차 모드 전환 켬: {g0('park_trigger')} (표지판 {g0('park_sign_class')} 점수 {g0('park_sign_conf')} x{g0('park_sign_n')}, "
+                                    f"area 폭 > {g0('park_width_min')} x{g0('park_width_n')})")
+ 
+@@ -194,7 +202,9 @@ class LanePointsNode(Node):
+     def on_det(self, m):
+         from .park_lane import sign_conf_from_det
+         was = self.park_sw.on
+-        self.park_sw.on_sign(sign_conf_from_det(list(m.data), self.park_cls))
++        g = lambda n: self.get_parameter(n).value
++        self.park_sw.on_sign(sign_conf_from_det(list(m.data), self.park_cls, float(g("park_sign_d_on")),
++                                                self.veh.cam_x, self.veh.cam_h, float(g("park_sign_h"))))
+         if self.park_sw.on and not was:
+             self.get_logger().info(f"주차 모드 켜짐 ({self.park_sw.why}): 이제 왼쪽 노란 선 기준")
+ 
+@@ -225,7 +235,7 @@ class LanePointsNode(Node):
+                 _uv, cnt = self.seg.infer(np.ascontiguousarray(rgb), list(g("seg_classes")), roi_row=int(g("seg_roi_row")),
+                                           conf=float(g("seg_conf")), up=int(g("seg_up")))
+                 self.pub_n.publish(Float32(data=float(sum(x for x in cnt.values() if np.isscalar(x)))))
+-                if "boxes" in cnt:
++                if "boxes" in cnt and not (g("park_switch") and g("park_cands_after_mode") and not self.park_sw.on):
+                     self.white_line(cnt)
+             park_on = bool(g("park_switch")) and self.park_sw.on and _uv is not None
+             if park_on:   # 12-08 주차 모드: area 안 돌림. 선 모델 점 -> 왼쪽 노란 선 + 가상 오른쪽 선
+diff --git a/tt02_lane_follow/tt02_lane_follow/park_lane.py b/tt02_lane_follow/tt02_lane_follow/park_lane.py
+index c2480cb..1bc0f3f 100644
+--- a/tt02_lane_follow/tt02_lane_follow/park_lane.py
++++ b/tt02_lane_follow/tt02_lane_follow/park_lane.py
+@@ -44,14 +44,28 @@ class ParkSwitch:
+         return self.on
+ 
+ 
+-def sign_conf_from_det(data, cls_id):
+-    """box_det_node /det/boxes [t_img, n, (cls, conf, X, Y, u1, v1, u2, v2) x n] -> 그 클래스 최고 점수"""
++def sign_dist(X, cam_x, cam_h, sign_h):
++    """box_det 의 X (상자 아래 끝을 '바닥'으로 보고 투영) -> 실제 앞 거리 [m, 뒷축 기준].
++    표지판 판 아래 끝은 바닥이 아니라 sign_h 높이에 떠 있음 -> 카메라에서 나간 같은 시선이 sign_h 높이에서 만나는 점.
++    시선 길이가 (cam_h - sign_h)/cam_h 배로 줄어듦 (X, Y 모두 같은 비율). sign_h = 0 이면 그대로."""
++    if X is None or not np.isfinite(X) or sign_h >= cam_h:
++        return float("nan")
++    return cam_x + (float(X) - cam_x) * (cam_h - sign_h) / cam_h
++
++
++def sign_conf_from_det(data, cls_id, d_max=0.0, cam_x=0.0, cam_h=1.0, sign_h=0.0):
++    """box_det_node /det/boxes [t_img, n, (cls, conf, X, Y, u1, v1, u2, v2) x n] -> 그 클래스 최고 점수.
++    d_max > 0 이면 실제 앞 거리(sign_dist) <= d_max 인 상자만 (12-08 도균: 8 m 밖에서 보이자마자 켜지면 안 됨)"""
+     if data is None or len(data) < 2:
+         return 0.0
+     n = int(data[1]); best = 0.0
+     for i in range(n):
+         b = data[2 + 8 * i: 10 + 8 * i]
+         if len(b) == 8 and int(round(b[0])) == cls_id:
++            if d_max > 0:
++                d = sign_dist(b[2], cam_x, cam_h, sign_h)
++                if not (np.isfinite(d) and d <= d_max):
++                    continue
+             best = max(best, float(b[1]))
+     return best
+ 
