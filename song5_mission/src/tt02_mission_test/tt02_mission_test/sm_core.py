@@ -92,7 +92,7 @@ class SignTrack:
         seen = {k for k, v in cnt.items() if v >= c['min_n'].get(k, 1)}
         for name in set(self.n) | seen:
             if name in seen:
-                if t - self.last.get(name, -1e9) > c.get('streak_gap_s', 1.0):
+                if t - self.last.get(name, -1e9) > c.get('streak_gap_s', 3.0):
                     self.since[name] = t      # 깜빡임(streak_gap_s 안)은 같은 연속으로 봄: '언제부터 보였나' 가 리셋되지 않게
                 self.n[name] = self.n.get(name, 0) + 1
                 self.last[name] = t

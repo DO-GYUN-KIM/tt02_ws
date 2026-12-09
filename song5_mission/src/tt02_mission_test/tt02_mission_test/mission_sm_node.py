@@ -45,7 +45,7 @@ class MissionSMNode(Node):
         for k, v in dict(rate_hz=10.0, use_pose=False, v_slow=0.30, start_pose=[0.0, 0.0, 0.0], cam_timeout_s=0.5, scan_timeout_s=0.5,
                          odom_timeout_s=0.5, det_timeout_s=1.0, src_timeout_s=0.3, route_side_pub=True,
                          conf_default=0.5, conf_names=[''], conf_values=[0.5], floor_after_m=0.5, floor_gone_s=0.5,
-                         cone_start_x=1.2, cone_start_y=0.6, cone_start_n=2, skip_min_s=3.0, skip_frames=3,
+                         cone_start_x=1.2, cone_start_y=0.6, cone_start_n=2, skip_min_s=3.0, skip_frames=3, streak_gap_s=3.0,
                          decel=0.6, v_creep=0.12, stop_at=0.03, missions_json='[]').items():
             P(k, v)
         g = self.g
@@ -56,7 +56,7 @@ class MissionSMNode(Node):
         conf = {'_default': float(g('conf_default'))}
         conf.update({n: float(v) for n, v in zip(g('conf_names'), g('conf_values')) if n})
         cfg = dict(conf=conf, max_x={'cone': g('cone_start_x')}, max_y={'cone': g('cone_start_y')},
-                   min_n={'cone': int(g('cone_start_n'))}, skip_min_s=g('skip_min_s'), skip_frames=int(g('skip_frames')),
+                   min_n={'cone': int(g('cone_start_n'))}, skip_min_s=g('skip_min_s'), skip_frames=int(g('skip_frames')), streak_gap_s=g('streak_gap_s'),
                    decel=g('decel'), v_creep=g('v_creep'), floor_gone_s=g('floor_gone_s'), floor_after_m=g('floor_after_m'))
         self.sm = MissionSM(missions, cfg)
         self.out = None
