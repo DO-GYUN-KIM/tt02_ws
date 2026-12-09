@@ -11,7 +11,7 @@ HERE = os.path.dirname(__file__)
 
 
 def load():
-    y = yaml.safe_load(open(os.path.join(HERE, '..', 'config', 'mission.yaml')))['mission_sm']['ros__parameters']
+    y = yaml.safe_load(open(os.path.join(HERE, '..', 'config', 'mission.yaml'), encoding='utf-8'))['mission_sm']['ros__parameters']
     M = resolve(json.loads(y['missions_json']), dict(v_slow=y['v_slow'], stop_at=y['stop_at']))
     cfg = dict(conf={'_default': 0.5, 'cone': 0.4}, max_x={'cone': 1.2}, max_y={'cone': 0.6}, min_n={'cone': 2},
                skip_min_s=3.0, skip_frames=3, decel=0.6, v_creep=0.12, floor_gone_s=0.5, floor_after_m=0.5)
@@ -116,6 +116,17 @@ def test_position_force_and_window():
     s = Sim()
     out = s.tick(1, pose=(5.2, 5.58, 0.0))       # 감속구간 끝을 지남 -> 강제 진행
     assert name(s) == '지그재그' and s.sm.missed == ['감속구간(2)']
+
+
+def test_fork_lock_transitions_immediately_without_delay():
+    """앞 미션에 머물러 있더라도 갈림길 A/B 확정 즉시 회피+갈림길 전이 및 route_side 발행"""
+    s = Sim()
+    assert name(s) == '감속구간'
+    out = s.tick(1, fork_choice=2)
+    assert name(s) == '회피+갈림길' and out.mode == 'avoid' and out.route_side == 'R', (name(s), out)
+    s2 = Sim()
+    out2 = s2.tick(1, avoid_mode=1, fork_choice=1)
+    assert name(s2) == '회피+갈림길' and out2.mode == 'avoid' and out2.route_side == 'L', (name(s2), out2)
 
 
 def test_sensor_stop_only_on_sensor():

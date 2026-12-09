@@ -145,7 +145,7 @@ class MissionSM:
     def _enter_mission(self, i, t, why, ev):
         if self.i < len(self.M) and i != self.i and why != 'done':
             self.missed.append(self.M[self.i]['name'])
-        self.i = i; self.k = 0; self.t_mis = t; self.t_step = t; self.st = {}; self.fork_done = False
+        self.i = i; self.k = 0; self.t_mis = t; self.t_step = t; self.st = {}; self.fork_done = False; self.route = ''
         if not (i < len(self.M) and self.M[i].get('keep_cap')):
             self.cap = None          # 미션이 바뀌면 속도 상한을 풂 (keep_cap: 앞 미션 서행을 이어 감, 예: 지그재그 -> 횡단보도)
         self.mode = 'lane'
@@ -176,13 +176,12 @@ class MissionSM:
         if self.t_mis is None:
             self._enter_mission(0, o.t, 'start', ev)
         self.tr.update(o.t, o.dets, o.det_frame, self.c)
-        if o.fork_choice in self.c['route_side']:
+        if not self.done_all:
+            self._check_skip_force(o, ev)
+        if o.fork_choice in self.c['route_side'] and not o.fork_done:
             self.route = self.c['route_side'][o.fork_choice]
         if o.fork_done:
             self.fork_done = True
-
-        if not self.done_all:
-            self._check_skip_force(o, ev)
         if not self.done_all:
             self._run_step(o, ev)
 
@@ -216,6 +215,17 @@ class MissionSM:
         if to > 0 and o.t - self.t_mis > to:
             ev.append(f'미션 {m["name"]}: {to:.0f} s 넘음 -> 포기하고 다음')
             self._enter_mission(self.i + 1, o.t, 'timeout', ev); return
+        # 2.5) 회피/갈림길이 이미 시작됐는데 상태머신이 아직 앞 미션에 묶여 있으면 즉시 회피+갈림길로 전이 (지연 방지)
+        if o.avoid_mode == 1 or (o.fork_choice in self.c['route_side'] and not o.fork_done):
+            for j in range(self.i + 1, len(self.M)):
+                mj = self.M[j]
+                if mj.get('route_side') or any(st.get('type') == 'mode' and st.get('mode') == 'avoid' for st in mj.get('steps', [])):
+                    why_txt = '회피 시작' if o.avoid_mode == 1 else '갈림길 확정'
+                    ev.append(f'{mj["name"]} 신호({why_txt}) -> 앞 미션 건너뜀')
+                    between = [self.M[q]['name'] for q in range(self.i + 1, j)]
+                    self._enter_mission(j, o.t, 'skip', ev)
+                    self.missed += between
+                    return
         # 3) 다음 미션 시작 신호 -> 건너뛰기 (until_next 단계면 정상 끝). 회피가 조향을 잡고 있는 동안은 안 넘김
         # 갈림길 끝(fork_done)이면 회피 노드가 아직 모드 1이어도 콘 표지판 건너뛰기 허용
         if o.avoid_mode == 1 and not self.fork_done:

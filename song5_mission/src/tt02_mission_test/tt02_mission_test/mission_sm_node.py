@@ -175,8 +175,10 @@ class MissionSMNode(Node):
 
     def on_fork(self, m):
         d = m.data
-        self.fork_choice = int(d[2]) if len(d) > 2 else 0
-        self.fork_done = len(d) > 7 and d[7] > 0.5
+        locked = len(d) > 1 and d[1] > 0.5
+        done = len(d) > 7 and d[7] > 0.5
+        self.fork_choice = int(round(d[2])) if (locked and not done and len(d) > 2) else 0
+        self.fork_done = done
 
     # ---------- 주기 ----------
     def tick(self):

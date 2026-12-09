@@ -85,8 +85,14 @@ class AvoidNode(MissionNode):
         P('Ld0', 0.3); P('kv', 0.5); P('Ld_min', 0.35)
         P('fork_goal', False)              # 12-08 갈림길: true = /fork/state 결정으로 끝 차선 정함 (위 설명)
         P('fork_lane_change', True)        # 회피 끝난 뒤 결정이 나오면 차선 옮기기 회피 시작
-        P('fork_shift_len', 1.6)           # 차선 옮기기 목표 거리 [m] (최소 반경 0.76~0.80 m 로 0.52 m 옮기기 기하 최소 약 1.15 m)
+        P('fork_shift_len', 1.9)           # 차선 옮기기 목표 거리 [m] (1.6 m 는 왼쪽 최대 곡률 1.25 에 여유 0.03 -> 1.9 m 로 여유 확보)
         P('fork_timeout_s', 0.5)           # /fork/state 가 이만큼 안 오면 갈림길 정보 안 씀
+        P('island_virtual', True)          # 12-09: 표지판·바닥글자(또는 중앙 기둥 LiDAR)로 노란 육각형 섬을 가상 장애물로 등록
+        P('fork_h_k', 44.0)                # 표지판 상자 높이 -> 앞 거리 [m*px] (h=20->2.2m, h=24->1.83m, h=40->1.1m)
+        P('island_front', 0.30)            # 표지판 기둥 앞 육각형 꼭짓점까지 [m]
+        P('island_back', 0.60)             # 표지판 기둥 뒤 육각형 끝까지 [m]
+        P('island_half_w', 0.26)           # 육각형 섬 반폭 [m] (= 가운데 차선 반폭)
+        P('island_tip_len', 0.20)          # 육각형 앞·뒤 뾰족한 구간 길이 [m]
         P('planner_compare', False)        # 12-02 시험용: 매 계획마다 python·numba 두 판을 모두 돌려 /avoid/compare 로 냄
         g = self.g
         self.pl = AvoidPlanner({k: g(k) for k in DEFAULT_CFG}, self.veh)
@@ -105,6 +111,9 @@ class AvoidNode(MissionNode):
         self.fork = None; self.fork_t = -1e9      # /fork/state 마지막 값
         self.lane_d_now = float(self.g('entry_lane_d'))
         self.shift = False; self.shift_done = False
+        self.last_goal_d = float(self.g('goal_d')); self.goal_floor = 0.0
+        self.last_road_yaw = None; self.last_finish_t = -1e9; self.last_finish_d = float(self.g('entry_lane_d'))
+        self.isl_obs = []                  # 회피 좌표계 기준 섬 중심 s 추정치 모음
         self.create_subscription(Float32MultiArray, '/fork/state', self.on_fork, 10)
         self.path = None
         self.trig_n = 0
@@ -157,7 +166,14 @@ class AvoidNode(MissionNode):
         t = self.now()
         th0 = self.start_heading(t, 0.0)
         if th0 is None:
-            return False
+            # 직전 상자 회피의 차로 방향이 살아 있으면 보류(0.3 s 지연) 없이 즉시 시작
+            if t - self.last_finish_t < 2.0 and self.last_road_yaw is not None and self.of.o is not None:
+                th0 = LH.wrap(self.of.o[2] - self.last_road_yaw)
+                self.head_info = '방향: 직전 회피 차로 방향 이어씀'
+            else:
+                return False
+        if t - self.last_finish_t < 0.6:
+            self.lane_d_now = self.last_finish_d
         self.start_session(P, th0, 0.0, 0.0, why='갈림길 차선 옮기기', shift=True)
         return True
 
@@ -174,6 +190,32 @@ class AvoidNode(MissionNode):
         self.det_t = self.now()
         if self.mode == 0:
             self.trig.on_yolo(self.det_t, D)    # 받은 시각 기준 (연속·신선도 판단용; 위치는 영상 시각 기준으로 이미 계산됨)
+        elif self.g('island_virtual') and len(D):
+            self._update_island_from_det(D)
+
+    def _update_island_from_det(self, D):
+        """회피 중 카메라 fork_a/b 표지판·road_a/b 바닥 글자 위치로 노란 육각형 섬의 s 위치를 추정해 가상 장애물로 등록."""
+        s_car = float(self.pose[0]); g_lim = float(self.pl.c['grid_s1']) - 0.5
+        hk = float(self.g('fork_h_k')); bias = float(self.g('v_var_yolo_bias'))
+        added = False
+        for row in D:
+            cl = int(round(row[0])); cf = float(row[1]); X = float(row[2])
+            h = float(row[7] - row[5])
+            x_est = None
+            if cl in (3, 4) and cf >= 0.35 and h >= 14.0 and float(row[4]) >= 8.0 and float(row[6]) <= 632.0:
+                x_est = hk / h
+            elif cl in (9, 10) and cf >= 0.45 and math.isfinite(X) and 0.3 < X < 4.5:
+                x_est = max(0.3, X - bias)
+            if x_est is None or not (0.25 < x_est < 4.5):
+                continue
+            pt = to_frame(np.array([[x_est, 0.0]]), self.pose)[0]
+            if s_car + 0.15 < pt[0] < g_lim:
+                self.isl_obs.append(float(pt[0])); added = True
+        if added:
+            self.isl_obs = self.isl_obs[-15:]
+            sm = float(np.median(self.isl_obs))
+            self.pl.set_island(sm - float(self.g('island_front')), sm + float(self.g('island_back')),
+                               float(self.g('island_half_w')), float(self.g('island_tip_len')))
 
     def on_lane_obs(self):
         t = self.now()
@@ -210,9 +252,9 @@ class AvoidNode(MissionNode):
 
     # ---------------- LiDAR ----------------
     def on_points(self, P):
+        if self.g('start_heading') == 'wall_cam' and self.odom_ok():
+            self.lh.add_scan(self.now(), self.of.o[2], P)
         if self.mode == 0:
-            if self.g('start_heading') == 'wall_cam' and self.odom_ok():
-                self.lh.add_scan(self.now(), self.of.o[2], P)
             if not self.my_turn():          # 12-09 상태머신: 회피 차례가 아니면 시작 판단 안 함 (12-07 위쪽 코너 상자 없는 시작 막음)
                 self.trig_n = 0
                 return
@@ -223,7 +265,10 @@ class AvoidNode(MissionNode):
             self.remember(F)
 
     def remember(self, F):
-        ok = (np.abs(F[:, 1]) <= self.g('yellow') + self.g('track_margin')) & (F[:, 0] <= self.g('zone_len'))
+        # 계획 거리(self.goal) 안의 LiDAR 장애물은 zone_len(4.8 m) 너머라도 빠뜨리지 않고 전부 기억
+        g_cur = max(float(self.goal), float(self.g('fork_shift_len')) if self.shift else float(self.g('min_goal')))
+        zmax = (g_cur + 0.5) if self.shift else max(float(self.g('zone_len')), g_cur + 0.5)
+        ok = (np.abs(F[:, 1]) <= self.g('yellow') + self.g('track_margin')) & (F[:, 0] <= zmax)
         self.pl.add_points(F[ok, 0], F[ok, 1])
 
     def check_trigger(self, P):
@@ -262,8 +307,10 @@ class AvoidNode(MissionNode):
         yb = yb or (float('nan'),) * 3
         # 회피 시작: 차로 기준 좌표를 지금 잡음 (12-08: 차선 = lane_d_now, 처음엔 entry_lane_d)
         self.reanchor([0.0, self.lane_d_now - e0 * math.cos(psi0), th0])   # 회피 좌표계 새로 시작
-        self.pl.reset(); self.path = None; self.n_soft = self.n_keep = self.n_fix = self.n_psi_rej = 0
+        self.pl.reset(); self.path = None; self.isl_obs = []; self.n_soft = self.n_keep = self.n_fix = self.n_psi_rej = 0
         self.shift = shift
+        self.last_goal_d = self.goal_d()
+        self.goal_floor = float(self.g('fork_shift_len')) if shift else 0.0
         self.pl.c['min_goal'] = float(self.g('fork_shift_len')) if shift else float(self.g('min_goal'))
         F = to_frame(P, self.pose)
         self.remember(F)
@@ -325,8 +372,25 @@ class AvoidNode(MissionNode):
         if self.mode != 1:
             return
         s, d, th = self.pose
-        self.pl.c['goal_d'] = self.goal_d()           # 12-08 갈림길: 표지판 결정에 따라 끝 차선
-        self.goal = self.pl.goal_s(0.0)
+        gd = self.goal_d()
+        self.pl.c['goal_d'] = gd                      # 12-08 갈림길: 표지판 결정에 따라 끝 차선
+        if abs(gd - self.last_goal_d) > 0.1:
+            # 목표 차선이 바뀌면 이전 경로 일관성(w_cons)을 풀고, 옮길 최소 거리를 확보
+            self.path = None
+            if abs(d - gd) > 0.15:
+                self.goal_floor = max(self.goal_floor, s + float(self.g('fork_shift_len')))
+            self.last_goal_d = gd
+        g_lim = float(self.pl.c['grid_s1']) - 1.0
+        if self.shift:
+            self.goal = min(max(float(self.g('fork_shift_len')), self.goal_floor), g_lim)
+        else:
+            self.goal = min(max(self.pl.goal_s(0.0), self.goal_floor), g_lim)
+        # 카메라 섬 관측이 없을 때(LiDAR 단독 재생 등), 갈림길 확정 상태면 가운데 차선 얇은 기둥을 육각형 섬으로 확장
+        if self.g('island_virtual') and abs(gd) > 0.1 and not self.isl_obs:
+            sp = self.pl.detect_center_pole(max(s + 0.3, 1.5), min(self.goal + 0.6, g_lim))
+            if sp is not None:
+                self.pl.set_island(sp - float(self.g('island_front')), sp + float(self.g('island_back')),
+                                   float(self.g('island_half_w')), float(self.g('island_tip_len')))
         vmax = float(self.v_run)
         t0 = time.perf_counter()
         st = (s, d, math.tan(th))
@@ -334,14 +398,39 @@ class AvoidNode(MissionNode):
             self.compare(st, vmax)
             t0 = time.perf_counter()
         impl = self.impl()
-        newp = self.pl.plan(st, self.goal, vmax, self.path, impl=impl)
+        g_ext = min(max(self.goal, s + float(self.g('max_span'))), g_lim)
+        # 최종 승인 순서: (1) hard @ goal -> (2) hard @ g_ext -> (3) 기존 안전 경로 유지 -> (4) proceed 시 여유 최대 후보
+        newp = None; best_info = None
+        for g_try, prev_try in ((self.goal, self.path), (g_ext, None)):
+            cand = self.pl.plan(st, g_try, vmax, prev_try, soft=False, impl=impl)
+            ok, ci = self.pl.check_path(cand, s, g_try)
+            if ok:
+                newp = cand; self.goal = g_try; best_info = ci
+                break
+        if newp is None and self.path is not None:
+            ok_old, ci_old = self.pl.check_path(self.path, s, self.goal)
+            if ok_old:
+                self.n_keep += 1; newp = self.path; best_info = ci_old
         if newp is None and self.g('fallback') == 'proceed':
             self.n_soft += 1
-            newp = self.pl.plan(st, self.goal, vmax, self.path, soft=True, impl=impl)
-            if newp is None and self.path is not None:
-                self.n_keep += 1; newp = self.path
-            if newp is None:      # 처음부터 길이 없음: 지금 옆 위치 그대로 앞으로
-                newp = self.pl.dense([s, self.goal], [d, d], self.goal)
+            cands = []
+            for g_try, prev_try in ((self.goal, self.path), (g_ext, None)):
+                p_s = self.pl.plan(st, g_try, vmax, prev_try, soft=True, impl=impl)
+                if p_s is not None:
+                    _, ci = self.pl.check_path(p_s, s, g_try)
+                    cands.append((ci['score'], g_try, p_s, ci))
+            if self.path is not None:
+                _, ci = self.pl.check_path(self.path, s, self.goal)
+                cands.append((ci['score'], self.goal, self.path, ci))
+            if not cands:
+                p_d = self.pl.dense([s, g_ext], [d, gd], g_ext, math.tan(th))
+                p_d = (p_d[0], np.clip(p_d[1], -self.pl.dlim, self.pl.dlim))
+                _, ci = self.pl.check_path(p_d, s, g_ext)
+                cands.append((ci['score'], g_ext, p_d, ci))
+            cands.sort(key=lambda x: x[0], reverse=True)
+            _, self.goal, newp, best_info = cands[0]
+            self.get_logger().warn(f"회피 안전 여유 미달 폴백: obs {best_info['obs']*100:+.1f}cm edge {best_info['edge']*100:+.1f}cm "
+                                   f"isl {best_info['isl']*100:+.1f}cm", throttle_duration_sec=0.5)
         self.plan_ms = (time.perf_counter() - t0) * 1e3
         if self.pl.last_error:
             self.get_logger().warn(self.pl.last_error, throttle_duration_sec=1.0); self.pl.last_error = ''
@@ -398,6 +487,10 @@ class AvoidNode(MissionNode):
                                    f"경로 차이 최대 {c[:,2].max()*1000:.2f} mm, 불일치 {int(c[:,3].sum())}회")
             self.cmp = []
         w = float(self.g('lane_w'))
+        self.last_finish_t = self.now()
+        self.last_finish_d = float(np.clip(d, -0.55, 0.55))
+        if self.of.o is not None:
+            self.last_road_yaw = LH.wrap(self.of.o[2] - th)
         self.lane_d_now = float(np.clip(round(d / w), -1, 1) * w)     # 12-08: 끝난 차선 기억 (다음 회피·갈림길 옮기기 시작점)
         if self.shift or (self.fork_choice() and abs(self.lane_d_now - self.goal_d()) < 0.5 * w):
             self.shift_done = True
