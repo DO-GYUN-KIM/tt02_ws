@@ -65,7 +65,7 @@ class MissionSMNode(Node):
         self.dets = []; self.det_new = False
         self.odom = None; self.odom_prev = None; self.travel = 0.0
         self.line_rem = None; self.prev_arm = False
-        self.avoid_mode = 0; self.cone_done = False; self.park_state = 0; self.fork_choice = 0
+        self.avoid_mode = 0; self.cone_done = False; self.park_state = 0; self.fork_choice = 0; self.fork_done = False
         self.cmd = {m: {'v': 0.0, 't': t0} for m in SRC}
         sd = qos_profile_sensor_data
         self.create_subscription(Float32MultiArray, '/det/boxes', self.on_det, 10)
@@ -76,7 +76,7 @@ class MissionSMNode(Node):
         self.create_subscription(Float32MultiArray, '/avoid/state', lambda m: setattr(self, 'avoid_mode', int(m.data[0]) if m.data else 0), 10)
         self.create_subscription(Float32MultiArray, '/cone/state', lambda m: setattr(self, 'cone_done', len(m.data) > 6 and m.data[6] > 0.5), 10)
         self.create_subscription(Float32MultiArray, '/park/state', lambda m: setattr(self, 'park_state', int(m.data[0]) if m.data else 0), 10)
-        self.create_subscription(Float32MultiArray, '/fork/state', lambda m: setattr(self, 'fork_choice', int(m.data[2]) if len(m.data) > 2 else 0), 10)
+        self.create_subscription(Float32MultiArray, '/fork/state', self.on_fork, 10)
         for mode, ns in SRC.items():
             self.create_subscription(Float32, ns + '/speed_mps', lambda m, mo=mode: self.on_v(mo, m), 10)
             self.create_subscription(Float32, ns + '/steer_rad', lambda m, mo=mode: self.on_d(mo, m), 10)
@@ -157,6 +157,11 @@ class MissionSMNode(Node):
         self.pub_v.publish(Float32(data=self.cap_v(self.cmd[mode]['v'], t)))
         self.pub_d.publish(m)
 
+    def on_fork(self, m):
+        d = m.data
+        self.fork_choice = int(d[2]) if len(d) > 2 else 0
+        self.fork_done = len(d) > 7 and d[7] > 0.5
+
     # ---------- 주기 ----------
     def tick(self):
         t = self.now(); g = self.g
@@ -164,7 +169,7 @@ class MissionSMNode(Node):
                 pose=self.map_pose(t), travel=self.travel,
                 cam_ok=t - self.t_cam <= g('cam_timeout_s'), scan_ok=t - self.t_scan <= g('scan_timeout_s'),
                 avoid_mode=self.avoid_mode, cone_done=self.cone_done, park_state=self.park_state,
-                fork_choice=self.fork_choice)
+                fork_choice=self.fork_choice, fork_done=self.fork_done)
         self.det_new = False
         prev = self.out
         self.out = out = self.sm.update(o)

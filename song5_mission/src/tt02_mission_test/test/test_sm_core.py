@@ -134,3 +134,18 @@ def test_no_skip_during_avoid_steering():
     assert name(s) == '회피+갈림길'
     out = s.tick(3, [sign('cone', X=0.9), ('cone', 0.8, 1.0, -0.3, 30)], avoid_mode=0)
     assert name(s) == '콘', s.log
+
+
+def test_avoid_ends_on_fork_done_while_avoid_still_on():
+    """183027 1바퀴: 바닥 A 지나고 갈림길 끝 신호(1 s 펄스)가 왔는데 회피 노드는 7 s 더 모드 1 -> 콘을 놓침. 이제는 넘어가야 함"""
+    s = Sim()
+    s.sm._enter_mission(3, s.t, 'test', [])
+    s.tick(20, avoid_mode=1)
+    s.tick(10, [sign('road_a', X=1.2)], avoid_mode=1)          # 바닥 글자
+    s.tick(20, avoid_mode=1)                                    # 글자 지나감, 회피는 계속
+    assert name(s) == '회피+갈림길'
+    s.tick(5, avoid_mode=1, fork_done=True)                     # 갈림길 끝 펄스
+    s.tick(5, avoid_mode=1)
+    cones = [('cone', 0.8, 0.6, -0.2, 30), ('cone', 0.8, 0.7, 0.2, 30)]
+    s.tick(4, cones, avoid_mode=1)
+    assert name(s) == '콘', s.log

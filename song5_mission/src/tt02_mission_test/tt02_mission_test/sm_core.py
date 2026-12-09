@@ -36,6 +36,7 @@ class Obs:
     cone_done: bool = False                    # /cone/state 끝 (콘 구간 지나 차선으로 넘김)
     park_state: int = 0                        # /park/state[0] (0 WAIT 1 SEARCH 2 TURN 3 STOP)
     fork_choice: int = 0                       # /fork/state[2] (0 모름 1 A 2 B)
+    fork_done: bool = False                    # /fork/state[7] (갈림길 차로 변경 끝: 앞 1.2 m 안 콘 2개 이상)
 
 
 @dataclass
@@ -91,8 +92,8 @@ class SignTrack:
         seen = {k for k, v in cnt.items() if v >= c['min_n'].get(k, 1)}
         for name in set(self.n) | seen:
             if name in seen:
-                if self.n.get(name, 0) == 0:
-                    self.since[name] = t
+                if t - self.last.get(name, -1e9) > c.get('streak_gap_s', 1.0):
+                    self.since[name] = t      # 깜빡임(streak_gap_s 안)은 같은 연속으로 봄: '언제부터 보였나' 가 리셋되지 않게
                 self.n[name] = self.n.get(name, 0) + 1
                 self.last[name] = t
             else:
@@ -130,6 +131,7 @@ class MissionSM:
         self.st = {}                 # 단계 안 기억 (바닥 글자 봤는지 등)
         self.route = ''
         self.prev_arm = False
+        self.fork_done = False       # 이 미션 안에서 갈림길 끝 신호를 봤는지 (fork 노드는 1 s 만 냄 -> 기억)
 
     # ---------- 도움 ----------
     def mis(self):
@@ -142,7 +144,7 @@ class MissionSM:
     def _enter_mission(self, i, t, why, ev):
         if self.i < len(self.M) and i != self.i and why != 'done':
             self.missed.append(self.M[self.i]['name'])
-        self.i = i; self.k = 0; self.t_mis = t; self.t_step = t; self.st = {}
+        self.i = i; self.k = 0; self.t_mis = t; self.t_step = t; self.st = {}; self.fork_done = False
         if not (i < len(self.M) and self.M[i].get('keep_cap')):
             self.cap = None          # 미션이 바뀌면 속도 상한을 풂 (keep_cap: 앞 미션 서행을 이어 감, 예: 지그재그 -> 횡단보도)
         self.mode = 'lane'
@@ -170,6 +172,8 @@ class MissionSM:
         self.tr.update(o.t, o.dets, o.det_frame, self.c)
         if o.fork_choice in self.c['route_side']:
             self.route = self.c['route_side'][o.fork_choice]
+        if o.fork_done:
+            self.fork_done = True
 
         if not self.done_all:
             self._check_skip_force(o, ev)
@@ -207,7 +211,8 @@ class MissionSM:
             ev.append(f'미션 {m["name"]}: {to:.0f} s 넘음 -> 포기하고 다음')
             self._enter_mission(self.i + 1, o.t, 'timeout', ev); return
         # 3) 다음 미션 시작 신호 -> 건너뛰기 (until_next 단계면 정상 끝). 회피가 조향을 잡고 있는 동안은 안 넘김
-        if o.avoid_mode == 1:
+        # 갈림길 끝(fork_done)이면 회피 노드가 아직 모드 1이어도 콘 표지판 건너뛰기 허용
+        if o.avoid_mode == 1 and not self.fork_done:
             return
         for j in (self.i + 1, self.i + 2):
             if j >= len(self.M):
@@ -298,7 +303,8 @@ class MissionSM:
             if seen:
                 st['floor_seen'] = True; st.pop('gone_t', None); st.pop('gone_travel', None)
                 return False
-            if not st.get('floor_seen') or o.avoid_mode == 1:
+            # 회피가 끝났거나(모드 0) 갈림길 차로 변경이 끝났으면(fork_done) 바닥 글자 지난 뒤 끝
+            if not st.get('floor_seen') or (o.avoid_mode == 1 and not self.fork_done):
                 return False
             if 'gone_t' not in st:
                 st['gone_t'] = o.t; st['gone_travel'] = o.travel
