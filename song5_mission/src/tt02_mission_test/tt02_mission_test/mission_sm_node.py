@@ -42,7 +42,7 @@ class MissionSMNode(Node):
     def __init__(self):
         super().__init__('mission_sm')
         P = self.declare_parameter
-        for k, v in dict(rate_hz=10.0, v_slow=0.30, start_pose=[0.0, 0.0, 0.0], cam_timeout_s=0.5, scan_timeout_s=0.5,
+        for k, v in dict(rate_hz=10.0, use_pose=False, v_slow=0.30, start_pose=[0.0, 0.0, 0.0], cam_timeout_s=0.5, scan_timeout_s=0.5,
                          odom_timeout_s=0.5, det_timeout_s=1.0, src_timeout_s=0.3, route_side_pub=True,
                          conf_default=0.5, conf_names=[''], conf_values=[0.5], floor_after_m=0.5, floor_gone_s=0.5,
                          cone_start_x=1.2, cone_start_y=0.6, cone_start_n=2, skip_min_s=3.0, skip_frames=3,
@@ -129,7 +129,7 @@ class MissionSMNode(Node):
         self.t_scan = self.now()
 
     def map_pose(self, t):
-        if self.odom is None or t - self.t_odom > self.g('odom_timeout_s'):
+        if not self.g('use_pose') or self.odom is None or t - self.t_odom > self.g('odom_timeout_s'):
             return None
         x0, y0, a0 = self.g('start_pose'); x, y, a = self.odom
         c, s = math.cos(a0), math.sin(a0)
