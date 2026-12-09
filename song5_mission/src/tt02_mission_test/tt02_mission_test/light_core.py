@@ -21,7 +21,7 @@ def default_cfg():
                 h_yel=(11, 35), h_grn=(40, 95),
                 min_area_frac=0.004, min_px=4,   # 덩어리 최소 크기 (상자 넓이 비율, 픽셀)
                 col_tol=0.25,                    # 앞면 줄 = 가장 오른쪽 덩어리에서 상자 폭의 이 비율 안
-                pad_frac=0.1, side='right')      # side: 앞면이 상자 어느 쪽인지 (신호등이 차 오른쪽 -> right)
+                pad_frac=0.0, side='right')      # pad 0: 상자 밖 물체(뒤의 콘 등)가 잡히지 않게 (12-08 182507)      # side: 앞면이 상자 어느 쪽인지 (신호등이 차 오른쪽 -> right)
 
 
 def lamp_blobs(crop_bgr, c):
@@ -39,7 +39,9 @@ def lamp_blobs(crop_bgr, c):
     for col, m in masks.items():
         n, lab, st, cen = cv2.connectedComponentsWithStats(m.astype(np.uint8), connectivity=8)
         for k in range(1, n):
-            if st[k, cv2.CC_STAT_AREA] >= amin:
+            x0, wk = st[k, cv2.CC_STAT_LEFT], st[k, cv2.CC_STAT_WIDTH]
+            # 상자 좌우 끝에 닿는 덩어리 = 상자 밖에서 걸친 물체 (불은 신호등 몸통 안에 있어 끝에 안 닿음)
+            if st[k, cv2.CC_STAT_AREA] >= amin and x0 > 0 and x0 + wk < crop_bgr.shape[1]:
                 out.append((col, float(cen[k][0]), float(cen[k][1]), int(st[k, cv2.CC_STAT_AREA]), float(V[lab == k].mean())))
     return out
 
