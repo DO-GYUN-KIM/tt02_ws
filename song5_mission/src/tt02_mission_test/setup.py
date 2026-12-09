@@ -16,5 +16,6 @@ setup(
         "stop_line_node = tt02_mission_test.stop_line_node:main",
         "pitch_check = tt02_mission_test.pitch_check:main",
         "cone_node = tt02_mission_test.cone_node:main",
-        "mission_sm_node = tt02_mission_test.mission_sm_node:main"]},
+        "mission_sm_node = tt02_mission_test.mission_sm_node:main",
+        "light_node = tt02_mission_test.light_node:main"]},
 )

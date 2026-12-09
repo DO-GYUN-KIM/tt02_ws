@@ -31,6 +31,7 @@ from nav_msgs.msg import Odometry
 from sensor_msgs.msg import LaserScan
 from std_msgs.msg import Bool, Float32, Float32MultiArray, String
 
+from tt02_common.ros_vehicle import load_vehicle
 from .sm_core import MissionSM, Obs, MODES, resolve
 
 NAMES_V8C = ['slow_down', 'no_speed_limit', 'parking', 'fork_a', 'fork_b', 'light_stop', 'light_go', 'road_slow',
@@ -46,6 +47,7 @@ class MissionSMNode(Node):
                          odom_timeout_s=0.5, det_timeout_s=1.0, src_timeout_s=0.3, route_side_pub=True,
                          conf_default=0.5, conf_names=[''], conf_values=[0.5], floor_after_m=0.5, floor_gone_s=0.5,
                          cone_start_x=1.2, cone_start_y=0.6, cone_start_n=2, skip_min_s=3.0, skip_frames=3, streak_gap_s=3.0,
+                         sign_h_names=[''], sign_h_values=[0.0], sign_d_names=[''], sign_d_values=[0.0], light_front_age_s=0.3,
                          decel=0.6, v_creep=0.12, stop_at=0.03, missions_json='[]').items():
             P(k, v)
         g = self.g
@@ -58,7 +60,12 @@ class MissionSMNode(Node):
         cfg = dict(conf=conf, max_x={'cone': g('cone_start_x')}, max_y={'cone': g('cone_start_y')},
                    min_n={'cone': int(g('cone_start_n'))}, skip_min_s=g('skip_min_s'), skip_frames=int(g('skip_frames')), streak_gap_s=g('streak_gap_s'),
                    decel=g('decel'), v_creep=g('v_creep'), floor_gone_s=g('floor_gone_s'), floor_after_m=g('floor_after_m'))
+        # 표지판 거리: box_det X 는 상자 아래를 바닥으로 보고 투영 -> 표지판 판 높이(sign_h)로 고침 (song4 park_lane.sign_dist 와 같음)
+        self.veh = load_vehicle(self)
+        self.sign_h = {n: float(v) for n, v in zip(g('sign_h_names'), g('sign_h_values')) if n}
+        cfg['max_x'].update({n: float(v) for n, v in zip(g('sign_d_names'), g('sign_d_values')) if n})
         self.sm = MissionSM(missions, cfg)
+        self.light_front = (0, -1e9)
         self.out = None
         t0 = -1e9
         self.t_cam = self.t_scan = self.t_odom = self.t_det = t0
@@ -77,6 +84,7 @@ class MissionSMNode(Node):
         self.create_subscription(Float32MultiArray, '/cone/state', lambda m: setattr(self, 'cone_done', len(m.data) > 6 and m.data[6] > 0.5), 10)
         self.create_subscription(Float32MultiArray, '/park/state', lambda m: setattr(self, 'park_state', int(m.data[0]) if m.data else 0), 10)
         self.create_subscription(Float32MultiArray, '/fork/state', self.on_fork, 10)
+        self.create_subscription(Float32MultiArray, '/light/front', lambda m: setattr(self, 'light_front', (int(m.data[0]) if m.data else 0, self.now())), 10)
         for mode, ns in SRC.items():
             self.create_subscription(Float32, ns + '/speed_mps', lambda m, mo=mode: self.on_v(mo, m), 10)
             self.create_subscription(Float32, ns + '/steer_rad', lambda m, mo=mode: self.on_d(mo, m), 10)
@@ -108,7 +116,15 @@ class MissionSMNode(Node):
                 break
             k = int(c[0])
             if 0 <= k < len(NAMES_V8C):
-                out.append((NAMES_V8C[k], float(c[1]), float(c[2]), float(c[3]), float(c[7] - c[5])))
+                nm = NAMES_V8C[k]; X, Y = float(c[2]), float(c[3])
+                sh = self.sign_h.get(nm, 0.0)
+                if sh > 0.0 and sh < self.veh.cam_h:
+                    f = (self.veh.cam_h - sh) / self.veh.cam_h; X = self.veh.cam_x + (X - self.veh.cam_x) * f; Y *= f
+                out.append((nm, float(c[1]), X, Y, float(c[7] - c[5])))
+        # 신호등 앞면 색 (light_node): 초록이면 'light_front_go' 한 프레임 (도균 12-09 옆면 불 무시)
+        col, tl = self.light_front
+        if col == 3 and self.now() - tl <= self.g('light_front_age_s'):
+            out.append(('light_front_go', 1.0, 0.0, 0.0, 999.0))
         self.dets = out; self.det_new = True; self.t_det = self.now()
 
     def on_line(self, m):

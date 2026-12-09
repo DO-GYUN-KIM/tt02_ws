@@ -32,6 +32,12 @@ mission_sm:
     skip_min_s: 3.0            # 위치가 없을 때: 미션 들어온 뒤 이 시간 뒤에 새로 보인 표지판만 건너뛰기에 씀
     streak_gap_s: 3.0          # 표지판이 이 시간 안에 다시 보이면 같은 표지판으로 봄 (182507: 출발 표지판이 1~1.5 s 끊겼다 다시 보임 -> 다음 미션 표지판으로 착각)
     skip_frames: 3
+    # 표지판 실제 거리 (도균 12-09 "너무 멀리서 잡으면 안 됨"). 표지판 판 아래 높이로 고친 거리 <= d 일 때만 셈. song4 park.yaml 과 같은 값
+    sign_h_names: [parking]
+    sign_h_values: [0.16]
+    sign_d_names: [parking]
+    sign_d_values: [1.0]
+    light_front_age_s: 0.3     # /light/front 가 이보다 오래되면 안 씀
     decel: 0.6                 # 정지선 다가갈 때 감속 [m/s^2] (v = sqrt(2 a 남은거리))
     v_creep: 0.12              # 정지선 앞 최저 속도 (엔코더 PI 가 서는 속도 밑으로 안 떨어지게) TODO 확인
     stop_at: 0.03              # 앞바퀴가 정지선 앞 이 거리에서 정지 (평가: 5 cm 안). TODO 실차로 맞춤
@@ -59,7 +65,7 @@ mission_sm:
         "steps": [{"type": "sign", "classes": ["road_slow"], "frames": 3},
                   {"type": "cap", "cap": "v_slow"},
                   {"type": "line", "at": "stop_at", "stop": true, "cap_after": 0.0},
-                  {"type": "hold_until", "classes": ["light_go"], "frames": 5, "max_s": 0, "cap_after": null}]},
+                  {"type": "hold_until", "classes": ["light_front_go"], "frames": 5, "max_s": 0, "cap_after": null}]},
        {"name": "주차(11)", "window": [2.8, 8.3, 4.0, 5.5], "timeout_s": 0,
         "steps": [{"type": "sign", "classes": ["parking"], "frames": 3},
                   {"type": "mode", "mode": "park", "until": "park_stop"}]}
@@ -90,3 +96,18 @@ cone:
     rejoin_max_m: 0.5
     wait_max_m: 1.5
     cone_max_m: 6.0          # 콘 주행이 이만큼 넘게 길어지면 차선으로 (정지 아님, 도균 12-09 '그 미션만 포기')
+
+light:
+  ros__parameters:
+    # 신호등 앞면 색 (light_node). 상자 안 가장 오른쪽 켜진 불 = 앞면 (신호등이 차 오른쪽). 값은 녹화 확인 전 첫 값
+    light_conf: 0.3
+    s_min: 90
+    v_min: 150
+    h_red_lo: 10
+    h_red_hi: 160
+    h_yel: [11, 35]
+    h_grn: [40, 95]
+    min_area_frac: 0.004
+    min_px: 4
+    pad_frac: 0.1
+    side: right

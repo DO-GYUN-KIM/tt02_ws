@@ -82,8 +82,8 @@ def test_full_lap_in_order():
     assert out.v_cap == 0.0
     out = s.tick(50, [sign('light_stop')])
     assert out.v_cap == 0.0                     # 빨간불이면 계속 서 있음 (끝없이)
-    s.tick(4, [sign('light_go')]); assert out.v_cap == 0.0
-    out = s.tick(1, [sign('light_go')])
+    s.tick(4, [sign('light_front_go')]); assert out.v_cap == 0.0
+    out = s.tick(1, [sign('light_front_go')])
     assert name(s) == '주차' and out.v_cap is None, s.log
     out = s.tick(3, [sign('parking')])
     assert out.mode == 'park'
