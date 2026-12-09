@@ -1,0 +1,207 @@
+"""미션 상태머신 노드 (12-09). 계산은 sm_core.MissionSM (ROS 없음). 도균 12-09 정한 구조:
+  이 노드가 게시판(/mission/state)에 '지금 미션·모드·속도 상한'을 올리고, 차선·회피·콘·주차 노드는 따름.
+  그리고 이 노드가 모드에 맞는 명령 하나를 골라 속도 상한을 씌워 lane_to_drive 로 넘김 (명령 고르기).
+
+명령 흐름 (race.launch.py)
+  lane_follow -> /lane_follow_raw/*  ─┐
+  avoid       -> /avoid/cmd/*         ├─ (이 노드: 모드에 맞는 것 하나 + 속도 상한) -> /lane_follow/* -> lane_to_drive -> drive
+  cone        -> /cone/cmd/*          │
+  park        -> /park/cmd/*         ─┘
+  avoid·park 는 원래 /lane_follow/* 로 내던 것을 launch remap 으로 /avoid/cmd/*, /park/cmd/* 로 바꿈 (노드 코드 그대로).
+
+입력
+  /det/boxes [t_img, n, (cls, conf, X, Y, u1, v1, u2, v2) x n]  box_det_node (det_v8c 13 클래스)
+  /stop_line/state [armed, fixed, 남은 거리, ...]                stop_line_node (PR #12)
+  /odom                                                           lidar_odom (start_pose 로 도면 좌표로 바꿈)
+  /lane_follow/debug (카메라·차선이 살아 있는지), /scan (LiDAR 가 살아 있는지)
+  /avoid/state[0], /cone/state[6], /park/state[0], /fork/state[2]
+출력
+  /mission/state Float32MultiArray [미션 번호, 단계, 모드(0 차선 1 회피 2 콘 3 주차), 속도 상한(-1 없음), 센서 정지(1/0),
+                                    놓친 미션 수, 위치 있음, x, y, 방향, 정지선 남은 거리, 다 끝남]
+  /mission/event String (전환 이유 한 줄씩, 녹화해서 어디서 꼬였는지 봄)
+  /stop_line/arm Bool, /lane_follow/route_side String
+"""
+import json
+import math
+
+import rclpy
+from rclpy.node import Node
+from rclpy.qos import qos_profile_sensor_data
+from nav_msgs.msg import Odometry
+from sensor_msgs.msg import LaserScan
+from std_msgs.msg import Bool, Float32, Float32MultiArray, String
+
+from .sm_core import MissionSM, Obs, MODES, resolve
+
+NAMES_V8C = ['slow_down', 'no_speed_limit', 'parking', 'fork_a', 'fork_b', 'light_stop', 'light_go', 'road_slow',
+             'road_crosswalk', 'road_a', 'road_b', 'box', 'cone']
+SRC = {'lane': '/lane_follow_raw', 'avoid': '/avoid/cmd', 'cone': '/cone/cmd', 'park': '/park/cmd'}
+
+
+class MissionSMNode(Node):
+    def __init__(self):
+        super().__init__('mission_sm')
+        P = self.declare_parameter
+        for k, v in dict(rate_hz=10.0, v_slow=0.30, start_pose=[0.0, 0.0, 0.0], cam_timeout_s=0.5, scan_timeout_s=0.5,
+                         odom_timeout_s=0.5, det_timeout_s=1.0, src_timeout_s=0.3, route_side_pub=True,
+                         conf_default=0.5, conf_names=[''], conf_values=[0.5], floor_after_m=0.5, floor_gone_s=0.5,
+                         cone_start_x=1.2, cone_start_y=0.6, cone_start_n=2, skip_min_s=3.0, skip_frames=3,
+                         decel=0.6, v_creep=0.12, stop_at=0.03, missions_json='[]').items():
+            P(k, v)
+        g = self.g
+        refs = dict(v_slow=float(g('v_slow')), stop_at=float(g('stop_at')))
+        missions = resolve(json.loads(g('missions_json')), refs)
+        if not missions:
+            raise RuntimeError('mission.yaml missions_json 이 비었음')
+        conf = {'_default': float(g('conf_default'))}
+        conf.update({n: float(v) for n, v in zip(g('conf_names'), g('conf_values')) if n})
+        cfg = dict(conf=conf, max_x={'cone': g('cone_start_x')}, max_y={'cone': g('cone_start_y')},
+                   min_n={'cone': int(g('cone_start_n'))}, skip_min_s=g('skip_min_s'), skip_frames=int(g('skip_frames')),
+                   decel=g('decel'), v_creep=g('v_creep'), floor_gone_s=g('floor_gone_s'), floor_after_m=g('floor_after_m'))
+        self.sm = MissionSM(missions, cfg)
+        self.out = None
+        t0 = -1e9
+        self.t_cam = self.t_scan = self.t_odom = self.t_det = t0
+        self.dets = []; self.det_new = False
+        self.odom = None; self.odom_prev = None; self.travel = 0.0
+        self.line_rem = None; self.prev_arm = False
+        self.avoid_mode = 0; self.cone_done = False; self.park_state = 0; self.fork_choice = 0
+        self.cmd = {m: {'v': 0.0, 't': t0} for m in SRC}
+        sd = qos_profile_sensor_data
+        self.create_subscription(Float32MultiArray, '/det/boxes', self.on_det, 10)
+        self.create_subscription(Float32MultiArray, '/stop_line/state', self.on_line, 10)
+        self.create_subscription(Odometry, '/odom', self.on_odom, 20)
+        self.create_subscription(Float32MultiArray, '/lane_follow/debug', self.on_cam, 10)
+        self.create_subscription(LaserScan, '/scan', self.on_scan, sd)
+        self.create_subscription(Float32MultiArray, '/avoid/state', lambda m: setattr(self, 'avoid_mode', int(m.data[0]) if m.data else 0), 10)
+        self.create_subscription(Float32MultiArray, '/cone/state', lambda m: setattr(self, 'cone_done', len(m.data) > 6 and m.data[6] > 0.5), 10)
+        self.create_subscription(Float32MultiArray, '/park/state', lambda m: setattr(self, 'park_state', int(m.data[0]) if m.data else 0), 10)
+        self.create_subscription(Float32MultiArray, '/fork/state', lambda m: setattr(self, 'fork_choice', int(m.data[2]) if len(m.data) > 2 else 0), 10)
+        for mode, ns in SRC.items():
+            self.create_subscription(Float32, ns + '/speed_mps', lambda m, mo=mode: self.on_v(mo, m), 10)
+            self.create_subscription(Float32, ns + '/steer_rad', lambda m, mo=mode: self.on_d(mo, m), 10)
+        self.pub_d = self.create_publisher(Float32, '/lane_follow/steer_rad', 10)
+        self.pub_v = self.create_publisher(Float32, '/lane_follow/speed_mps', 10)
+        self.pub_st = self.create_publisher(Float32MultiArray, '/mission/state', 10)
+        self.pub_ev = self.create_publisher(String, '/mission/event', 20)
+        self.pub_arm = self.create_publisher(Bool, '/stop_line/arm', 5)
+        self.pub_side = self.create_publisher(String, '/lane_follow/route_side', 5)
+        self.create_timer(1.0 / float(g('rate_hz')), self.tick)
+        self.get_logger().info(f"mission_sm 시작: 미션 {len(missions)}개 ({' -> '.join(m['name'] for m in missions)}), "
+                               f"서행 {refs['v_slow']} m/s, 출발 자세 {list(g('start_pose'))}")
+
+    def g(self, n):
+        return self.get_parameter(n).value
+
+    def now(self):
+        return self.get_clock().now().nanoseconds * 1e-9
+
+    # ---------- 입력 ----------
+    def on_det(self, m):
+        d = list(m.data)
+        if len(d) < 2:
+            return
+        n = int(d[1]); out = []
+        for i in range(n):
+            c = d[2 + 8 * i: 10 + 8 * i]
+            if len(c) < 8:
+                break
+            k = int(c[0])
+            if 0 <= k < len(NAMES_V8C):
+                out.append((NAMES_V8C[k], float(c[1]), float(c[2]), float(c[3]), float(c[7] - c[5])))
+        self.dets = out; self.det_new = True; self.t_det = self.now()
+
+    def on_line(self, m):
+        d = m.data
+        self.line_rem = float(d[2]) if len(d) > 2 and d[0] > 0.5 and d[1] > 0.5 and math.isfinite(d[2]) else None
+
+    def on_odom(self, m):
+        q = m.pose.pose.orientation
+        x, y, a = m.pose.pose.position.x, m.pose.pose.position.y, 2 * math.atan2(q.z, q.w)
+        if self.odom_prev is not None:
+            self.travel += math.hypot(x - self.odom_prev[0], y - self.odom_prev[1])
+        self.odom_prev = (x, y); self.odom = (x, y, a); self.t_odom = self.now()
+
+    def on_cam(self, m):
+        self.t_cam = self.now()
+
+    def on_scan(self, m):
+        self.t_scan = self.now()
+
+    def map_pose(self, t):
+        if self.odom is None or t - self.t_odom > self.g('odom_timeout_s'):
+            return None
+        x0, y0, a0 = self.g('start_pose'); x, y, a = self.odom
+        c, s = math.cos(a0), math.sin(a0)
+        return (x0 + c * x - s * y, y0 + s * x + c * y, a0 + a)
+
+    # ---------- 명령 고르기 ----------
+    def cap_v(self, v, t):
+        o = self.out
+        if o is None:
+            return 0.0
+        if t - self.cmd[o.mode]['t'] > self.g('src_timeout_s'):
+            return 0.0
+        if o.v_cap is not None and v > o.v_cap:
+            return float(max(0.0, o.v_cap))
+        return float(v)
+
+    def on_v(self, mode, m):
+        self.cmd[mode]['v'] = float(m.data); self.cmd[mode]['t'] = self.now()
+
+    def on_d(self, mode, m):
+        """고른 모드의 조향이 올 때마다 속도(상한 적용) -> 조향 순서로 냄 (lane_to_drive 는 조향을 받을 때 움직임)"""
+        if self.out is None or mode != self.out.mode:
+            return
+        t = self.now(); self.cmd[mode]['t'] = t
+        self.pub_v.publish(Float32(data=self.cap_v(self.cmd[mode]['v'], t)))
+        self.pub_d.publish(m)
+
+    # ---------- 주기 ----------
+    def tick(self):
+        t = self.now(); g = self.g
+        o = Obs(t=t, dets=self.dets if self.det_new else [], det_frame=self.det_new, line_rem=self.line_rem,
+                pose=self.map_pose(t), travel=self.travel,
+                cam_ok=t - self.t_cam <= g('cam_timeout_s'), scan_ok=t - self.t_scan <= g('scan_timeout_s'),
+                avoid_mode=self.avoid_mode, cone_done=self.cone_done, park_state=self.park_state,
+                fork_choice=self.fork_choice)
+        self.det_new = False
+        prev = self.out
+        self.out = out = self.sm.update(o)
+        for e in out.events:
+            self.get_logger().info(e); self.pub_ev.publish(String(data=f'{t:.2f} {e}'))
+        if out.sensor_stop and (prev is None or not prev.sensor_stop):
+            self.get_logger().error(f"센서 끊김 (카메라 {'정상' if o.cam_ok else '끊김'}, LiDAR {'정상' if o.scan_ok else '끊김'}) -> 정지")
+        if out.arm_line != self.prev_arm or out.line_reset:
+            self.pub_arm.publish(Bool(data=bool(out.arm_line)))
+            if out.line_reset:
+                self.line_rem = None
+        self.prev_arm = out.arm_line
+        if g('route_side_pub'):
+            self.pub_side.publish(String(data=out.route_side))
+        if out.sensor_stop or out.v_cap == 0.0:
+            self.pub_v.publish(Float32(data=0.0))     # 명령이 안 와도 멈추게
+        p = o.pose or (float('nan'),) * 3
+        self.pub_st.publish(Float32MultiArray(data=[float(v) for v in (
+            out.mission, out.step, MODES.get(out.mode, 0), -1.0 if out.v_cap is None else out.v_cap, out.sensor_stop,
+            len(self.sm.missed), o.pose is not None, *p, float('nan') if self.line_rem is None else self.line_rem,
+            self.sm.done_all)]))
+
+
+def main():
+    rclpy.init()
+    n = MissionSMNode()
+    try:
+        rclpy.spin(n)
+    except (KeyboardInterrupt, rclpy.executors.ExternalShutdownException):
+        pass
+    finally:
+        try:
+            n.pub_v.publish(Float32(data=0.0))
+        except Exception:
+            pass
+        n.destroy_node(); rclpy.try_shutdown()
+
+
+if __name__ == '__main__':
+    main()
