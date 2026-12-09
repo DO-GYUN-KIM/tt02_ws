@@ -131,6 +131,7 @@ class MissionSM:
         self.st = {}                 # 단계 안 기억 (바닥 글자 봤는지 등)
         self.route = ''
         self.prev_arm = False
+        self.used = {}               # 표지판 이름 -> 이미 쓴 연속 구간의 시작 시각 (같은 표지판 한 장을 두 미션이 쓰지 않게)
         self.fork_done = False       # 이 미션 안에서 갈림길 끝 신호를 봤는지 (fork 노드는 1 s 만 냄 -> 기억)
 
     # ---------- 도움 ----------
@@ -160,6 +161,11 @@ class MissionSM:
         if self.k >= len(m['steps']):
             ev.append(f'미션 {m["name"]} 끝')
             self._enter_mission(self.i + 1, t, 'done', ev)
+
+    def _use(self, classes):
+        for cl in classes:
+            if cl in self.tr.since:
+                self.used[cl] = self.tr.since[cl]
 
     def _sign_ok(self, s):
         return any(self.tr.count(cl) >= int(s.get('frames', 3)) for cl in s['classes'])
@@ -223,7 +229,9 @@ class MissionSM:
             cur = self.step()
             own = set(cur['classes']) if cur is not None and cur['type'] == 'sign' else set()
             # 지금 단계가 같은 표지판을 기다리는 중이면 그 표지판은 지금 미션 것 (예: 서행 표지판 = 감속구간·지그재그 둘 다)
+            # 이미 앞 미션이 쓴 표지판(같은 연속 구간)은 다시 안 씀. 예: 출발 직후 서행 표지판으로 감속구간 시작 -> 바로 지그재그로 건너뛰던 문제
             cls = [cl for cl in s0['classes'] if cl not in own
+                   and self.tr.since.get(cl, -1e9) > self.used.get(cl, -1e9)
                    and self.tr.count(cl) >= max(int(s0.get('frames', 3)), self.c['skip_frames'])]
             if not cls:
                 continue
@@ -239,6 +247,7 @@ class MissionSM:
                 between = [self.M[q]['name'] for q in range(self.i + 1, j)]
                 self._enter_mission(j, o.t, 'skip', ev)
                 self.missed += between
+            self._use(cls)
             self._next_step(o.t, ev)     # 시작 신호 단계는 이미 만족
             return
 
@@ -258,6 +267,7 @@ class MissionSM:
             win = in_box(o.pose, self.mis().get('window'))
             if self._sign_ok(s) and win is not False:
                 ev.append(f'{self.mis()["name"]}: {"/".join(s["classes"])} 확인')
+                self._use([cl for cl in s['classes'] if self.tr.count(cl) > 0])
                 self._next_step(t, ev)
         elif ty == 'line':
             if 'armed' not in self.st:
@@ -304,9 +314,11 @@ class MissionSM:
                 st['floor_seen'] = True; st.pop('gone_t', None); st.pop('gone_travel', None)
                 return False
             # 회피가 끝났거나(모드 0) 갈림길 차로 변경이 끝났으면(fork_done) 바닥 글자 지난 뒤 끝
-            if not st.get('floor_seen') or (o.avoid_mode == 1 and not self.fork_done):
+            if not st.get('floor_seen'):
                 return False
-            if 'gone_t' not in st:
+            if 'gone_t' not in st:      # 글자가 사라진 때부터 셈 (회피가 아직 켜져 있어도)
                 st['gone_t'] = o.t; st['gone_travel'] = o.travel
+            if o.avoid_mode == 1 and not self.fork_done:
+                return False
             return o.t - st['gone_t'] >= c['floor_gone_s'] and o.travel - st['gone_travel'] >= c['floor_after_m']
         return False

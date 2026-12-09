@@ -149,3 +149,12 @@ def test_avoid_ends_on_fork_done_while_avoid_still_on():
     cones = [('cone', 0.8, 0.6, -0.2, 30), ('cone', 0.8, 0.7, 0.2, 30)]
     s.tick(4, cones, avoid_mode=1)
     assert name(s) == '콘', s.log
+
+
+def test_same_sign_not_used_twice():
+    """183027: 출발 4 s 뒤 서행 표지판 하나로 감속구간 확인 -> 같은 표지판으로 지그재그 건너뛰던 문제"""
+    s = Sim()
+    s.tick(40)                                   # 출발 대기 (표지판 안 보임)
+    s.tick(30, [sign('slow_down')])             # 감속구간 표지판 계속 보임
+    assert name(s) == '감속구간', s.log
+    assert not s.sm.missed
