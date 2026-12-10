@@ -1,0 +1,3 @@
+# Files excluded from song5_base (copied 2026-12-10 18:02:14 KST from /home/KNU/tt02_ws_song5/src)
+# path<TAB>size_bytes<TAB>md5
+# rule: model/bag extensions (*.engine *.onnx *.pt *.pth *.mcap *.db3) or > 5 MB; build/ install/ log/ __pycache__/ .git/ dirs not listed

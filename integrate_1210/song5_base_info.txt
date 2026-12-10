@@ -1,0 +1,237 @@
+song5 base snapshot (read-only copy)
+copied_at: 2026-12-10 18:02:14 KST
+source: /home/KNU/tt02_ws_song5/src (rsync -a, excludes: .git build/ install/ log/ __pycache__/ *.engine *.onnx *.pt *.pth *.mcap *.db3, >5MB)
+nested git repos in source: src/sllidar_ros2/.git (its .git dir NOT copied)
+sllidar_ros2 HEAD: 34300099fadfc772965962dec837bf436706188f https://github.com/Slamtec/sllidar_ros2.git
+sllidar_ros2 dirty files: 0
+
+== md5sum of *.py *.yaml *.launch.py ==
+d00df523b72a30a16c23b9c76aa294fc  /home/KNU/tt02_ws_song5/src/sllidar_ros2/launch/sllidar_a1_launch.py
+30520aa6bf5b17efd2cca85be5f42f43  /home/KNU/tt02_ws_song5/src/sllidar_ros2/launch/sllidar_a2m12_launch .py
+30520aa6bf5b17efd2cca85be5f42f43  /home/KNU/tt02_ws_song5/src/sllidar_ros2/launch/sllidar_a2m7_launch.py
+d00df523b72a30a16c23b9c76aa294fc  /home/KNU/tt02_ws_song5/src/sllidar_ros2/launch/sllidar_a2m8_launch.py
+95a22c8f947af79a159e737671e060a8  /home/KNU/tt02_ws_song5/src/sllidar_ros2/launch/sllidar_a3_launch.py
+03ed7f8be3e9cec21869e0eca4eff12b  /home/KNU/tt02_ws_song5/src/sllidar_ros2/launch/sllidar_c1_launch.py
+df38bded83e1cb17b8aca7c1fdb27bd2  /home/KNU/tt02_ws_song5/src/sllidar_ros2/launch/sllidar_s1_launch.py
+718e9feae6be7eeb616178d116596a22  /home/KNU/tt02_ws_song5/src/sllidar_ros2/launch/sllidar_s1_tcp_launch.py
+1837610b1024ad2af00d10268bc0829c  /home/KNU/tt02_ws_song5/src/sllidar_ros2/launch/sllidar_s2e_launch.py
+c7f5339ec96c49a508a155be62dd8572  /home/KNU/tt02_ws_song5/src/sllidar_ros2/launch/sllidar_s2_launch.py
+443503b390bccf8d992ed776d1928bab  /home/KNU/tt02_ws_song5/src/sllidar_ros2/launch/sllidar_s3_launch.py
+4c948dcc589d344aac96bd49a26b8596  /home/KNU/tt02_ws_song5/src/sllidar_ros2/launch/sllidar_t1_launch.py
+63a7253054358fec03a1a4c430ce5b69  /home/KNU/tt02_ws_song5/src/sllidar_ros2/launch/view_sllidar_a1_launch.py
+605d77cbf1c8e31831bc75d74facb9e2  /home/KNU/tt02_ws_song5/src/sllidar_ros2/launch/view_sllidar_a2m12_launch.py
+605d77cbf1c8e31831bc75d74facb9e2  /home/KNU/tt02_ws_song5/src/sllidar_ros2/launch/view_sllidar_a2m7_launch.py
+63a7253054358fec03a1a4c430ce5b69  /home/KNU/tt02_ws_song5/src/sllidar_ros2/launch/view_sllidar_a2m8_launch.py
+8ffe83016a53c01b0be45e6944caf93e  /home/KNU/tt02_ws_song5/src/sllidar_ros2/launch/view_sllidar_a3_launch.py
+fd43533f79580a7dd683f9b6d364927e  /home/KNU/tt02_ws_song5/src/sllidar_ros2/launch/view_sllidar_c1_launch.py
+9cb8d9971cab21edf979c3513aa67d24  /home/KNU/tt02_ws_song5/src/sllidar_ros2/launch/view_sllidar_s1_launch.py
+2ee9d8383fdc4331764d60835adf2a47  /home/KNU/tt02_ws_song5/src/sllidar_ros2/launch/view_sllidar_s1_tcp_launch.py
+5e18c5abeea0b27212dc3e9b7624f7d6  /home/KNU/tt02_ws_song5/src/sllidar_ros2/launch/view_sllidar_s2e_launch.py
+55e037090999a5cab9693a2a6927e35e  /home/KNU/tt02_ws_song5/src/sllidar_ros2/launch/view_sllidar_s2_launch.py
+d60f4c2560b7e1e65f4dd48374d4e044  /home/KNU/tt02_ws_song5/src/sllidar_ros2/launch/view_sllidar_s3_launch.py
+84f901dc7142720153148c7136a8bea4  /home/KNU/tt02_ws_song5/src/sllidar_ros2/launch/view_sllidar_t1_launch.py
+2ced6fd0c32ffa3262166af787d1596f  /home/KNU/tt02_ws_song5/src/tt02_bringup/config/camera_640x480.yaml
+66a61632a16d6f05b1d17a50c34f7018  /home/KNU/tt02_ws_song5/src/tt02_bringup/config/lane_mask.yaml
+db4b445ff1625e3978c9c137cd376cc4  /home/KNU/tt02_ws_song5/src/tt02_bringup/config/tt02.yaml
+0276fdacf8056809a0d7552cff329e4e  /home/KNU/tt02_ws_song5/src/tt02_bringup/config/vehicle.yaml
+d523060fda9ea09d41020413da9caae6  /home/KNU/tt02_ws_song5/src/tt02_bringup/launch/record.launch.py
+8bde972ca64a8f0ddefdddc93be5a47a  /home/KNU/tt02_ws_song5/src/tt02_bringup/launch/tt02.launch.py
+64fe4bcfd68c9a4f7a90823ad218facf  /home/KNU/tt02_ws_song5/src/tt02_bringup/setup.py
+d41d8cd98f00b204e9800998ecf8427e  /home/KNU/tt02_ws_song5/src/tt02_bringup/tt02_bringup/__init__.py
+383f0f0f84dc6ab353b6a293702b035f  /home/KNU/tt02_ws_song5/src/tt02_common/setup.py
+7b96b73561a462a4e7291265a891075a  /home/KNU/tt02_ws_song5/src/tt02_common/test/test_encoder_geom_yaml.py
+1ca6bc34e2fab078a1d173f3d81fec12  /home/KNU/tt02_ws_song5/src/tt02_common/test/test_vehicle.py
+42ad72cab4a8ef6c14363fcaa0de8433  /home/KNU/tt02_ws_song5/src/tt02_common/tt02_common/encoder.py
+d733c4851978290f3c30ced878c00f3b  /home/KNU/tt02_ws_song5/src/tt02_common/tt02_common/geom.py
+d41d8cd98f00b204e9800998ecf8427e  /home/KNU/tt02_ws_song5/src/tt02_common/tt02_common/__init__.py
+4d7509b694533bf09219f474066981b6  /home/KNU/tt02_ws_song5/src/tt02_common/tt02_common/ros_vehicle.py
+d2ce1d9c523de9ad198d17544cc7eebe  /home/KNU/tt02_ws_song5/src/tt02_common/tt02_common/vehicle.py
+ac85634eeb54ce801c727f145aead2bb  /home/KNU/tt02_ws_song5/src/tt02_control/setup.py
+73b39197288aad457bffd44e76d4de6d  /home/KNU/tt02_ws_song5/src/tt02_control/tt02_control/controller_node.py
+d41d8cd98f00b204e9800998ecf8427e  /home/KNU/tt02_ws_song5/src/tt02_control/tt02_control/__init__.py
+4999ea36e0fc150613f4c37716b4dfe9  /home/KNU/tt02_ws_song5/src/tt02_drive/setup.py
+f99eb4de06a7a372546fd0d309967f0c  /home/KNU/tt02_ws_song5/src/tt02_drive/test/test_speed_loop.py
+e386a32eca3a13fbba4a2839dd0b81e2  /home/KNU/tt02_ws_song5/src/tt02_drive/tt02_drive/cmd_mux_node.py
+794122e8d3dfe528f1defc9e9976d5dd  /home/KNU/tt02_ws_song5/src/tt02_drive/tt02_drive/drive_node.py
+ebbbeae26c38c832d72b80b006e61b37  /home/KNU/tt02_ws_song5/src/tt02_drive/tt02_drive/encoder_node.py
+393db1dfcf04ae1263e386bb21c22b40  /home/KNU/tt02_ws_song5/src/tt02_drive/tt02_drive/hardware.py
+d41d8cd98f00b204e9800998ecf8427e  /home/KNU/tt02_ws_song5/src/tt02_drive/tt02_drive/__init__.py
+39549423bb71f33d968ebb6fea669d1d  /home/KNU/tt02_ws_song5/src/tt02_drive/tt02_drive/speed_loop.py
+203923829e9184a774035329bfab278e  /home/KNU/tt02_ws_song5/src/tt02_drive/tt02_drive/teleop_key.py
+4f39b91a65929eba446dfe2f92f62249  /home/KNU/tt02_ws_song5/src/tt02_drive/tt02_drive/teleop_us.py
+ca42aba124df55f60d1b13d50c27fb5b  /home/KNU/tt02_ws_song5/src/tt02_lane_follow/config/lane_follow.yaml
+f61d395b69e9d52d48d66aa3f40110b1  /home/KNU/tt02_ws_song5/src/tt02_lane_follow/config/lane_test.yaml
+5ff38a399b46e3f77f82747ee2f8523f  /home/KNU/tt02_ws_song5/src/tt02_lane_follow/launch/lane_follow.launch.py
+417e0c98763416014f6121a071c1fc80  /home/KNU/tt02_ws_song5/src/tt02_lane_follow/launch/lane_test.launch.py
+33558499b762b24e138cb0dbca566909  /home/KNU/tt02_ws_song5/src/tt02_lane_follow/launch/lane_test_record.launch.py
+12df3ced77055a18dbd5ffd772a8c120  /home/KNU/tt02_ws_song5/src/tt02_lane_follow/setup.py
+4f0bdd83630fa67f4c78bf9398041478  /home/KNU/tt02_ws_song5/src/tt02_lane_follow/test/test_park_lane.py
+798cee574a297cc207bb76c6361d3001  /home/KNU/tt02_ws_song5/src/tt02_lane_follow/tt02_lane_follow/area_edges.py
+0d019a8529281e25d5a153601c3d9fc0  /home/KNU/tt02_ws_song5/src/tt02_lane_follow/tt02_lane_follow/entry_line_node.py
+e086bbf2c472a3695844ecf0dead31a8  /home/KNU/tt02_ws_song5/src/tt02_lane_follow/tt02_lane_follow/f_corner.py
+81051bcc2cf1bedf378224b0a93e2877  /home/KNU/tt02_ws_song5/src/tt02_lane_follow/tt02_lane_follow/__init__.py
+57a24f0676e025295f135a7639279472  /home/KNU/tt02_ws_song5/src/tt02_lane_follow/tt02_lane_follow/lane_core.py
+393e5aa5a0e3c508d1d8996d25d1697d  /home/KNU/tt02_ws_song5/src/tt02_lane_follow/tt02_lane_follow/lane_follow_node.py
+8c8a736da896438bd0c5834f41acede4  /home/KNU/tt02_ws_song5/src/tt02_lane_follow/tt02_lane_follow/lane_points_node.py
+ee58819eb71065cec815fd1086612fa0  /home/KNU/tt02_ws_song5/src/tt02_lane_follow/tt02_lane_follow/lane_to_drive_node.py
+91e017681729df500e6ccd536a40204b  /home/KNU/tt02_ws_song5/src/tt02_lane_follow/tt02_lane_follow/park_lane.py
+4fa6953ff9079f1ffde6743ca382cc4b  /home/KNU/tt02_ws_song5/src/tt02_lane_follow/tt02_lane_follow/park_vision.py
+bbad6787397359f8dba268c767e81533  /home/KNU/tt02_ws_song5/src/tt02_lane_follow/tt02_lane_follow/perline.py
+39889fa9cebdd486d54a4bd186413407  /home/KNU/tt02_ws_song5/src/tt02_lane_follow/tt02_lane_follow/plfast.py
+0969cb1402d05fbc5d66d936d55c9c1f  /home/KNU/tt02_ws_song5/src/tt02_lane_follow/tt02_lane_follow/trt_seg.py
+ab3e577840002c4253439ca8b0370c34  /home/KNU/tt02_ws_song5/src/tt02_lidar/setup.py
+f23f023e2fb59f1a41fa7c622d3cc225  /home/KNU/tt02_ws_song5/src/tt02_lidar/test/test_obstacle_detect.py
+d41d8cd98f00b204e9800998ecf8427e  /home/KNU/tt02_ws_song5/src/tt02_lidar/tt02_lidar/__init__.py
+20af9a2133323cece9074db133a1d39c  /home/KNU/tt02_ws_song5/src/tt02_lidar/tt02_lidar/obstacle_detect.py
+a4ff2a5dd899b241eeabc89cab39b0e8  /home/KNU/tt02_ws_song5/src/tt02_lidar/tt02_lidar/obstacle_node.py
+861183983f01a5fe790b92e1c82c2aa0  /home/KNU/tt02_ws_song5/src/tt02_lidar/tt02_lidar/scan_utils.py
+845c83fd7ca9b808c3939308c878df89  /home/KNU/tt02_ws_song5/src/tt02_lidar/tt02_lidar/wall_node.py
+4c9cf8faf723ee82c59db472e54ed66d  /home/KNU/tt02_ws_song5/src/tt02_mission/setup.py
+064427c89aa7e42bb8e088e841d05360  /home/KNU/tt02_ws_song5/src/tt02_mission_test/config/avoid.yaml
+89246cacc78c83bd10b0da2bfc8c615a  /home/KNU/tt02_ws_song5/src/tt02_mission_test/config/lidar_odom.yaml
+3f0d3a7465b54e6028ea5cb4cfc4ec72  /home/KNU/tt02_ws_song5/src/tt02_mission_test/config/mission.yaml
+bfbf59b98b68e22efd4b78e5a164fe00  /home/KNU/tt02_ws_song5/src/tt02_mission_test/config/park.yaml
+b0e2c6e7a4ffc149c4b330c0931bcb53  /home/KNU/tt02_ws_song5/src/tt02_mission_test/config/replay_1124.yaml
+edb9996098825d552a90d0633e75a81c  /home/KNU/tt02_ws_song5/src/tt02_mission_test/config/replay_now.yaml
+43dd81a0447735e3cfd7717c4789bd42  /home/KNU/tt02_ws_song5/src/tt02_mission_test/config/stop_line.yaml
+23222753bd0087eaf1de3b04ecfade6e  /home/KNU/tt02_ws_song5/src/tt02_mission_test/launch/mission_test.launch.py
+434f2dd2eaa797160d1bccfe3019d4e8  /home/KNU/tt02_ws_song5/src/tt02_mission_test/launch/race.launch.py
+818e9b34af03f58e62843268b4f1de20  /home/KNU/tt02_ws_song5/src/tt02_mission_test/setup.py
+f09206815a4ab992b043d8fe4485b0e7  /home/KNU/tt02_ws_song5/src/tt02_mission/test/test_avoid.py
+c1d0d7b3c1af94cbb4866c3ca331a017  /home/KNU/tt02_ws_song5/src/tt02_mission_test/test/test_cone_core.py
+eab1f3ba9afb70c1dfe5774de47617f8  /home/KNU/tt02_ws_song5/src/tt02_mission_test/test/test_fork_core.py
+329dffa125764a4629427f4f1abfc8a6  /home/KNU/tt02_ws_song5/src/tt02_mission_test/test/test_lane_heading.py
+093d7b810e4b684b36d3f614eb10ad74  /home/KNU/tt02_ws_song5/src/tt02_mission_test/test/test_light_core.py
+b79e87efbb98422943b45da8f7183ee0  /home/KNU/tt02_ws_song5/src/tt02_mission_test/test/test_park_v2.py
+217ff5f39c460e22c9908508ccc74112  /home/KNU/tt02_ws_song5/src/tt02_mission_test/test/test_sm_core.py
+0d589f300acb8dc24b2f3981efc22ce3  /home/KNU/tt02_ws_song5/src/tt02_mission_test/test/test_sm_startgo.py
+23d0b0af4db522739270cd49b68405b7  /home/KNU/tt02_ws_song5/src/tt02_mission_test/test/test_stop_line.py
+97746655ad4c160319e987f4ea39df11  /home/KNU/tt02_ws_song5/src/tt02_mission_test/test/test_trigger_core.py
+0421010833c8bb1e10ce008295b9f127  /home/KNU/tt02_ws_song5/src/tt02_mission_test/test/test_vehicle_consumers.py
+49e826cde89a0bff652728e99e0acd47  /home/KNU/tt02_ws_song5/src/tt02_mission_test/tt02_mission_test/avoid_core.py
+eebe290aa730b5a8658e8ddda8cab977  /home/KNU/tt02_ws_song5/src/tt02_mission_test/tt02_mission_test/avoid_node.py
+e86dc431cfc7dcefc4d2f1450ab08df2  /home/KNU/tt02_ws_song5/src/tt02_mission_test/tt02_mission_test/box_det_node.py
+020361112e83cc3326a51aff72be920f  /home/KNU/tt02_ws_song5/src/tt02_mission_test/tt02_mission_test/common.py
+2150e102d27bcf2e6ea1ad2905967ff8  /home/KNU/tt02_ws_song5/src/tt02_mission_test/tt02_mission_test/cone_core.py
+eee3b24884928a19d5363b27b9704166  /home/KNU/tt02_ws_song5/src/tt02_mission_test/tt02_mission_test/cone_node.py
+b9e734a8f1c2c1e24fc11c57c49c32db  /home/KNU/tt02_ws_song5/src/tt02_mission_test/tt02_mission_test/fork_core.py
+77388d4631965cbba2f19191186c693d  /home/KNU/tt02_ws_song5/src/tt02_mission_test/tt02_mission_test/fork_node.py
+d41d8cd98f00b204e9800998ecf8427e  /home/KNU/tt02_ws_song5/src/tt02_mission_test/tt02_mission_test/__init__.py
+ec86a9da052364b900fa63e37d84752c  /home/KNU/tt02_ws_song5/src/tt02_mission_test/tt02_mission_test/lane_heading.py
+f2295eed3d36af29c9c8e9d94327562b  /home/KNU/tt02_ws_song5/src/tt02_mission_test/tt02_mission_test/lattice_dp_nb.py
+341f74be9c31038c9e0bcc71c1ff0087  /home/KNU/tt02_ws_song5/src/tt02_mission_test/tt02_mission_test/lattice_sl3_nb.py
+95730d2f5637f494ce23522f497af344  /home/KNU/tt02_ws_song5/src/tt02_mission_test/tt02_mission_test/lidar_odom_core.py
+2581be90be5343ee8276e918aee37eb9  /home/KNU/tt02_ws_song5/src/tt02_mission_test/tt02_mission_test/lidar_odom_node.py
+093dc158d5cc1b7b2e666d6401816a77  /home/KNU/tt02_ws_song5/src/tt02_mission_test/tt02_mission_test/light_core.py
+44bc1a4d795849e581c8c4e42d7a3a62  /home/KNU/tt02_ws_song5/src/tt02_mission_test/tt02_mission_test/light_node.py
+525378e21a78d9d29d052ab86d096529  /home/KNU/tt02_ws_song5/src/tt02_mission_test/tt02_mission_test/mission_base.py
+25991a33cf6e40b07d109b3265a7e6d3  /home/KNU/tt02_ws_song5/src/tt02_mission_test/tt02_mission_test/mission_sm_node.py
+9bcac9e505be7b14903842575f30568c  /home/KNU/tt02_ws_song5/src/tt02_mission_test/tt02_mission_test/park_core.py
+032a60b1d034896ed862d4c0c8e38096  /home/KNU/tt02_ws_song5/src/tt02_mission_test/tt02_mission_test/park_run_node.py
+3b0aa01abb08c927b9c6c01c4d018c72  /home/KNU/tt02_ws_song5/src/tt02_mission_test/tt02_mission_test/pitch_check.py
+8311e2995d8b6d45be8d76eee344cada  /home/KNU/tt02_ws_song5/src/tt02_mission_test/tt02_mission_test/ready_go.py
+35a51347ff7a9b303101c24a5009bf51  /home/KNU/tt02_ws_song5/src/tt02_mission_test/tt02_mission_test/sm_core.py
+293333fee1c272e160bd2ed1da48429c  /home/KNU/tt02_ws_song5/src/tt02_mission_test/tt02_mission_test/stop_line_node.py
+32b359b680287061af0fc688a8cc17c5  /home/KNU/tt02_ws_song5/src/tt02_mission_test/tt02_mission_test/stop_line.py
+694d00afddd533f47eb616c1f24dbbd0  /home/KNU/tt02_ws_song5/src/tt02_mission_test/tt02_mission_test/trigger_core.py
+e601e1df04ab7e5b5317ccd296a8c871  /home/KNU/tt02_ws_song5/src/tt02_mission/tt02_mission/avoid.py
+d41d8cd98f00b204e9800998ecf8427e  /home/KNU/tt02_ws_song5/src/tt02_mission/tt02_mission/__init__.py
+1c853fb08e898eb1e995364829a161a9  /home/KNU/tt02_ws_song5/src/tt02_mission/tt02_mission/mission_node.py
+ce81aa909802cce845a93ae6924a2cc7  /home/KNU/tt02_ws_song5/src/tt02_perception/setup.py
+e04c7abf1f877ff53bf9240bda2ff524  /home/KNU/tt02_ws_song5/src/tt02_perception/test/test_lane_detect.py
+a608fcb0aea277537cf01e8245978e9a  /home/KNU/tt02_ws_song5/src/tt02_perception/tt02_perception/bev.py
+d41d8cd98f00b204e9800998ecf8427e  /home/KNU/tt02_ws_song5/src/tt02_perception/tt02_perception/__init__.py
+05f742f395018dfc7c073005d8ad6e1f  /home/KNU/tt02_ws_song5/src/tt02_perception/tt02_perception/lane_detect.py
+4626ec214b56de4e7effd0adbc480493  /home/KNU/tt02_ws_song5/src/tt02_perception/tt02_perception/lane_node.py
+21fe751bb5226c4ba56eb6835904edf6  /home/KNU/tt02_ws_song5/src/tt02_perception/tt02_perception/line_mask.py
+8156788bab4e3cb182d0e7f2d7f84a9f  /home/KNU/tt02_ws_song5/src/tt02_perception/tt02_perception/scene_node.py
+32bd8b0b3ce2692e14c0d8e2acd7d564  /home/KNU/tt02_ws_song5/src/tt02_perception/tt02_perception/undistort.py
+bccc6b77116bcb221f57edfd2013182b  /home/KNU/tt02_ws_song5/src/tt02_tools/setup.py
+328c9bf77dccb7cb55b6b7efe69356d9  /home/KNU/tt02_ws_song5/src/tt02_tools/tt02_tools/bev_board.py
+f389f4799f7ea11086f72db7aacfaa0d  /home/KNU/tt02_ws_song5/src/tt02_tools/tt02_tools/bev_calib.py
+afb59f34f2cb8a35c547b7ead7274d42  /home/KNU/tt02_ws_song5/src/tt02_tools/tt02_tools/hsv_tuner.py
+d41d8cd98f00b204e9800998ecf8427e  /home/KNU/tt02_ws_song5/src/tt02_tools/tt02_tools/__init__.py
+76c63110249d0eac4f431a347c49428a  /home/KNU/tt02_ws_song5/src/tt02_tools/tt02_tools/lidar_view.py
+f45d020420e935b9ed91de608cb62da5  /home/KNU/tt02_ws_song5/src/tt02_tools/tt02_tools/mask_calib.py
+cb2e4cc68ad50a66f7ad261376fe7b74  /home/KNU/tt02_ws_song5/src/tt02_tools/tt02_tools/view.py
+
+== .bak files under ~/tt02_ws_song5 ==
+/home/KNU/tt02_ws_song5/src/tt02_bringup/config/tt02.yaml.bak_1202_center
+/home/KNU/tt02_ws_song5/src/tt02_bringup/config/tt02.yaml.bak_1202_enc
+/home/KNU/tt02_ws_song5/src/tt02_bringup/config/tt02.yaml.bak_1203_left1850
+/home/KNU/tt02_ws_song5/src/tt02_bringup/config/tt02.yaml.bak_1203_left1860
+/home/KNU/tt02_ws_song5/src/tt02_bringup/config/tt02.yaml.bak_1203_left1870
+/home/KNU/tt02_ws_song5/src/tt02_bringup/config/tt02.yaml.bak_1203_steer10
+/home/KNU/tt02_ws_song5/src/tt02_bringup/launch/record.launch.py.bak_1203_compressed
+/home/KNU/tt02_ws_song5/src/tt02_lane_follow/config/lane_test.yaml.bak_1202_enc
+/home/KNU/tt02_ws_song5/src/tt02_lane_follow/config/lane_test.yaml.bak_1203_area
+/home/KNU/tt02_ws_song5/src/tt02_lane_follow/config/lane_test.yaml.bak_1203_areafused
+/home/KNU/tt02_ws_song5/src/tt02_lane_follow/config/lane_test.yaml.bak_1203_compressed
+/home/KNU/tt02_ws_song5/src/tt02_lane_follow/config/lane_test.yaml.bak_1203_fusedon
+/home/KNU/tt02_ws_song5/src/tt02_lane_follow/config/lane_test.yaml.bak_1203_lat8
+/home/KNU/tt02_ws_song5/src/tt02_lane_follow/config/lane_test.yaml.bak_1203_latoff
+/home/KNU/tt02_ws_song5/src/tt02_lane_follow/config/lane_test.yaml.bak_1203_perline
+/home/KNU/tt02_ws_song5/src/tt02_lane_follow/config/lane_test.yaml.bak_1204_ff
+/home/KNU/tt02_ws_song5/src/tt02_lane_follow/config/lane_test.yaml.bak_1204_front
+/home/KNU/tt02_ws_song5/src/tt02_lane_follow/config/lane_test.yaml.bak_1204_sgain
+/home/KNU/tt02_ws_song5/src/tt02_lane_follow/config/lane_test.yaml.bak_1207_lat
+/home/KNU/tt02_ws_song5/src/tt02_lane_follow/config/lane_test.yaml.bak_1207_v10
+/home/KNU/tt02_ws_song5/src/tt02_lane_follow/config/lane_test.yaml.bak_1208_v11
+/home/KNU/tt02_ws_song5/src/tt02_lane_follow/config/lane_test.yaml.bak_pre_cornerparam_1210
+/home/KNU/tt02_ws_song5/src/tt02_lane_follow/config/lane_test.yaml.bak_pre_obsk_off_1210
+/home/KNU/tt02_ws_song5/src/tt02_lane_follow/config/lane_test.yaml.bak_pre_v065_1209
+/home/KNU/tt02_ws_song5/src/tt02_lane_follow/launch/lane_test.launch.py.bak_1203_args
+/home/KNU/tt02_ws_song5/src/tt02_lane_follow/launch/lane_test.launch.py.bak_1204_order
+/home/KNU/tt02_ws_song5/src/tt02_lane_follow/tt02_lane_follow/area_edges.py.bak_1204_lshift
+/home/KNU/tt02_ws_song5/src/tt02_lane_follow/tt02_lane_follow/area_edges.py.bak_1204_rpref
+/home/KNU/tt02_ws_song5/src/tt02_lane_follow/tt02_lane_follow/lane_core.py.bak_1204_front
+/home/KNU/tt02_ws_song5/src/tt02_lane_follow/tt02_lane_follow/lane_core.py.bak_1204_sgain
+/home/KNU/tt02_ws_song5/src/tt02_lane_follow/tt02_lane_follow/lane_follow_node.py.bak_1203_latoff
+/home/KNU/tt02_ws_song5/src/tt02_lane_follow/tt02_lane_follow/lane_follow_node.py.bak_1203_perline
+/home/KNU/tt02_ws_song5/src/tt02_lane_follow/tt02_lane_follow/lane_follow_node.py.bak_1204_ff
+/home/KNU/tt02_ws_song5/src/tt02_lane_follow/tt02_lane_follow/lane_follow_node.py.bak_1204_front
+/home/KNU/tt02_ws_song5/src/tt02_lane_follow/tt02_lane_follow/lane_follow_node.py.bak_1204_sgain
+/home/KNU/tt02_ws_song5/src/tt02_lane_follow/tt02_lane_follow/lane_points_node.py.bak_1203_area
+/home/KNU/tt02_ws_song5/src/tt02_lane_follow/tt02_lane_follow/lane_points_node.py.bak_1203_areafused
+/home/KNU/tt02_ws_song5/src/tt02_lane_follow/tt02_lane_follow/lane_points_node.py.bak_1203_compressed
+/home/KNU/tt02_ws_song5/src/tt02_lane_follow/tt02_lane_follow/lane_points_node.py.bak_1204_areaonly
+/home/KNU/tt02_ws_song5/src/tt02_lane_follow/tt02_lane_follow/lane_points_node.py.bak_1204_debug
+/home/KNU/tt02_ws_song5/src/tt02_lane_follow/tt02_lane_follow/lane_points_node.py.bak_1204_fit
+/home/KNU/tt02_ws_song5/src/tt02_lane_follow/tt02_lane_follow/lane_points_node.py.bak_1204_lshift
+/home/KNU/tt02_ws_song5/src/tt02_lane_follow/tt02_lane_follow/lane_points_node.py.bak_1204_rpref
+/home/KNU/tt02_ws_song5/src/tt02_lane_follow/tt02_lane_follow/lane_to_drive_node.py.bak_1203_event
+/home/KNU/tt02_ws_song5/src/tt02_lane_follow/tt02_lane_follow/perline.py.bak_1204_wmin
+/home/KNU/tt02_ws_song5/src/tt02_lane_follow/tt02_lane_follow/trt_seg.py.bak_1203_areafused
+/home/KNU/tt02_ws_song5/src/tt02_mission_test/config/avoid.yaml.bak_1202_enc
+/home/KNU/tt02_ws_song5/src/tt02_mission_test/config/avoid.yaml.bak_1203_1B
+/home/KNU/tt02_ws_song5/src/tt02_mission_test/config/avoid.yaml.bak_1203_avoidB
+/home/KNU/tt02_ws_song5/src/tt02_mission_test/config/avoid.yaml.bak_1203_kappa70
+/home/KNU/tt02_ws_song5/src/tt02_mission_test/config/avoid.yaml.bak_1203_kside
+/home/KNU/tt02_ws_song5/src/tt02_mission_test/config/avoid.yaml.bak_1203_nolanefix
+/home/KNU/tt02_ws_song5/src/tt02_mission_test/config/avoid.yaml.bak_1203_v025
+/home/KNU/tt02_ws_song5/src/tt02_mission_test/config/avoid.yaml.bak_pre_forkgoal_1208
+/home/KNU/tt02_ws_song5/src/tt02_mission_test/config/park.yaml.bak_1202_enc
+/home/KNU/tt02_ws_song5/src/tt02_mission_test/launch/mission_test.launch.py.bak_1203_args
+/home/KNU/tt02_ws_song5/src/tt02_mission_test/launch/mission_test.launch.py.bak_1204_order
+/home/KNU/tt02_ws_song5/src/tt02_mission_test/launch/mission_test.launch.py.bak_pre_blas1_1209
+/home/KNU/tt02_ws_song5/src/tt02_mission_test/tt02_mission_test/avoid_core.py.bak_1203_avoidB
+/home/KNU/tt02_ws_song5/src/tt02_mission_test/tt02_mission_test/avoid_core.py.bak_1203_kside
+/home/KNU/tt02_ws_song5/src/tt02_mission_test/tt02_mission_test/avoid_node.py.bak_1202_enc
+/home/KNU/tt02_ws_song5/src/tt02_mission_test/tt02_mission_test/avoid_node.py.bak_1203_avoidB
+/home/KNU/tt02_ws_song5/src/tt02_mission_test/tt02_mission_test/avoid_node.py.bak_1203_camhead
+/home/KNU/tt02_ws_song5/src/tt02_mission_test/tt02_mission_test/avoid_node.py.bak_1203_corridor
+/home/KNU/tt02_ws_song5/src/tt02_mission_test/tt02_mission_test/avoid_node.py.bak_1203_odom
+/home/KNU/tt02_ws_song5/src/tt02_mission_test/tt02_mission_test/lattice_dp_nb.py.bak_1203_kside
+/home/KNU/tt02_ws_song5/src/tt02_mission_test/tt02_mission_test/lattice_sl3_nb.py.bak_1203_kside
+/home/KNU/tt02_ws_song5/src/tt02_mission_test/tt02_mission_test/park_run_node.py.bak_1202_enc
+/home/KNU/tt02_ws_song5/src/tt02_mission_test/tt02_mission_test/park_run_node.py.bak_1203_laneyaw
+/home/KNU/tt02_ws_song5/src/tt02_mission_test/tt02_mission_test/park_run_node.py.bak_1203_odom
+/home/KNU/tt02_ws_song5/src/tt02_perception/tt02_perception/lane_node.py.bak_1203_compressed
+/home/KNU/tt02_ws_song5/src/tt02_perception/tt02_perception/scene_node.py.bak_1203_compressed
+
+== grep obs_k_tau|corner_nominal_gain|lat_offset in src yaml ==
+/home/KNU/tt02_ws_song5/src/tt02_lane_follow/config/lane_test.yaml:42:    corner_nominal_gain: 0.5   # 12-10 도균: 코너 미리 꺾기 세기 (1.0 = 패치 원래, 0 = 끔)
+/home/KNU/tt02_ws_song5/src/tt02_lane_follow/config/lane_test.yaml:43:    obs_k_tau: 1000000.0       # 12-10 도균: observed_k 끔 (되돌리기: 이 줄 삭제 = 0.10)
+/home/KNU/tt02_ws_song5/src/tt02_lane_follow/config/lane_test.yaml:63:    lat_offset: -0.04          # 12-08 도균: -0.08 -> -0.04 (되돌리기 -0.08). 그 전 12-08 속도 계획 1단계 (0 -> -0.08). 12-07 도균 "오른쪽으로 붙는 거 없게": -0.08 -> 0 (코너 안쪽(오른쪽) 옮김은 이제 최대 0.125, 전에는 0.12-0.08=0.04 + 0.08 = 합 0.12). 되돌리기 -0.08. 옛 설명: 12-03 도균: 안쪽(오른쪽) 8 cm (5 cm 에서 코너 바깥으로 바퀴 하나 넘음). 직선 여유: 0.26-0.105-0.01-0.08 = 6.5 cm [계산]. + 왼쪽 / - 오른쪽
+/home/KNU/tt02_ws_song5/src/tt02_lane_follow/config/lane_test.yaml:65:    lat_straight_only: true    # 12-08 도균 "직선구간만": lat_offset 을 직선에서만. 앞 1.2 m 평균 |곡률| lat_k_lo 이하 = 전부, lat_k_hi 이상 = 0 (사이 직선 보간). 되돌리기 false
+/home/KNU/tt02_ws_song5/src/tt02_mission_test/config/park.yaml:95:    park_lat_offset: 0.066

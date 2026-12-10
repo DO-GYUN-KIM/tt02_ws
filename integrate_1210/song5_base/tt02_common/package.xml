@@ -1,0 +1,11 @@
+<?xml version="1.0"?>
+<package format="3">
+  <name>tt02_common</name>
+  <version>0.0.1</version>
+  <description>TT-02 공통: 차 모델(vehicle.yaml), 엔코더 환산, 좌표 변환. ROS 없이도 import 됨</description>
+  <maintainer email="noreply@example.com">6조</maintainer>
+  <license>MIT</license>
+  <exec_depend>python3-numpy</exec_depend>
+  <test_depend>python3-pytest</test_depend>
+  <export><build_type>ament_python</build_type></export>
+</package>

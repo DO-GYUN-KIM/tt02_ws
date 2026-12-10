@@ -1,0 +1,101 @@
+# 주차 시험 (전진 한 번 꺾기, 카메라 흰 가로선 + LiDAR 옆 칸, 폐루프). 12-01. parking_1201/park.yaml 바탕.
+# 표시: [측정] [도면] [CAD] [bag] [시뮬] [가정] [미확인]
+park:
+  ros__parameters:
+    enable: false            # launch run:=true 일 때만 true. false면 꺾는 중 속도 0
+    start_active: true       # 미션 관리자 없음: 켜자마자 칸 찾기
+    entry_require: lidar     # 도균 12-04: LiDAR 칸만으로 TURN 가능, 카메라 칸이 있으면 검산(cam_lidar_check) 통과해야 TURN. 예전(12-01): both
+    # 지도
+    slot_w: 0.50             # [측정 12-01 도균 줄자 50 cm, 도면과 같음] 칸 안쪽 가로 (차로 방향)
+    slot_d: 0.60             # [측정 12-01 도균 줄자 60 cm, 도면과 같음] 칸 안쪽 세로. 칸 실제 '깊이' 위치는 [미확인]
+    line_to_slot_x0: 0.996   # [도면] 흰 가로선 가운데 -> 칸 왼쪽 선 안쪽
+    lane_to_slot_y1: 0.2725  # [도면] 차로 가운데 -> 칸 입구 선 안쪽
+    neigh_pitch: 1.04        # [도면] 옆 칸 두 장애물 가운데 사이
+    neigh_pitch_tol: 0.15
+    obst_half: 0.10          # 상자 20 x 30 cm [측정 12-01]. 도균 12-01: 가로(30 cm)가 차로 방향 -> 깊이 20 cm -> 반 0.10
+    lidar_search_right: [0.10, 1.30]
+    # 차 모델(휠베이스, 조향 한계·반경, LiDAR 장착값, 엔코더 환산)은 12-04부터 tt02_bringup/config/vehicle.yaml 한 곳
+    # 계획·제어
+    r_plan: 0.90             # [시뮬] 꺾기 시작 반경
+    v_turn: 0.20             # [가정] 꺾는 동안 속도 (첫 시험 0.3)  # 12-09 도균: 0.30->0.20
+    v_search_park: 0.4       # 12-08 도균 A: 주차 모드 켜진 뒤 칸 찾는 동안 차선 속도 상한 [m/s] (17:55 run 0.8 로 다음 칸까지 감 [bag]). 0 = 끔
+    decel: 0.13               # [가정]  # 12-09 도균: 0.6->0.13, 감속 시작 = 칸 중심이 차체 앞 0.174 m (0.02 + 0.2^2/(2*0.13))
+    stop_dist: 0.02          # [가정] 정지 거리 시험으로 교체
+    closed_loop: true        # 도균 결정 12-01
+    freeze_dist: 0.12
+    cam_lidar_gate: 0.15
+    ema: 0.5
+    # 센서
+    scan_max_range: 2.5
+    cluster_gap: 0.06
+    cluster_min_pts: 3
+    cluster_max_size: 0.5
+    white_line_min: 0.30     # [가정] 이 범위 밖 가로선 거리는 버림
+    white_line_max: 1.40
+    odom_timeout_s: 0.3      # 위치 = lidar_odom /odom 하나 (12-04). 끊기면 꺾는 중 속도 0
+    lane_timeout_s: 0.3
+    ctrl_hz: 20.0
+    # --- 12-04 칸 추정 고침 (결과_주차_1203저녁.md 9·10절). 되돌리기: slot_estimator: v1 (아래 값은 모두 무시됨) ---
+    slot_estimator: v2
+    line_w: 0.02             # [도면] 칸·가로선 선폭 (map.pdf 6.606~6.626)
+    cam_corridor: true       # 가로선 후보는 차로 안만 (12-03: 트랙 밖 왼쪽 흰 줄을 가로선으로 씀 [측정 9.2])
+    cam_continuous: true     # 첫 검출 한 번 대신 계속 다시 재서 중앙값 [측정 9.2: 다가간 뒤 검출 ±3 cm]
+    cam_min_obs: 3           # [가정] 가로선 관측 3개 이상이어야 카메라 칸 (1장짜리 오검출 막기)
+    stop_line_max_extent: 0.25   # [가정] 상자 위·아래 끝 바닥 거리 차 상한. 실제 가로선 0.08~0.09, 왼쪽 줄 0.16 [측정 12-03 CPU 재검출]
+    cam_depth_from_entry: true   # 칸 깊이 = 칸 입구선 (psi0 연장은 +21~23 cm 얕음 [측정 9.3])
+    entry_min_obs: 3         # [가정]
+    entry_keep: 300          # [가정] 입구선 관측 최근 300개 (15 Hz 면 20 s)
+    entry_fit_len: 0.5       # [가정] 관측 점이 차로방향 0.5 m 넘게 퍼지면 점들로 직선 맞춤. 한 장 방향은 ±3° 흔들림 [측정 12-03 run1·2]
+    entry_gate: 0.05         # [측정 12-03 run1 출발 직후 입구선 관측 흩어짐 1~2 cm 의 약 3배] 잡은 입구선과 다른 선(지나가며 보이는 선)은 버림
+    entry_gate_deg: 8.0      # [측정 12-03: 직진 중 차선 방향 ±4° 의 2배]
+    entry_lane_tol: 0.10     # [측정 12-03: 차로 가운데↔입구선 실측 0.23~0.24 m vs 도면 0.2725 (4 cm) + e0 흔들림] 이 밖의 선은 입구선 아님
+    entry_prior_deg: 15.0    # [측정 12-03: psi0 치우침 +5~+12°] 차선 추종 차로 방향과 이 각 안인 선만 입구선 후보
+    lidar_depth_from_entry: true # LiDAR 칸 깊이도 입구선 (상자 앞면+obst_half 는 약 10 cm 얕음 [측정 8.4], 상자가 칸 가운데에 있지 않음)
+    lidar_confirm: true      # [B, 도균 확인 필요] 쌍이 연속 N scan 같은 자리(obst_half 안)여야 인정
+    lidar_confirm_n: 1       # 12-08 도균 "두 번째 상자 보고 꺾기까지 텀 짧게": 3 -> 1 (되돌리기 3). 18:00 run: 뒤 상자 첫 scan 14.98 s -> TURN 15.23 s (0.25 s, 10 cm) [bag]. 오인 쌍은 cam_lidar_check(카메라 칸과 0.25 m 안)로 거름
+    lidar_near_exclude: true # [B, 도균 확인 필요] LiDAR 가까운 물체 제외
+    lidar_near_r: 0.30       # [가정] 12-03 run3·4 오인 물체 0.18~0.25 m [측정]. 옆 칸 상자는 TURN 전 0.5 m 넘게 떨어짐 [측정 12-03]
+    require_ahead: true      # [A, 도균 확인 필요] 칸이 차체 가운데보다 stop_dist 이상 앞이어야 TURN (아니면 그 LiDAR 칸 버리고 계속 찾기)
+    cam_lidar_check: true    # 카메라·LiDAR 칸 차로방향 차이 <= 문턱일 때만 TURN
+    sigma_cam: 0.03          # [측정 12-03 run1·2 재생: 차로방향 오차 +2.0/+3.5 cm, 표본 2 -> 다음 시험으로 갱신]
+    sigma_lidar: 0.12        # [측정 12-03 run1·2: LiDAR 칸 차로방향 -9.8/-13.8 cm 의 RMS. 상자 놓인 위치 오차]
+    gate_k: 2.0              # [가정] 문턱 = 2 * hypot(0.03, 0.12) = 0.25 m (정규분포 약 95 %)
+    cam_latency_s: 0.08      # [측정 12-03 latency_1203] 촬영->수신 52.6 ms + lane proc 21.5 ms. 카메라 관측을 이만큼 전 자세에 붙임
+
+# 주차 모드에서 lane_points에 덮는 값 (흰 가로선 내기)
+lane_points:
+  ros__parameters:
+    white_line_pub: true
+    white_line_class: 2      # lane_seg_v4: 0 lane_yellow / 1 lane_white_dashed / 2 stop_line
+    white_line_conf: 0.4     # [가정]
+    entry_line_pub: false    # 12-04: 입구선은 entry_line 노드가 따로 냄 (여기서 계산하면 차선 21.8 Hz [측정])
+    # 12-08 주차 모드 (도균 결정): 주차 표지판(YOLO) 또는 area 폭 > 0.6 m 이면 그 뒤로 area 대신 선 모델 왼쪽 노란 선 기준.
+    #   area 는 주차 칸을 주행 영역으로 잡음 (12-07 녹화 2개: 폭 0.48 -> 0.9~1.04 m, 방향 +22~36°).
+    #   되돌리기: park_switch: false (예전 = 끝까지 area)
+    park_switch: true
+    park_trigger: sign_or_width
+    park_sign_conf: 0.5      # 12-07 녹화 2개: 칸 3.7 m 앞부터 1.2 m 앞까지 점수 0.83~0.96, 모든 장면 검출
+    park_sign_n: 3           # 연속 3번 (box_det 15 Hz -> 0.2 s)
+    park_width_min: 0.60     # 표지판을 놓쳤을 때 대신. 직선 0.45~0.52 m, 칸 시작 0.57~1.04 m. 코너도 0.6 을 넘으므로 주차 시험(칸 2~3 m 앞 출발)에서만 씀
+    park_width_n: 3
+    # 12-08 도균 "8 m 뒤에서 보인다고 켜지면 어떡함": 표지판 실제 거리 <= park_sign_d_on 일 때만 셈.
+    #   park_sign_h = 표지판 판 아래 끝 높이 (box_det 는 바닥이라 보고 투영해 3~4배 멀게 냄). 12-08 녹화 174016/174100 에서
+    #   차가 움직여도 표지판 위치가 한 점에 모이는 높이 0.155 / 0.170 m -> 0.16.
+    #   d_on 1.0: 같은 녹화에서 켜진 뒤 가로선 = 칸 앞 가로선만 (1.2 부터 횡단보도 끝 줄이 섞임). 켜질 때 가로선 1.5~1.9 m 앞.
+    #   되돌리기: park_sign_d_on: 0.0 (거리 안 봄)
+    park_sign_h: 0.16
+    park_sign_d_on: 1.0
+    park_cands_after_mode: true   # 가로선 후보는 주차 모드 켜진 뒤에만 (횡단보도 줄 안 씀). 되돌리기 false
+
+# 12-08 주차 모드일 때 옆으로 붙기 (도균: 왼쪽 노란 선에서 8 cm 띄워 붙어 가기)
+#   차로 안쪽 폭 0.50 [도면], 차 폭 0.2086 [CAD] -> 차 가운데 = 차로 가운데 + (0.25 - 0.08 - 0.1043) = +0.066 (+ 왼쪽)
+#   주차 기하 계산 (parking_1204 식, 전진 한 번 꺾기): 칸 다 들어갈 확률 83 -> 90 %, 대신 차로 선 넘을 확률 0 -> 1.3 % (오차 2배면 1.5 -> 13.5 %)
+lane_follow:
+  ros__parameters:
+    park_lat_offset: 0.066
+
+# 칸 입구선 노드 (mission:=park 일 때 launch 가 켬)
+entry_line:
+  ros__parameters:
+    max_hz: 15.0             # [가정] 입구선 관측 주기 상한
+    wait_park_mode: true     # 12-08 도균: 주차 모드(표지판/area 폭) 전에는 쉼. 되돌리기 false (빌드 필요 없음)
