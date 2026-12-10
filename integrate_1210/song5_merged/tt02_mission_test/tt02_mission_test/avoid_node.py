@@ -81,6 +81,10 @@ class AvoidNode(MissionNode):
         P('plan_hz', 10.0); P('ctrl_hz', 20.0)
         P('max_avoid_len', 7.0)
         P('floor_release', False)          # 12-10 도균: 바닥 A/B 글자 지나고 floor_after_m(mission.yaml) 가면 회피 끝 (OR 기존 조건). false = 예전
+        P('sign_release', False)           # 12-11 도균: 갈림 표지판(fork_a/b)과 바닥 글자(road_a/b)가 한 장면에 같이 보인 뒤, 표지판이 sign_gone_s 넘게
+                                           # 안 보이고 차가 고른 차선(goal_d) sign_release_d 안이면 회피 끝 (OR 기존 조건). 갈림길 확정 때만. false = 예전
+        P('sign_gone_s', 0.3)              # 표지판이 이만큼 안 보이면 '사라짐'
+        P('sign_release_d', 0.10)          # 고른 차선 가운데에서 이 안 [m]. 12-10 저녁 9판: 표지판만 보면 B 에서 d -0.06~-0.24(섬 앞 0.5~0.9 m)로 너무 이름
         P('end_margin', 0.3)
         P('done_d', 0.08)
         P('fallback', 'proceed')           # proceed = 길 없으면 벌점 경로로 진행 (11-30 평가 기준) / stop
@@ -123,6 +127,7 @@ class AvoidNode(MissionNode):
         self.last_goal_d = float(self.g('goal_d')); self.goal_floor = 0.0
         self.last_road_yaw = None; self.last_finish_t = -1e9; self.last_finish_d = float(self.g('entry_lane_d'))
         self.isl_obs = []; self.isl_pole = False                  # 회피 좌표계 기준 섬 중심 s 추정치 모음
+        self.sr_both = False; self.sr_sign_t = -1e9               # 12-11 sign_release: 표지판+글자 같이 봄 / 표지판 마지막 본 시각
         self.pole_mode = str(g('island_pole_mode'))
         self.pole_cfg = dict(PP.DEFAULT_CFG); self.pole_cfg.update({k: g('island_pole_' + k) for k in
                              ('tol_deg', 'cam_off_deg', 'max_w', 'box_excl_deg', 'dist_lo', 'dist_hi', 'pick', 'n_conf', 'gate')})
@@ -231,10 +236,27 @@ class AvoidNode(MissionNode):
         self.det_t = self.now()
         if self.mode == 0:
             self.trig.on_yolo(self.det_t, D)    # 받은 시각 기준 (연속·신선도 판단용; 위치는 영상 시각 기준으로 이미 계산됨)
-        elif self.g('island_virtual') and len(D):
+        else:
+            self._sign_seen(D)
+        if self.mode == 1 and self.g('island_virtual') and len(D):
             if self.pole_mode == 'yolo_lidar':
                 self._update_pole_yolo(D)
             self._update_island_from_det(D)
+
+    def _sign_seen(self, D):
+        """12-11 sign_release: 회피 중 갈림 표지판·바닥 글자 검출 기록 (섬 위치 추정과 같은 문턱)"""
+        sign = floor = False
+        for row in D:
+            cl = int(round(row[0])); cf = float(row[1])
+            if cl in (3, 4) and cf >= 0.35 and float(row[7] - row[5]) >= 14.0:
+                sign = True
+            elif cl in (9, 10) and cf >= 0.45:
+                floor = True
+        if sign:
+            self.sr_sign_t = self.det_t
+            if floor and not self.sr_both:
+                self.sr_both = True
+                self.get_logger().info(f'갈림 표지판+바닥 글자 같이 봄: s {self.pose[0]:.2f} d {self.pose[1]:+.2f}')
 
     def _update_island_from_det(self, D):
         """회피 중 카메라 fork_a/b 표지판·road_a/b 바닥 글자 위치로 노란 육각형 섬의 s 위치를 추정해 가상 장애물로 등록."""
@@ -354,7 +376,7 @@ class AvoidNode(MissionNode):
         yb = yb or (float('nan'),) * 3
         # 회피 시작: 차로 기준 좌표를 지금 잡음 (12-08: 차선 = lane_d_now, 처음엔 entry_lane_d)
         self.reanchor([0.0, self.lane_d_now - e0 * math.cos(psi0), th0])   # 회피 좌표계 새로 시작
-        self.pl.reset(); self.path = None; self.isl_obs = []; self.isl_pole = False; self.pole_trk.reset(); self.n_soft = self.n_keep = self.n_fix = self.n_psi_rej = 0
+        self.pl.reset(); self.path = None; self.isl_obs = []; self.isl_pole = False; self.pole_trk.reset(); self.sr_both = False; self.sr_sign_t = -1e9; self.n_soft = self.n_keep = self.n_fix = self.n_psi_rej = 0
         self.shift = shift
         self.last_goal_d = self.goal_d()
         self.goal_floor = float(self.g('fork_shift_len')) if shift else 0.0
@@ -517,6 +539,11 @@ class AvoidNode(MissionNode):
         if (self.g('floor_release') and self.mis_floor and self.g('mission_gate')
                 and self.now() - self.mis_t <= self.g('mission_timeout_s')):
             self.finish('바닥 글자 지남')       # 12-10: 상태머신(sm_core floor_passed)과 같은 판단. 갈림길 정답 여부는 안 봄
+            return
+        gd = self.goal_d()
+        if (self.g('sign_release') and self.sr_both and abs(gd) > 0.1
+                and self.now() - self.sr_sign_t > self.g('sign_gone_s') and abs(d - gd) < self.g('sign_release_d')):
+            self.finish('갈림 표지판 사라짐 + 고른 차선 도착')
             return
         if s > self.goal - self.g('end_margin') and abs(d - self.goal_d()) < self.g('done_d'):
             self.finish('복귀 완료')
