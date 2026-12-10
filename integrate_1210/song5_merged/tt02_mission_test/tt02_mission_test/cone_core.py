@@ -224,12 +224,12 @@ class ConeStage:
 
     def __init__(self, f, entry_x=1.2, entry_y=0.6, exit_hold_s=0.6, v_wait=0.30, v_rejoin=0.20,
                  rejoin_stable_s=0.5, rejoin_dsteer=0.08, rejoin_steer_max=0.25, rejoin_max_m=0.5, wait_max_m=1.5,
-                 cone_max_m=6.0, yolo_exit=False, yolo_exit_n=3, yolo_exit_s=0.5, yolo_seen_n=4):
+                 cone_max_m=6.0, yolo_exit=False, yolo_exit_n=3, yolo_exit_s=0.5, yolo_seen_n=4, yolo_front_x=1.0):
         self.f = f
         self.c = dict(entry_x=entry_x, entry_y=entry_y, exit_hold_s=exit_hold_s, v_wait=v_wait, v_rejoin=v_rejoin,
                       rejoin_stable_s=rejoin_stable_s, rejoin_dsteer=rejoin_dsteer, rejoin_steer_max=rejoin_steer_max,
                       rejoin_max_m=rejoin_max_m, wait_max_m=wait_max_m, cone_max_m=cone_max_m,
-                      yolo_exit=yolo_exit, yolo_exit_n=yolo_exit_n, yolo_exit_s=yolo_exit_s, yolo_seen_n=yolo_seen_n)
+                      yolo_exit=yolo_exit, yolo_exit_n=yolo_exit_n, yolo_exit_s=yolo_exit_s, yolo_seen_n=yolo_seen_n, yolo_front_x=yolo_front_x)
         self.reset()
 
     def reset(self):
@@ -237,13 +237,15 @@ class ConeStage:
         self.y_max = 0; self.y_low = None; self.y_n = None
         self.f.reset()
 
-    def set_yolo(self, t, n):
-        """YOLO 한 프레임의 콘 개수 (도균 12-10: 콘 주행 중 4개 이상 본 뒤 3개 이하가 0.5 s 이어지면 차선 복귀)"""
+    def set_yolo(self, t, n, n_front=0):
+        """YOLO 한 프레임의 콘 개수 n, 그중 바닥 투영 앞 거리 <= yolo_front_x 인 개수 n_front.
+        도균 12-10: 콘 주행 중 4개 이상 본 뒤 3개 이하가 0.5 s 이어지면 차선 복귀.
+        12-10 녹화 14개 재생: 앞 1.0 m 안 콘 0개를 더해야 마지막 콘 쌍 전 조기 발동이 없음 (yolo_front_x 0 = 안 씀)"""
         self.y_n = n
         if self.state != 'cone':
             return
         self.y_max = max(self.y_max, n)
-        if self.y_max >= self.c['yolo_seen_n'] and n <= self.c['yolo_exit_n']:
+        if self.y_max >= self.c['yolo_seen_n'] and n <= self.c['yolo_exit_n'] and (self.c['yolo_front_x'] <= 0 or n_front == 0):
             self.y_low = self.y_low if self.y_low is not None else t
         else:
             self.y_low = None

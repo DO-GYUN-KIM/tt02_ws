@@ -25,8 +25,9 @@ def make():
     return c
 
 
-def test_config_is_v2_lidar():
-    assert Y['slot_estimator'] == 'v2' and Y['entry_require'] == 'lidar'
+def test_config_is_v2_camera():
+    # 12-10 도균 "실차로 바로": entry_require lidar -> camera (투명 상자가 LiDAR에 늦게 보임)
+    assert Y['slot_estimator'] == 'v2' and Y['entry_require'] == 'camera'
 
 
 def test_object_beside_car_does_not_stop():
@@ -41,7 +42,9 @@ def test_object_beside_car_does_not_stop():
 
 
 def test_pair_ahead_turns():
+    # LiDAR 경로 시험: entry_require lidar 일 때 (12-10 부터 yaml 은 camera -> 여기서만 lidar 로)
     c = make()
+    c.c['entry_require'] = 'lidar'
     state = None
     for i in range(200):
         car = (i * 0.01, 0.0, 0.0)

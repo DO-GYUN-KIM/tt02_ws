@@ -124,6 +124,7 @@ cone:
     yolo_exit_n: 3
     yolo_exit_s: 0.5
     yolo_seen_n: 4
+    yolo_front_x: 1.0        # + 바닥 투영 앞 이 거리 안 YOLO 콘 0개일 때만 (12-10 녹화 14개 조기 발동 0, 0 = 안 씀)
     yolo_cone_cls: 12
     yolo_cone_conf: 0.4
 

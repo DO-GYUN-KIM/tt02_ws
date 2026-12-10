@@ -4,7 +4,7 @@ park:
   ros__parameters:
     enable: false            # launch run:=true 일 때만 true. false면 꺾는 중 속도 0
     start_active: true       # 미션 관리자 없음: 켜자마자 칸 찾기
-    entry_require: lidar     # 도균 12-04: LiDAR 칸만으로 TURN 가능, 카메라 칸이 있으면 검산(cam_lidar_check) 통과해야 TURN. 예전(12-01): both
+    entry_require: camera    # 12-10 도균 "실차로 바로": 세 번째 칸 투명 상자가 LiDAR에 1 m 안에서만 보여 꺾기가 0.16~0.26 m 늦음. 카메라 칸으로 꺾고, LiDAR 칸이 있으면 0.25 m 검산은 그대로. 되돌리기 lidar
     # 지도
     slot_w: 0.50             # [측정 12-01 도균 줄자 50 cm, 도면과 같음] 칸 안쪽 가로 (차로 방향)
     slot_d: 0.60             # [측정 12-01 도균 줄자 60 cm, 도면과 같음] 칸 안쪽 세로. 칸 실제 '깊이' 위치는 [미확인]
