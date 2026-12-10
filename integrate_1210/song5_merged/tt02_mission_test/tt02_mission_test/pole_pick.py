@@ -12,6 +12,10 @@ ROS 없이 시험할 수 있게 계산만 둔다 (avoid_node 가 부름).
 """
 import math
 import numpy as np
+try:                       # 12-11: 맨 위에서 미리 불러옴. 함수 안에서 처음 부르면 회피 중 첫 표지판 때 import 로 노드가 멈춘 것으로 추정 (12-10 저녁 녹화 7판 0.5~1 s)
+    import cv2
+except Exception:
+    cv2 = None
 
 DEFAULT_CFG = dict(tol_deg=4.0, cam_off_deg=-2.2, max_w=0.08, min_pts=2, box_excl_deg=3.0,
                    dist_lo=0.5, dist_hi=1.6, dist_pad=0.3, pick='near', n_conf=3, gate=0.10, keep=15,
@@ -49,9 +53,8 @@ def bearing_deg(u, v, K, D=None):
     """영상 점 -> 카메라 광축 기준 왼쪽 + 방위 [deg]."""
     K = np.asarray(K, float).reshape(3, 3)
     x = None
-    if D is not None and len(D):
+    if cv2 is not None and D is not None and len(D):
         try:
-            import cv2
             p = cv2.undistortPoints(np.array([[[u, v]]], np.float32), K, np.asarray(D, float)).reshape(2)
             x = float(p[0])
         except Exception:
