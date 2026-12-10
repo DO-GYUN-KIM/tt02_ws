@@ -1,0 +1,100 @@
+{
+ "bag": "race_run_1210_142001_cone1_start8",
+ "dur": 24.11,
+ "segments": [
+  {
+   "bag": "race_run_1210_142001_cone1_start8",
+   "seg": "콘(8)",
+   "t0": 7.37,
+   "t1": 24.11,
+   "dur": 16.74,
+   "notes": [],
+   "v_mean": 0.362,
+   "v_min": 0.0,
+   "v_max": 0.624,
+   "vtgt_mean": 0.408,
+   "v_entry": 0.0,
+   "v_first3s": 0.311,
+   "slow_ratio": null,
+   "stops": [
+    {
+     "t0": 7.38,
+     "t1": 8.18,
+     "pos": {
+      "odom": [
+       -0.0,
+       0.0
+      ],
+      "map_if_startline": [
+       1.01,
+       5.58
+      ]
+     }
+    }
+   ],
+   "lane_hz": 20.5,
+   "lane_hz_p5": 13.6,
+   "lane_gap_max_s": 0.13,
+   "drive_hz": 12.6,
+   "drive_hz_p5": 5.1,
+   "lane_lost": [
+    [
+     17.68,
+     18.19
+    ],
+    [
+     23.59,
+     24.1
+    ]
+   ],
+   "steer_sat": [
+    [
+     "R",
+     11.84,
+     13.15
+    ]
+   ],
+   "steer_absmax": 0.328,
+   "yolo": {
+    "cone": [
+     1464,
+     0.98
+    ]
+   },
+   "changes": [
+    [
+     12.18,
+     "mode 0->2"
+    ],
+    [
+     12.85,
+     "cone단계 0->1"
+    ]
+   ],
+   "events": [
+    [
+     12.18,
+     "1796880014.90 콘(8): cone 확인"
+    ]
+   ],
+   "light_front": {
+    "0": 212
+   },
+   "odom_start": [
+    -0.0,
+    0.0
+   ],
+   "odom_end": [
+    3.04,
+    -3.19
+   ],
+   "map_end_if_startline": [
+    4.05,
+    2.39
+   ],
+   "heading_end_deg": -76.6,
+   "end": "움직이는 중 녹화 끝 (끝 속도 0.24 m/s, 사람이 끔으로 보임)",
+   "img": "img/142001_cone1_start8_00_m8_cone.jpg"
+  }
+ ]
+}

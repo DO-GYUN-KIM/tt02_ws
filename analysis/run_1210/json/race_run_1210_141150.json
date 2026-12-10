@@ -1,0 +1,116 @@
+{
+ "bag": "race_run_1210_141150",
+ "dur": 35.07,
+ "segments": [
+  {
+   "bag": "race_run_1210_141150",
+   "seg": "대기",
+   "t0": 6.86,
+   "t1": 35.07,
+   "dur": 28.21,
+   "notes": [],
+   "v_mean": 0.0,
+   "v_min": 0.0,
+   "v_max": 0.058,
+   "vtgt_mean": 0.0,
+   "v_entry": null,
+   "v_first3s": 0.0,
+   "slow_ratio": null,
+   "stops": [
+    {
+     "t0": 8.07,
+     "t1": 28.85,
+     "pos": {
+      "odom": [
+       0.0,
+       -0.0
+      ],
+      "map_if_startline": [
+       1.01,
+       5.58
+      ]
+     }
+    },
+    {
+     "t0": 28.94,
+     "t1": 35.01,
+     "pos": {
+      "odom": [
+       0.0,
+       -0.04
+      ],
+      "map_if_startline": [
+       1.01,
+       5.54
+      ]
+     }
+    }
+   ],
+   "lane_hz": 23.4,
+   "lane_hz_p5": 14.9,
+   "lane_gap_max_s": 0.15,
+   "drive_hz": 23.3,
+   "drive_hz_p5": 12.3,
+   "lane_lost": [
+    [
+     10.19,
+     10.71
+    ],
+    [
+     20.71,
+     21.57
+    ],
+    [
+     21.8,
+     30.87
+    ],
+    [
+     31.0,
+     32.17
+    ]
+   ],
+   "steer_sat": [
+    [
+     "R",
+     21.76,
+     30.88
+    ]
+   ],
+   "steer_absmax": 0.328,
+   "yolo": {
+    "cone": [
+     3,
+     0.47
+    ],
+    "fork_a": [
+     2,
+     0.39
+    ],
+    "fork_b": [
+     4,
+     0.89
+    ]
+   },
+   "changes": [],
+   "events": [],
+   "light_front": {
+    "0": 348
+   },
+   "odom_start": [
+    0.0,
+    -0.0
+   ],
+   "odom_end": [
+    -0.06,
+    -0.06
+   ],
+   "map_end_if_startline": [
+    0.95,
+    5.52
+   ],
+   "heading_end_deg": 6.3,
+   "end": "차 정지 상태로 녹화 끝",
+   "img": "img/141150_00_wait.jpg"
+  }
+ ]
+}

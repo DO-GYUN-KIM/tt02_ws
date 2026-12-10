@@ -1,0 +1,71 @@
+{
+ "bag": "race_run_1210_140546",
+ "dur": 56.89,
+ "segments": [
+  {
+   "bag": "race_run_1210_140546",
+   "seg": "대기",
+   "t0": 4.33,
+   "t1": 56.89,
+   "dur": 52.55,
+   "notes": [],
+   "v_mean": 0.0,
+   "v_min": 0.0,
+   "v_max": 0.0,
+   "vtgt_mean": 0.0,
+   "v_entry": null,
+   "v_first3s": null,
+   "slow_ratio": null,
+   "stops": [
+    {
+     "t0": 12.26,
+     "t1": 56.84,
+     "pos": {
+      "odom": [
+       0.0,
+       -0.0
+      ],
+      "map_if_startline": [
+       1.01,
+       5.58
+      ]
+     }
+    }
+   ],
+   "lane_hz": 20.9,
+   "lane_hz_p5": 14.6,
+   "lane_gap_max_s": 0.12,
+   "drive_hz": 20.9,
+   "drive_hz_p5": 12.8,
+   "lane_lost": [],
+   "steer_sat": [],
+   "steer_absmax": 0.077,
+   "yolo": {
+    "slow_down": [
+     597,
+     0.92
+    ]
+   },
+   "changes": [],
+   "events": [],
+   "light_front": {
+    "0": 596
+   },
+   "odom_start": [
+    0.0,
+    0.0
+   ],
+   "odom_end": [
+    -0.0,
+    -0.0
+   ],
+   "map_end_if_startline": [
+    1.01,
+    5.58
+   ],
+   "heading_end_deg": 0.0,
+   "end": "차 정지 상태로 녹화 끝",
+   "img": "img/140546_00_wait.jpg"
+  }
+ ]
+}

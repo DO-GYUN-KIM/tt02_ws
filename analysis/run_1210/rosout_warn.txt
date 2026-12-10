@@ -1,0 +1,43 @@
+== race_run_1210_140546
+== race_run_1210_141150
+  1x t8.1 [lane_follow] /encoder/hz 가 안 들어옴: 엔코더 노드(song# encoder_node)를 켜야 함. 속도 #으로 둠
+== race_run_1210_141454_corner1
+  1x t4.4 [mission_sm] 센서 끊김 (카메라 끊김, LiDAR 끊김) -> 정지
+== race_run_1210_141601_corner1
+  7x t42.9 [avoid] 회피 안전 여유 미달 폴백: obs #cm edge #cm isl #cm
+  1x t3.1 [mission_sm] 센서 끊김 (카메라 끊김, LiDAR 정상) -> 정지
+  1x t42.7 [avoid] 회피 방향: 벽 방향으로 시작, 카메라 값 부족 (#개) (벽 #°(#) 카메라 -(#))
+== race_run_1210_141727_corner1
+  7x t43.3 [avoid] 회피 안전 여유 미달 폴백: obs #cm edge #cm isl #cm
+  1x t4.9 [mission_sm] 센서 끊김 (카메라 끊김, LiDAR 정상) -> 정지
+  1x t38.7 [avoid] 회피 방향: 벽 방향으로 시작, 벽·카메라 #° 차이 (벽 #°(#) 카메라 #°(#))
+== race_run_1210_142001_cone1_start8
+  1x t7.3 [mission_sm] 센서 끊김 (카메라 끊김, LiDAR 정상) -> 정지
+== race_run_1210_142119_cone1_start8
+  1x t4.1 [mission_sm] 센서 끊김 (카메라 끊김, LiDAR 끊김) -> 정지
+== race_run_1210_142234_slow9_start9
+  1x t6.8 [mission_sm] 센서 끊김 (카메라 끊김, LiDAR 끊김) -> 정지
+== race_run_1210_142503_corner1
+  11x t42.9 [avoid] 회피 안전 여유 미달 폴백: obs #cm edge #cm isl #cm
+  1x t4.7 [mission_sm] 센서 끊김 (카메라 끊김, LiDAR 정상) -> 정지
+  1x t38.5 [avoid] 회피 방향: 벽 방향으로 시작, 벽·카메라 #° 차이 (벽 #°(#) 카메라 #°(#))
+== race_run_1210_142711_corner1
+  1x t2.7 [mission_sm] 센서 끊김 (카메라 끊김, LiDAR 정상) -> 정지
+== race_run_1210_143416_slow9_start9
+  1x t3.9 [mission_sm] 센서 끊김 (카메라 끊김, LiDAR 정상) -> 정지
+== race_run_1210_143609_corner1
+  21x t43.5 [avoid] 회피 안전 여유 미달 폴백: obs #cm edge #cm isl #cm
+  1x t3.6 [mission_sm] 센서 끊김 (카메라 끊김, LiDAR 정상) -> 정지
+  1x t39.0 [avoid] 회피 방향: 벽 방향으로 시작, 벽·카메라 #° 차이 (벽 #°(#) 카메라 #°(#))
+== race_run_1210_143953_corner1
+  21x t42.2 [avoid] 회피 안전 여유 미달 폴백: obs #cm edge #cm isl #cm
+  1x t3.3 [mission_sm] 센서 끊김 (카메라 끊김, LiDAR 정상) -> 정지
+  1x t7.3 [lane_follow] /encoder/hz 가 안 들어옴: 엔코더 노드(song# encoder_node)를 켜야 함. 속도 #으로 둠
+  1x t37.7 [avoid] 회피 방향: 벽 방향으로 시작, 벽·카메라 #° 차이 (벽 #°(#) 카메라 #°(#))
+== race_run_1210_144302_slow9_start9
+  1x t3.6 [mission_sm] 센서 끊김 (카메라 끊김, LiDAR 끊김) -> 정지
+== race_run_1210_144435_slow9_start9
+  1x t6.9 [mission_sm] 센서 끊김 (카메라 끊김, LiDAR 정상) -> 정지
+== race_run_1210_144602_slow9_start9
+  1x t6.6 [lane_follow] /encoder/hz 가 안 들어옴: 엔코더 노드(song# encoder_node)를 켜야 함. 속도 #으로 둠
+  1x t6.9 [mission_sm] 센서 끊김 (카메라 끊김, LiDAR 정상) -> 정지
