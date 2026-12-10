@@ -40,6 +40,7 @@ class ConeCfg:
     bubble: float = 0.17         # 차 반폭 약 0.10 + 여유 TODO CAD 폭 확인
     min_conf_pts: int = 2
     max_range: float = 2.0
+    mem_centroid: bool = False   # True = 스캔마다 콘 덩어리 가운데 1점 + 점 수만 기억 (계산 약 1/10)
 
 
 class ConeFollower:
@@ -68,9 +69,19 @@ class ConeFollower:
         d = np.hypot(P[:, 0] - p.lidar_x, P[:, 1])
         P = P[(d > 0.05) & (d < p.max_range)]
         keep = self._cone_points(P)
-        Q = self._to_odom(P[keep]) if keep.any() else np.zeros((0, 2))
-        self.mem.append((t, Q[:, 0], Q[:, 1]))
+        C = P[keep]
+        W = np.ones(len(C))
+        if p.mem_centroid and keep.any():
+            C, W = self._centroids(P, keep)
+        Q = self._to_odom(C) if len(C) else np.zeros((0, 2))
+        self.mem.append((t, Q[:, 0], Q[:, 1], W))
         self.mem = [m for m in self.mem if t - m[0] <= p.mem_s]
+
+    def _centroids(self, P, keep):
+        """콘으로 남은 점(keep)을 덩어리별 (평균 1점, 점 수)로"""
+        cut = np.flatnonzero(np.hypot(*np.diff(P, axis=0).T) > self.p.clus_gap) + 1
+        G = [i for i in np.split(np.arange(len(P)), cut) if keep[i[0]]]
+        return np.array([P[i].mean(0) for i in G]), np.array([len(i) for i in G], float)
 
     def _cone_points(self, P):
         keep = np.zeros(len(P), bool)
@@ -86,14 +97,15 @@ class ConeFollower:
         if not self.mem:
             return np.zeros((0, 2))
         pts = np.stack([np.concatenate([m[1] for m in self.mem]), np.concatenate([m[2] for m in self.mem])], 1)
+        wts = np.concatenate([m[3] for m in self.mem])
         cones, cnt = [], []
-        for q in pts:
+        for q, w in zip(pts, wts):
             for k, c in enumerate(cones):
                 if (c[0] - q[0]) ** 2 + (c[1] - q[1]) ** 2 < 0.06 ** 2:
-                    n = cnt[k]; cones[k] = (c * n + q) / (n + 1); cnt[k] = n + 1
+                    n = cnt[k]; cones[k] = (c * n + q * w) / (n + w); cnt[k] = n + w
                     break
             else:
-                cones.append(q.copy()); cnt.append(1)
+                cones.append(q.copy()); cnt.append(w)
         cones = [c for c, n in zip(cones, cnt) if n >= self.p.min_conf_pts]
         return np.array(cones) if cones else np.zeros((0, 2))
 

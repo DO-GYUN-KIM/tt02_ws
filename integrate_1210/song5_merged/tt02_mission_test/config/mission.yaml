@@ -107,6 +107,7 @@ cone:
     bubble: 0.17             # 차 반폭 + 여유 TODO
     mem_s: 1.5
     max_range: 2.0
+    mem_centroid: true       # 12-11 도균: 콘 덩어리 가운데+점 수만 기억 (재생 11개 전환 시각 같음, 약 10 -> 80 Hz). 되돌리기 false
     entry_x: 1.2             # 좌·우 콘이 앞 entry_x, 옆 entry_y 안에 각각 1개 이상이면 콘 주행 시작
     entry_y: 0.6
     exit_hold_s: 0.6         # 앞·옆에 콘이 이만큼 없으면 끝
