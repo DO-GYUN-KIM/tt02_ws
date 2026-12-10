@@ -1,0 +1,154 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>코너 패치 시뮬레이터</title>
+<meta name="claude:search" content="RC 자율주행 차의 코너 조향 파라미터를 골라 보면, 트랙 도면 위에 미리 계산한 시뮬 주행 경로와 코너별 선까지 남은 거리가 바로 바뀌어 보이는 도구입니다. 어두운 트랙 매트와 노란 차선 그림 위에 경로를 그리고, 차가 달리는 모습을 재생할 수 있습니다. 파라미터 튜닝 콘솔, 주행 시뮬레이션 뷰어와 비슷합니다.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@400;600;700&family=Archivo:wght@600;800&display=swap" rel="stylesheet">
+<style>
+/* VOICE: 실험 노트처럼 담담하고 정확하게. 결과가 주인공.
+   IDEA: 트랙 매트 위에 놓인 시험 기록지 — 노란 테이프, 검은 매트, 빨강(패치 전)/초록(선택한 값) 주행 흔적.
+   PICTURE: 도면 트랙 위 실제 주행 경로 + 움직이는 차, 첫 화면의 절반 이상.
+   COLOUR and TYPE: 매트 차콜, 테이프 노랑 강조, 패치 전 빨강, 선택값 초록. IBM Plex Sans KR + Archivo 숫자.
+   LAYOUT: 위 제목 한 줄, 왼쪽 큰 도면, 오른쪽 값 고르기, 아래 코너별 표. 좁으면 도면 → 값 → 표. */
+:root{color-scheme:light dark;--bg:light-dark(#f3f2ee,#121214);--card:light-dark(#ffffff,#1c1c1f);--ink:light-dark(#151517,#ecebe6);--mute:light-dark(#5d5d63,#a2a1a8);--line:light-dark(#d9d8d2,#2e2e33);--tape:#f2b705;--pre:#e5383b;--cur:#14b85a;--bad:#e5383b;--warn:#d99a00}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "IBM Plex Sans KR",system-ui,sans-serif;overflow-x:clip}
+header{padding:22px max(4vw,16px) 10px;display:flex;flex-wrap:wrap;gap:6px 18px;align-items:baseline;border-top:6px solid var(--tape)}
+h1{font:800 clamp(26px,3.4vw,38px)/1.05 Archivo,"IBM Plex Sans KR",sans-serif;margin:0;text-wrap:balance}
+header p{margin:0;color:var(--mute)}
+.wrap{display:grid;grid-template-columns:minmax(0,1.7fr) minmax(0,1fr);gap:18px;padding:8px max(4vw,16px) 18px;max-width:1500px}
+.fig{position:relative;background:#2a2927;border-radius:10px;overflow:hidden;aspect-ratio:10/6}
+.fig canvas{position:absolute;inset:0;width:100%;height:100%}
+.views{display:flex;gap:6px;flex-wrap:wrap;margin:10px 0 0}
+.play{display:flex;gap:10px;align-items:center;margin-top:10px;flex-wrap:wrap}
+.play input[type=range]{flex:1;min-width:160px;accent-color:var(--cur)}
+.hud{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:10px}
+.hud div{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:8px 10px;font-size:14px}
+.hud b{font:600 20px Archivo,sans-serif;display:block;font-variant-numeric:tabular-nums}
+.panel{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:16px}
+.grp{margin-bottom:14px}.grp h3{font-size:15px;margin:0 0 2px}.grp small{display:block;color:var(--mute);font-size:13px;margin-bottom:6px}
+.seg{display:flex;flex-wrap:wrap;gap:6px}
+button{font:600 15px "IBM Plex Sans KR",sans-serif;min-height:44px;padding:0 14px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--ink);cursor:pointer}
+button.on{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+button:focus-visible{outline:3px solid var(--tape);outline-offset:2px}
+.presets{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:14px;padding-bottom:14px;border-bottom:1px solid var(--line)}
+.presets button{background:transparent;border-style:dashed}
+.legend{display:flex;gap:14px;flex-wrap:wrap;font-size:14px;color:var(--mute);margin-top:8px}
+.legend i{display:inline-block;width:18px;height:4px;border-radius:2px;vertical-align:middle;margin-right:6px}
+.band{padding:0 max(4vw,16px) 28px;max-width:1500px}
+table{width:100%;border-collapse:collapse;background:var(--card);border:1px solid var(--line);border-radius:10px;overflow:hidden}
+th,td{padding:10px 12px;border-bottom:1px solid var(--line);text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+th:first-child,td:first-child{text-align:left}
+th{font-size:13px;color:var(--mute);font-weight:600}
+td.x{color:var(--bad);font-weight:700}td.w{color:var(--warn);font-weight:600}
+.sum{font:700 clamp(18px,2vw,22px)/1.3 "IBM Plex Sans KR",sans-serif;margin:0 0 10px}
+.note{color:var(--mute);font-size:13px;margin-top:10px;max-width:80ch}
+.chk{display:flex;align-items:center;gap:8px;min-height:44px;font-size:15px}
+.chk input{width:22px;height:22px;accent-color:var(--pre)}
+@media(max-width:900px){.wrap{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:600px){table{font-size:13px}th,td{padding:8px 6px}.hud{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}}
+@media(prefers-reduced-motion:reduce){*{scroll-behavior:auto}}
+</style>
+</head>
+<body>
+<header>
+  <h1>코너 패치 시뮬레이터</h1>
+  <p>값을 고르면 도면 트랙에서 미리 돌려 둔 시뮬 결과가 바로 나옵니다.</p>
+</header>
+<div class="wrap">
+  <section>
+    <div class="fig"><canvas id="cv" aria-label="트랙 도면과 주행 경로"></canvas></div>
+    <div class="legend"><span><i style="background:var(--cur)"></i>고른 값 (패치 후 코드)</span><span><i style="background:var(--pre)"></i>패치 전 코드</span><span>× 바퀴가 선 밖으로 나간 곳</span></div>
+    <div class="views" id="views"></div>
+    <div class="play"><button id="pl">▶ 재생</button><input id="tm" type="range" min="0" max="1000" value="0" aria-label="시간"><span id="tt" style="font-variant-numeric:tabular-nums;min-width:4em">0.0 s</span></div>
+    <div class="hud"><div>고른 값 · 출발 <span id="hs">1</span>번<b id="h1">–</b></div><div>패치 전<b id="h2">–</b></div></div>
+  </section>
+  <aside class="panel" aria-label="값 고르기">
+    <div class="presets" id="presets"></div>
+    <div id="groups"></div>
+    <div class="grp"><h3>출발 위치</h3><small>출발 옆 위치·방향을 조금씩 다르게 한 두 번의 시험</small><div class="seg" id="seeds"></div></div>
+    <label class="chk"><input type="checkbox" id="cmp" checked> 패치 전 코드도 같이 보기 (같은 속도)</label>
+  </aside>
+</div>
+<div class="band">
+  <p class="sum" id="sum"></p>
+  <div class="scroll"><table id="tb"></table></div>
+  <p class="note">숫자는 그 구간에서 바퀴와 노란 선 사이에 가장 적게 남은 거리입니다(cm, + = 안쪽 여유). 이탈은 바퀴가 선 밖으로 완전히 나간 경우(−2.3 cm 아래)이고, '안쪽'은 오른쪽 바퀴가 코너 안쪽 선을 넘은 것입니다. 시뮬 인식은 도면으로 만든 화면이고 1.1 m 앞까지만 봅니다. 실제 녹화와 맞춘 조건이지만 cm 숫자보다 경향을 보는 용도입니다. 갈림길·상자·주차 구간은 넣지 않았습니다. 그대로 두지 않은 다른 값은 지금 Jetson song5 설정과 같습니다.</p>
+</div>
+<script>
+{
+const PAR=[
+ {k:'ng',t:'미리 꺾기 세기 (corner_nominal_gain)',d:'코너 곡률대로 미리 꺾는 양. 0 = 끔, 1 = 패치 원래',v:[0,0.25,0.5,0.75,1],s:{0:'0',0.25:'0.25',0.5:'0.5',0.75:'0.75',1:'1.0'}},
+ {k:'cl',t:'코너에서 보는 거리 (corner_lookahead)',d:'코너에서 앞을 보는 거리를 이 값까지 줄임. 0 = 패치의 새 코너 계산 전부 끔',v:[0,0.3,0.5],s:{0:'0.0',0.3:'0.3',0.5:'0.5'},u:' m'},
+ {k:'v',t:'직선 목표 속도 (v_set)',d:'코너에서는 곡률·조향 감속으로 더 느려짐',v:[0.5,0.65,0.8],s:{0.5:'0.5',0.65:'0.65',0.8:'0.8'},u:' m/s'},
+ {k:'sg',t:'조향 배율 (steer_gain)',d:'계산한 조향에 곱하는 값',v:[1,1.2],s:{1:'1.0',1.2:'1.2'}}];
+const PRE=[['Jetson 지금',{ng:0.5,cl:0.3,v:0.65,sg:1.2}],['패치 원래',{ng:1,cl:0.3,v:0.65,sg:1.2}],['새 코너 계산 끔',{ng:0,cl:0,v:0.65,sg:1.2}]];
+const ZN=[['C1','C1 (오른쪽 위)'],['zig','지그재그'],['C2','C2 (오른쪽 아래)'],['C3','C3 (왼쪽 아래)'],['C4','C4 (왼쪽 위)']];
+const VIEWS=[['전체',[0,10,0,6]],['C1·지그재그·C2',[7.2,10.2,0.5,6.0]],['C3·C4',[0,3.2,0.3,5.6]]];
+let st={ng:0.5,cl:0.3,v:0.65,sg:1.2,seed:1,view:0},D=null,img=new Image(),T=0,playing=false,raf=0,thr=2.3;
+const cv=document.getElementById('cv'),cx=cv.getContext('2d');
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+function key(seg,seed){const p=PAR;return `g_ng${p[0].s[st.ng]}_cl${p[1].s[st.cl]}_v${p[2].s[st.v]}_sg${p[3].s[st.sg]}_${seg}_${seed}`}
+function pkey(seg,seed){return `pre_v${PAR[2].s[st.v]}_${seg}_${seed}`}
+function run(k){return D&&D.runs[k]}
+function ui(){
+ document.getElementById('groups').innerHTML=PAR.map(p=>`<div class="grp"><h3>${p.t}</h3><small>${p.d}</small><div class="seg">${p.v.map(v=>`<button data-k="${p.k}" data-v="${v}" class="${st[p.k]===v?'on':''}">${v}${p.u||''}</button>`).join('')}</div></div>`).join('');
+ document.getElementById('seeds').innerHTML=[1,2].map(s=>`<button data-seed="${s}" class="${st.seed===s?'on':''}">${s}번</button>`).join('');
+ document.getElementById('presets').innerHTML=PRE.map((p,i)=>`<button data-pre="${i}">${p[0]}</button>`).join('');
+ document.getElementById('views').innerHTML=VIEWS.map((v,i)=>`<button data-view="${i}" class="${st.view===i?'on':''}">${v[0]}</button>`).join('');
+ document.getElementById('hs').textContent=st.seed;
+}
+function fit(){const r=cv.getBoundingClientRect(),dp=devicePixelRatio||1;cv.width=Math.round(r.width*dp);cv.height=Math.round(r.height*dp);draw()}
+function tf(){const [x0,x1,y0,y1]=VIEWS[st.view][1],W=cv.width,H=cv.height,s=Math.min(W/(x1-x0),H/(y1-y0)),ox=(W-s*(x1-x0))/2,oy=(H-s*(y1-y0))/2;return {s,X:x=>ox+(x-x0)*s,Y:y=>H-oy-(y-y0)*s}}
+function segs(){return ['A','B']}
+function path(r,col,t,w,alpha){const P=r.p;cx.globalAlpha=alpha;cx.strokeStyle=col;cx.lineWidth=w;cx.lineJoin='round';cx.beginPath();P.forEach((q,i)=>{const x=t.X(q[0]),y=t.Y(q[1]);i?cx.lineTo(x,y):cx.moveTo(x,y)});cx.stroke();
+ cx.lineWidth=Math.max(2,w*0.9);for(let i=0;i<P.length;i+=3){const q=P[i];if(q[5]<-thr&&!(q[0]>2&&q[0]<8.7&&q[1]<1.95)){const x=t.X(q[0]),y=t.Y(q[1]),a=w*2.2;cx.beginPath();cx.moveTo(x-a,y-a);cx.lineTo(x+a,y+a);cx.moveTo(x+a,y-a);cx.lineTo(x-a,y+a);cx.stroke()}}cx.globalAlpha=1}
+function car(q,col,t){if(!q)return;const s=t.s,x=t.X(q[0]),y=t.Y(q[1]);cx.save();cx.translate(x,y);cx.rotate(-q[2]);cx.fillStyle=col;cx.strokeStyle='#fff';cx.lineWidth=Math.max(1,s*0.006);cx.beginPath();cx.rect(-0.08*s,-0.095*s,0.44*s,0.19*s);cx.fill();cx.stroke();cx.restore()}
+function draw(){
+ const W=cv.width,H=cv.height;cx.fillStyle='#ecedef';cx.fillRect(0,0,W,H);if(!D)return;const t=tf();
+ if(img.complete)cx.drawImage(img,t.X(0),t.Y(6.005),10.005*t.s,6.005*t.s);
+ const lw=Math.max(2,t.s*0.012),cmp=document.getElementById('cmp').checked;
+ for(const g of segs()){
+  if(cmp)for(const sd of [1,2]){const r=run(pkey(g,sd));if(r)path(r,'#e5383b',t,lw*(sd===st.seed?1:0.6),sd===st.seed?0.95:0.45)}
+  for(const sd of [1,2]){const r=run(key(g,sd));if(r)path(r,'#14b85a',t,lw*(sd===st.seed?1.2:0.7),sd===st.seed?1:0.5)}
+ }
+ const A=run(key('A',st.seed)),B=run(key('B',st.seed)),PA=run(pkey('A',st.seed)),PB=run(pkey('B',st.seed));
+ const at=(a,b)=>{const n1=a?a.p.length:0,n2=b?b.p.length:0,i=Math.round(T*(Math.max(n1,1)+Math.max(n2,1)-1));return i<n1?a.p[i]:(b?b.p[Math.min(i-n1,n2-1)]:null)};
+ const q1=at(A,B),q2=at(PA,PB);if(cmp)car(q2,'#e5383b',t);car(q1,'#14b85a',t);
+ const h=q=>q?`${Math.abs(q[3])<0.05?'직진 0°':(q[3]>0?'왼':'오른')+'쪽 '+Math.abs(q[3]).toFixed(1)+'°'} · ${q[4].toFixed(2)} m/s · 선까지 ${q[5].toFixed(0)} cm`:'–';
+ document.getElementById('h1').textContent=h(q1);document.getElementById('h2').textContent=cmp?h(q2):'숨김';
+ const n=(A?A.p.length:0)+(B?B.p.length:0);document.getElementById('tt').textContent=(T*n*0.1).toFixed(1)+' s';
+}
+function cell(z){if(!z)return '<td>–</td>';const v=z[0],c=v<-thr?'x':(v<2?'w':'');return `<td class="${c}">${v>0?'+':''}${v.toFixed(0)}${v<-thr?(z[1]==='in'?' 안쪽':' 바깥'):''}</td>`}
+function table(){
+ if(!D)return;const zs=s=>Object.assign({},(run(key('A',s))||{}).z,(run(key('B',s))||{}).z),ps=s=>Object.assign({},(run(pkey('A',s))||{}).z,(run(pkey('B',s))||{}).z);
+ const c=[zs(1),zs(2),ps(1),ps(2)];
+ if(!run(key('A',1))){document.getElementById('sum').textContent='이 조합은 아직 계산되지 않았습니다.';document.getElementById('tb').innerHTML='';return}
+ const ends=[1,2].map(s=>['A','B'].map(g=>(run(key(g,s))||{}).end)).flat(),pend=[1,2].map(s=>['A','B'].map(g=>(run(pkey(g,s))||{}).end)).flat();
+ const cnt=a=>a.reduce((n,z)=>n+Object.values(z).filter(v=>v[0]<-thr).length,0),nc=cnt(c.slice(0,2)),np=cnt(c.slice(2));
+ const stop=a=>a.filter(e=>e&&e!=='ok').length;
+ document.getElementById('sum').textContent=`고른 값: 코너 이탈 ${nc}곳 / 10곳${stop(ends)?`, 차선 놓쳐 멈춤 ${stop(ends)}번`:''}  ·  패치 전: ${np}곳 / 10곳${stop(pend)?`, 멈춤 ${stop(pend)}번`:''}`;
+ document.getElementById('tb').innerHTML=`<tr><th>구간</th><th>고른 값 1번</th><th>고른 값 2번</th><th>패치 전 1번</th><th>패치 전 2번</th></tr>`+ZN.map(([k,n])=>`<tr><td>${esc(n)}</td>${c.map(z=>cell(z[k])).join('')}</tr>`).join('');
+}
+function all(){ui();table();draw()}
+document.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;
+ if(b.dataset.k){st[b.dataset.k]=parseFloat(b.dataset.v);all()}
+ else if(b.dataset.seed){st.seed=+b.dataset.seed;all()}
+ else if(b.dataset.pre){Object.assign(st,PRE[+b.dataset.pre][1]);all()}
+ else if(b.dataset.view){st.view=+b.dataset.view;all()}
+ else if(b.id==='pl'){playing=!playing;b.textContent=playing?'❚❚ 멈춤':'▶ 재생';if(playing){if(T>=1)T=0;let last=performance.now();const step=now=>{if(!playing)return;const A=run(key('A',st.seed)),B=run(key('B',st.seed)),n=(A?A.p.length:0)+(B?B.p.length:0)||1;T=Math.min(1,T+(now-last)/1000/(n*0.1)*1.5);last=now;document.getElementById('tm').value=Math.round(T*1000);draw();if(T>=1){playing=false;b.textContent='▶ 재생'}else raf=requestAnimationFrame(step)};raf=requestAnimationFrame(step)}}
+});
+document.getElementById('tm').addEventListener('input',e=>{T=e.target.value/1000;draw()});
+document.getElementById('cmp').addEventListener('change',()=>draw());
+const ro=new ResizeObserver(fit);ro.observe(cv);
+ui();
+img.onload=draw;img.src='map.png';
+fetch('data.json').then(r=>r.json()).then(j=>{D=j;thr=j.thr||2.3;all()}).catch(()=>{document.getElementById('sum').textContent='데이터를 불러오지 못했습니다.'});
+}
+</script>
+</body>
+</html>
