@@ -112,6 +112,18 @@ lane_to_drive:
     steer_trim_rad: 0.0
     timeout_s: 0.3
     trigger: steer             # 12-03 도균: steer = 조향 받을 때마다 바로 냄 / timer = 예전 20 Hz 타이머 (되돌릴 때)
+    # 12-10 도균 결정: 서행으로 바뀌어 목표 속도가 내려가면 스로틀 중립으로 빨리 줄이기 (tt02_lane_follow/coast.py)
+    #   켜짐: 최근 1 s 안에 미션 속도 상한이 0.05 m/s 넘게 내려갔고 실측이 목표 + 0.05 보다 빠름 / 꺼짐: 실측 <= 목표 + 0.02 또는 2 s
+    #   목표 0(정지)은 원래대로 바로 중립. 되돌리기 = coast_enable: false
+    #   coast_source: cap = 미션 상한(서행 흰 선, 정지선 다가가기)이 내려갈 때만. mission_sm 없이(lane_test) 돌리면 안 켜짐
+    #                 target = 목표 속도가 내려갈 때 전부 (12-10 녹화: 코너 앞 감속, 회피 0.35, 콘 0.2~0.3, 주차 0.4·0.2 에서도 켜짐)
+    coast_enable: true
+    coast_source: cap
+    coast_on_dv: 0.05
+    coast_off_dv: 0.02
+    coast_drop_dv: 0.05
+    coast_drop_win_s: 1.0
+    coast_max_s: 2.0
 
 # launch가 읽어서 drive_node 값 위에 덮는 값 (tt02_bringup/config/tt02.yaml의 나머지 값은 그대로 씀)
 # launch가 읽어서 drive_node 값 위에 덮는 값. 오늘은 덮을 값 없음 (tt02_bringup/config/tt02.yaml의 drive 값 그대로).

@@ -31,6 +31,14 @@ mission_sm:
     conf_values: [0.4, 0.5, 0.5, 0.5]
     floor_after_m: 0.5         # 바닥 A/B 글자가 안 보인 뒤 이만큼 더 가면 차선 (/odom 이동량, 짧은 거리)
     floor_gone_s: 0.5
+    # [묶음 1] 12-10 도균 결정: 들어오는 흰 선(감속 시작·지그재그 시작 = cap_after 가 숫자인 line) = 앞 범퍼 기준,
+    #   나가는 흰 선(감속 끝 = cap_after null) = 앞바퀴 기준 그대로. 정지선(stop)에는 안 씀.
+    #   범퍼 = 앞바퀴 중심 + 0.076 m (차체 앞 0.3225 m [CAD, vehicle.yaml body_center_ahead 근거] - wb 0.257 + 여유 1 cm).
+    #   12-10 녹화 들어오는 선 14번 재생: 판정 때 범퍼가 선을 지난 거리 가운데 +12.4 -> +3.0 cm (1.2~8.9, 14번 중 9번 5 cm 안). 되돌리기 = 0.0
+    bumper_ahead: 0.076
+    #   한 주기(0.1 s) 앞 예측: 들어오는 선을 '남은 거리 - 엔코더 v x 이 값' 으로 판정. 재생 가운데 -1.9 cm (-4.6~+2.0, 14번 모두 ±5 cm 안).
+    #   도균 결정 대기 -> 끔 (0.0). 켜려면 0.1
+    line_pred_s: 0.0
     cone_start_x: 1.2          # 콘이 뒷축 앞 이 안, 옆 cone_start_y 안에 cone_start_n 개 보여야 콘 미션 시작
     cone_start_y: 0.6          #   (12-03 녹화: 콘은 섬 앞부터 2~6 m 멀리 보임 -> 가까운 것만. fork_node 와 같은 값)
     cone_start_n: 2

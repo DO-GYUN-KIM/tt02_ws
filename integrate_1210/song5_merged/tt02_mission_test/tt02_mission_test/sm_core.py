@@ -37,6 +37,7 @@ class Obs:
     park_state: int = 0                        # /park/state[0] (0 WAIT 1 SEARCH 2 TURN 3 STOP)
     fork_choice: int = 0                       # /fork/state[2] (0 모름 1 A 2 B)
     fork_done: bool = False                    # /fork/state[7] (갈림길 차로 변경 끝: 앞 1.2 m 안 콘 2개 이상)
+    v: float = None                            # 12-10 엔코더 속도 [m/s] (/lane_to_drive/state[3]). 흰 선 예측·굴러갈 거리에만 씀
     v_entry: float = None                      # 12-10 서행 상한 기준 속도 [m/s] (entry_speed: 엔코더 실측 0.2 s 평균, 없으면 v_set). None = 모름
     v_entry_src: str = ''                      # 'enc' / 'v_set' (로그용)
 
@@ -107,6 +108,9 @@ class SignTrack:
             if name in c['max_x'] and not (0.0 < X <= c['max_x'][name] and abs(Y) <= c['max_y'].get(name, 9.0)):
                 continue
             cnt[name] = cnt.get(name, 0) + 1
+            for al, (base, nx) in c.get('near', {}).items():   # 12-10: 가까운 것만 따로 세는 이름 (예: road_crosswalk_near = 횡단보도 1.2 m 안)
+                if name == base and 0.0 < X <= nx:
+                    cnt[al] = cnt.get(al, 0) + 1
         seen = {k for k, v in cnt.items() if v >= c['min_n'].get(k, 1)}
         for name in set(self.n) | seen:
             if name in seen:
@@ -204,6 +208,26 @@ class MissionSM:
 
     def _sign_ok(self, s):
         return any(self.tr.count(cl) >= int(s.get('frames', 3)) for cl in s['classes'])
+
+    # ---------- 흰 가로선 판정 (12-10) ----------
+    # line_rem 은 앞바퀴 중심 -> 선 [m]. 값이 전부 0 이면 12-09 판정(line_rem <= at)과 같음.
+    def _line_kind(self, s):
+        """'stop' 정지선 / 'in' 들어오는 선 (속도 상한이 생기거나 내려감) / 'out' 나가는 선 (상한 풂)"""
+        if s.get('stop'):
+            return 'stop'
+        return 'out' if s.get('cap_after', None) is None else 'in'
+
+    def _line_hit(self, s, o):
+        kind = self._line_kind(s)
+        ref = s.get('ref', 'bumper' if kind == 'in' else 'wheel')       # step 에 "ref" 를 쓰면 그게 우선
+        off = float(self.c.get('bumper_ahead', 0.0)) if ref == 'bumper' else 0.0
+        v = max(0.0, o.v or 0.0)
+        lead = 0.0
+        if kind == 'in':
+            lead = v * float(self.c.get('line_pred_s', 0.0))         # 한 주기 앞 예측 (0 = 끔)
+        elif kind == 'stop':
+            lead = v * float(self.c.get('stop_roll_s', 0.0))         # 판정 뒤 굴러갈 거리 (0 = 끔)
+        return o.line_rem - lead <= float(s.get('at', 0.0)) + off
 
     # ---------- 한 주기 ----------
     def update(self, o: Obs) -> Out:
@@ -318,7 +342,7 @@ class MissionSM:
             if 'armed' not in self.st:
                 self.st['armed'] = True; self.st['line_new'] = True
                 return
-            if o.line_rem is not None and o.line_rem <= float(s.get('at', 0.0)):
+            if o.line_rem is not None and self._line_hit(s, o):
                 if 'cap_after' in s:
                     self.cap = self._cap_val(s['cap_after'], o, ev)
                 ev.append(f'{self.mis()["name"]}: 흰 가로선 (남은 {o.line_rem:+.3f} m) -> 속도 상한 {self.cap}')

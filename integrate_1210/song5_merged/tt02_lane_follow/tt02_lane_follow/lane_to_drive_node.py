@@ -42,6 +42,7 @@ from sensor_msgs.msg import JointState
 from std_msgs.msg import Float32, Float32MultiArray
 from tt02_common.encoder import EncoderSpeed, Sustained, stamp_s
 from tt02_common.ros_vehicle import load_vehicle
+from .coast import CoastGate
 
 
 class LaneToDrive(Node):
@@ -79,6 +80,14 @@ class LaneToDrive(Node):
         P("move_counts", 8.0)         # 출발 뒤 카운트가 이만큼 늘면 '움직임' (쿼드 0.868 mm/카운트 -> 약 7 mm)
         P("base_drop_us", 10.0)       # 움직인 µs에서 이만큼 뺀 값을 PI 기준으로 (구르기 시작하면 덜 필요)
         P("kick_back_us", 30.0)       # 다음 출발은 (기억한 기준 - 이 값)부터 올림
+        # 12-10 도균: 목표 속도가 내려가면 스로틀 중립으로 빨리 줄이기 (coast.py). 되돌리기 = coast_enable false
+        P("coast_enable", True)
+        P("coast_source", "cap")      # cap = 미션 속도 상한(/mission/state[3])이 내려갈 때만 / target = 목표 속도가 내려갈 때 (코너·회피·콘·주차 포함)
+        P("coast_on_dv", 0.05)        # 실측이 목표보다 이만큼 넘게 빠르면 중립 [m/s]
+        P("coast_off_dv", 0.02)       # 실측 <= 목표 + 이 값이면 PI 로 돌아감 [m/s]
+        P("coast_drop_dv", 0.05)      # 최근 coast_drop_win_s 안에 상한(또는 목표)이 이만큼 넘게 내려갔을 때만 (정속 주행 출렁임에는 안 켜짐)
+        P("coast_drop_win_s", 1.0)
+        P("coast_max_s", 2.0)         # 이보다 길게 중립이면 PI 로 돌아감 (엔코더 이상 대비)
         g = self.g
         self.veh = load_vehicle(self)
         self.spd = EncoderSpeed(self.veh.enc_m_per_count, g("enc_win_s"))
@@ -94,6 +103,11 @@ class LaneToDrive(Node):
         self.phase = 0                        # 0 정지 / 1 출발 / 2 주행
         self.base_us = g("us_start")          # PI 기준 µs (출발 때 찾은 값으로 바뀜)
         self.us_kick = g("us_start"); self.c_kick0 = None
+        self.coast = CoastGate(bool(self.get_parameter("coast_enable").value), g("coast_on_dv"), g("coast_off_dv"),
+                               g("coast_drop_dv"), g("coast_drop_win_s"), g("coast_max_s"))
+        self.coast_cap = self.get_parameter("coast_source").value == "cap"
+        if self.coast_cap:
+            self.create_subscription(Float32MultiArray, "/mission/state", self.on_mission, 10)
         self.create_subscription(Float32, "/lane_follow/steer_rad", self.on_d, 10)
         self.create_subscription(Float32, "/lane_follow/speed_mps", self.on_v, 10)
         if self.use_state:
@@ -130,6 +144,13 @@ class LaneToDrive(Node):
 
     def on_v(self, m):
         self.v_tgt = min(float(m.data), self.g("v_max_cmd"))
+        if not self.coast_cap:
+            self.coast.note_target(self.now(), self.v_tgt)
+
+    def on_mission(self, m):                        # 12-10 coast_source: cap. [3] = 속도 상한 (-1 없음)
+        if len(m.data) > 3:
+            cap = float(m.data[3])
+            self.coast.note_target(self.now(), self.g("v_max_cmd") if cap < 0 else min(cap, self.g("v_max_cmd")))
 
     def on_enc(self, m):                            # 예전 방식 (enc_source: hz): 받은 시각으로 계산
         if len(m.data) >= 3:
@@ -178,7 +199,7 @@ class LaneToDrive(Node):
         if self.get_parameter("speed_mode").value != "pi":
             return self.g("run_throttle_us") if self.v_tgt > 0.0 else neutral
         if self.v_tgt <= 0.0:
-            self.i_us = 0.0; self.t_stall = None; self.phase = 0
+            self.i_us = 0.0; self.t_stall = None; self.phase = 0; self.coast.reset()
             return neutral
         if self.t_enc is None or t - self.t_enc > self.g("enc_timeout_s") or self.c_now is None:
             if self.fault != 2:
@@ -201,6 +222,10 @@ class LaneToDrive(Node):
                         self.phase = 0
                         self.latch(3, f"{self.g('kick_max_us'):.0f} µs까지 올려도 엔코더가 안 움직임"); return neutral
                 return self.us_kick
+        # 12-10 목표가 내려갔는데 실측이 빠르면 중립 (주행 단계에서만). 끝나면 적분 0 에서 PI 로
+        if self.coast.update(t, self.v_tgt, self.v_enc):
+            self.i_us = 0.0; self.t_stall = None
+            return neutral
         e = self.v_tgt - self.v_enc
         self.i_us += self.g("ki_us") * e * self.dt
         self.i_us = max(-self.g("i_max_us"), min(self.g("i_max_us"), self.i_us))
@@ -240,6 +265,8 @@ class LaneToDrive(Node):
         rate = self.g("us_rate") * self.dt
         if us <= self.g("neutral_us"):
             self.us_out = us                         # 중립으로 내릴 때는 바로
+        elif self.coast.just_off:
+            self.us_out = us                         # 12-10 중립 감속 끝: PI 값으로 바로 (us_start 부터 올리면 목표 밑으로 더 떨어짐)
         elif self.phase == 1:
             self.us_out = us                         # 출발 단계는 kick_rate_us로 이미 제한됨
         else:

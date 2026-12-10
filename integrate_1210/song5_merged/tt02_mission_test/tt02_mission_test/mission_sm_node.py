@@ -57,7 +57,10 @@ class MissionSMNode(Node):
                          cone_start_x=1.2, cone_start_y=0.6, cone_start_n=2, skip_min_s=3.0, skip_frames=3, streak_gap_s=3.0,
                          sign_h_names=[''], sign_h_values=[0.0], sign_d_names=[''], sign_d_values=[0.0], light_front_age_s=0.3,
                          decel=0.6, v_creep=0.12, stop_at=0.03, start_mission='', missions_json='[]',
-                         wait_go=False, v_slow_ratio=0.0, v_slow_min=0.20, v_entry_win_s=0.2, v_entry_stale_s=0.3).items():
+                         wait_go=False, v_slow_ratio=0.0, v_slow_min=0.20, v_entry_win_s=0.2, v_entry_stale_s=0.3,
+                         # 12-10 흰 가로선 판정 (기본값 0 / 빈 목록 = 12-09 판정 그대로). 값은 mission.yaml
+                         bumper_ahead=0.0, line_pred_s=0.0, stop_roll_s=0.0, v_enc_age_s=0.3,
+                         near_names=[''], near_base=[''], near_x=[0.0]).items():
             P(k, v)
         g = self.g
         refs = dict(v_slow=float(g('v_slow')), stop_at=float(g('stop_at')))
@@ -71,7 +74,9 @@ class MissionSMNode(Node):
         cfg = dict(conf=conf, max_x={'cone': g('cone_start_x')}, max_y={'cone': g('cone_start_y')},
                    min_n={'cone': int(g('cone_start_n'))}, skip_min_s=g('skip_min_s'), skip_frames=int(g('skip_frames')), streak_gap_s=g('streak_gap_s'),
                    decel=g('decel'), v_creep=g('v_creep'), floor_gone_s=g('floor_gone_s'), floor_after_m=g('floor_after_m'),
-                   v_slow=float(g('v_slow')), v_slow_ratio=float(g('v_slow_ratio')), v_slow_min=float(g('v_slow_min')))
+                   v_slow=float(g('v_slow')), v_slow_ratio=float(g('v_slow_ratio')), v_slow_min=float(g('v_slow_min')),
+                   bumper_ahead=float(g('bumper_ahead')), line_pred_s=float(g('line_pred_s')), stop_roll_s=float(g('stop_roll_s')),
+                   near={a: (b, float(x)) for a, b, x in zip(g('near_names'), g('near_base'), g('near_x')) if a and b})
         # 표지판 거리: box_det X 는 상자 아래를 바닥으로 보고 투영 -> 표지판 판 높이(sign_h)로 고침 (song4 park_lane.sign_dist 와 같음)
         self.veh = load_vehicle(self)
         self.sign_h = {n: float(v) for n, v in zip(g('sign_h_names'), g('sign_h_values')) if n}
@@ -85,6 +90,7 @@ class MissionSMNode(Node):
         self.dets = []; self.det_new = False
         self.odom = None; self.odom_prev = None; self.travel = 0.0
         self.line_rem = None; self.prev_arm = False
+        self.v_enc = None; self.t_venc = t0          # 12-10 엔코더 속도 (/lane_to_drive/state[3])
         self.avoid_mode = 0; self.cone_done = False; self.park_state = 0; self.fork_choice = 0; self.fork_done = False
         self.cmd = {m: {'v': 0.0, 't': t0} for m in SRC}
         self.vq = deque()            # (t, v_enc, v_set) /lane_follow/debug
@@ -93,6 +99,7 @@ class MissionSMNode(Node):
         sd = qos_profile_sensor_data
         self.create_subscription(Float32MultiArray, '/det/boxes', self.on_det, 10)
         self.create_subscription(Float32MultiArray, '/stop_line/state', self.on_line, 10)
+        self.create_subscription(Float32MultiArray, '/lane_to_drive/state', self.on_l2d, 10)
         self.create_subscription(Odometry, '/odom', self.on_odom, 20)
         self.create_subscription(Float32MultiArray, '/lane_follow/debug', self.on_cam, 10)
         self.create_subscription(LaserScan, '/scan', self.on_scan, sd)
@@ -116,7 +123,8 @@ class MissionSMNode(Node):
         self.create_timer(1.0 / float(g('rate_hz')), self.tick)
         self.get_logger().info(f"mission_sm 시작: 미션 {len(missions)}개 ({' -> '.join(m['name'] for m in missions)}), "
                                f"서행 {'%g x 진입 속도 (하한 %g)' % (g('v_slow_ratio'), g('v_slow_min')) if g('v_slow_ratio') > 0 else '%g m/s' % g('v_slow')}, "
-                               f"출발 자세 {list(g('start_pose'))}, " + ('출발 신호(/mission/go) 기다림' if not self.go else '바로 시작'))
+                               f"출발 자세 {list(g('start_pose'))}, "
+                               f"흰 선: 범퍼 +{cfg['bumper_ahead']:.3f} m, 예측 {cfg['line_pred_s']:.2f} s, 굴러감 {cfg['stop_roll_s']:.2f} s, 가까운 이름 {cfg['near']}, " + ('출발 신호(/mission/go) 기다림' if not self.go else '바로 시작'))
 
     @staticmethod
     def resolve_start(key, missions):
@@ -163,6 +171,10 @@ class MissionSMNode(Node):
     def on_line(self, m):
         d = m.data
         self.line_rem = float(d[2]) if len(d) > 2 and d[0] > 0.5 and d[1] > 0.5 and math.isfinite(d[2]) else None
+
+    def on_l2d(self, m):
+        if len(m.data) > 3 and math.isfinite(m.data[3]):
+            self.v_enc = float(m.data[3]); self.t_venc = self.now()
 
     def on_odom(self, m):
         q = m.pose.pose.orientation
@@ -246,7 +258,8 @@ class MissionSMNode(Node):
                 pose=self.map_pose(t), travel=self.travel,
                 cam_ok=t - self.t_cam <= g('cam_timeout_s'), scan_ok=t - self.t_scan <= g('scan_timeout_s'),
                 avoid_mode=self.avoid_mode, cone_done=self.cone_done, park_state=self.park_state,
-                fork_choice=self.fork_choice, fork_done=self.fork_done, v_entry=ve, v_entry_src=vsrc)
+                fork_choice=self.fork_choice, fork_done=self.fork_done, v_entry=ve, v_entry_src=vsrc,
+                v=self.v_enc if t - self.t_venc <= g('v_enc_age_s') else None)
         self.det_new = False
         prev = self.out
         self.out = out = self.sm.update(o)
