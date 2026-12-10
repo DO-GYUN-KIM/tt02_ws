@@ -31,6 +31,7 @@ mission_sm:
     conf_values: [0.4, 0.5, 0.5, 0.5]
     floor_after_m: 0.5         # 바닥 A/B 글자가 안 보인 뒤 이만큼 더 가면 차선 (/odom 이동량, 짧은 거리)
     floor_gone_s: 0.5
+    route_hold_m: 0.0          # 12-10 회피 해제 묶음 (도균 선택 전 꺼짐): 고르면 3.0 = 회피 끝난 뒤 바닥 글자 뒤 3 m까지 갈림길 길 신호 유지
     # [묶음 1] 12-10 도균 결정: 들어오는 흰 선(감속 시작·지그재그 시작 = cap_after 가 숫자인 line) = 앞 범퍼 기준,
     #   나가는 흰 선(감속 끝 = cap_after null) = 앞바퀴 기준 그대로. 정지선(stop)에는 안 씀.
     #   범퍼 = 앞바퀴 중심 + 0.076 m (차체 앞 0.3225 m [CAD, vehicle.yaml body_center_ahead 근거] - wb 0.257 + 여유 1 cm).

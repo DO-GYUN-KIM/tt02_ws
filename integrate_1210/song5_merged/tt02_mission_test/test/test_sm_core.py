@@ -174,3 +174,23 @@ def test_same_sign_not_used_twice():
     s.tick(30, [sign('slow_down')])             # 감속구간 표지판 계속 보임
     assert name(s) == '감속구간', s.log
     assert not s.sm.missed
+
+
+def test_floor_release_and_route_hold():
+    """12-10: 회피 중(avoid_mode 1)이어도 바닥 글자 지나고 0.5 m 가면 floor_passed 를 알리고,
+    회피가 끝나 미션이 넘어간 뒤에도 바닥 글자 뒤 route_hold_m(2.0 m)까지 route_side 를 유지."""
+    s = Sim(); s.sm.c['route_hold_m'] = 2.0          # 12-10 묶음에서는 기본 0 (꺼짐) -> 켠 경우를 시험
+    s.sm.i = [i for i, m in enumerate(s.sm.M) if m.get('route_side')][0]; s.sm.k = 0; s.sm.t_mis = s.t
+    out = s.tick(3, avoid_mode=1, fork_choice=1)
+    assert out.route_side == 'L' and not out.floor_passed
+    s.tick(3, [sign('road_a', X=0.8)], avoid_mode=1, fork_choice=1)
+    out = s.tick(10, avoid_mode=1, fork_choice=1)          # 글자 사라진 뒤 1.0 s, 0.3 m: 아직
+    assert not out.floor_passed and name(s) == '회피+갈림길'
+    out = s.tick(8, avoid_mode=1, fork_choice=1)           # 0.54 m
+    assert out.floor_passed and name(s) == '회피+갈림길' and out.mode == 'avoid'   # 회피 노드가 끝낼 차례 (sm 은 기다림)
+    out = s.tick(1, avoid_mode=0, fork_choice=1)           # 회피 끝 -> 미션 끝, 길 신호는 유지
+    assert name(s) == '콘' and out.route_side == 'L', s.log
+    out = s.tick(40, fork_choice=1)                        # 바닥 글자 뒤 약 1.8 m
+    assert out.route_side == 'L'
+    out = s.tick(10, fork_choice=1)                        # 2.0 m 넘음 (약 2.07 m)
+    assert out.route_side == ''

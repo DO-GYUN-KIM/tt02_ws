@@ -53,7 +53,7 @@ class MissionSMNode(Node):
         P = self.declare_parameter
         for k, v in dict(rate_hz=10.0, use_pose=False, v_slow=0.30, start_pose=[0.0, 0.0, 0.0], cam_timeout_s=0.5, scan_timeout_s=0.5,
                          odom_timeout_s=0.5, det_timeout_s=1.0, src_timeout_s=0.3, route_side_pub=True,
-                         conf_default=0.5, conf_names=[''], conf_values=[0.5], floor_after_m=0.5, floor_gone_s=0.5,
+                         conf_default=0.5, conf_names=[''], conf_values=[0.5], floor_after_m=0.5, floor_gone_s=0.5, route_hold_m=0.0,
                          cone_start_x=1.2, cone_start_y=0.6, cone_start_n=2, skip_min_s=3.0, skip_frames=3, streak_gap_s=3.0,
                          sign_h_names=[''], sign_h_values=[0.0], sign_d_names=[''], sign_d_values=[0.0], light_front_age_s=0.3,
                          decel=0.6, v_creep=0.12, stop_at=0.03, start_mission='', missions_json='[]',
@@ -73,7 +73,7 @@ class MissionSMNode(Node):
         conf.update({n: float(v) for n, v in zip(g('conf_names'), g('conf_values')) if n})
         cfg = dict(conf=conf, max_x={'cone': g('cone_start_x')}, max_y={'cone': g('cone_start_y')},
                    min_n={'cone': int(g('cone_start_n'))}, skip_min_s=g('skip_min_s'), skip_frames=int(g('skip_frames')), streak_gap_s=g('streak_gap_s'),
-                   decel=g('decel'), v_creep=g('v_creep'), floor_gone_s=g('floor_gone_s'), floor_after_m=g('floor_after_m'),
+                   decel=g('decel'), v_creep=g('v_creep'), floor_gone_s=g('floor_gone_s'), floor_after_m=g('floor_after_m'), route_hold_m=float(g('route_hold_m')),
                    v_slow=float(g('v_slow')), v_slow_ratio=float(g('v_slow_ratio')), v_slow_min=float(g('v_slow_min')),
                    bumper_ahead=float(g('bumper_ahead')), line_pred_s=float(g('line_pred_s')), stop_roll_s=float(g('stop_roll_s')),
                    near={a: (b, float(x)) for a, b, x in zip(g('near_names'), g('near_base'), g('near_x')) if a and b})
@@ -280,7 +280,7 @@ class MissionSMNode(Node):
         self.pub_st.publish(Float32MultiArray(data=[float(v) for v in (
             out.mission, out.step, MODES.get(out.mode, 0), -1.0 if out.v_cap is None else out.v_cap, out.sensor_stop,
             len(self.sm.missed), o.pose is not None, *p, float('nan') if self.line_rem is None else self.line_rem,
-            self.sm.done_all)]))
+            self.sm.done_all, out.floor_passed)]))   # [12] 12-10 바닥 글자 지남 (avoid_node floor_release)
 
     def wait_tick(self, t):
         """출발 신호 전: 상태머신 안 돌림. 속도 0, 미션 -1 (대기), 모드 0 (차선)"""

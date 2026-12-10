@@ -79,6 +79,7 @@ class AvoidNode(MissionNode):
             P('heading_' + k, v)
         P('plan_hz', 10.0); P('ctrl_hz', 20.0)
         P('max_avoid_len', 7.0)
+        P('floor_release', False)          # 12-10 도균: 바닥 A/B 글자 지나고 floor_after_m(mission.yaml) 가면 회피 끝 (OR 기존 조건). false = 예전
         P('end_margin', 0.3)
         P('done_d', 0.08)
         P('fallback', 'proceed')           # proceed = 길 없으면 벌점 경로로 진행 (11-30 평가 기준) / stop
@@ -93,6 +94,7 @@ class AvoidNode(MissionNode):
         P('island_back', 0.60)             # 표지판 기둥 뒤 육각형 끝까지 [m]
         P('island_half_w', 0.26)           # 육각형 섬 반폭 [m] (= 가운데 차선 반폭)
         P('island_tip_len', 0.20)          # 육각형 앞·뒤 뾰족한 구간 길이 [m]
+        P('island_pole_first', False)      # 12-10: true = 확정 뒤 LiDAR 기둥으로 섬 (카메라보다 우선). 기둥 찾기가 상자를 잡는 경우가 있어 기본 끔
         P('planner_compare', False)        # 12-02 시험용: 매 계획마다 python·numba 두 판을 모두 돌려 /avoid/compare 로 냄
         g = self.g
         self.pl = AvoidPlanner({k: g(k) for k in DEFAULT_CFG}, self.veh)
@@ -113,7 +115,7 @@ class AvoidNode(MissionNode):
         self.shift = False; self.shift_done = False
         self.last_goal_d = float(self.g('goal_d')); self.goal_floor = 0.0
         self.last_road_yaw = None; self.last_finish_t = -1e9; self.last_finish_d = float(self.g('entry_lane_d'))
-        self.isl_obs = []                  # 회피 좌표계 기준 섬 중심 s 추정치 모음
+        self.isl_obs = []; self.isl_pole = False                  # 회피 좌표계 기준 섬 중심 s 추정치 모음
         self.create_subscription(Float32MultiArray, '/fork/state', self.on_fork, 10)
         self.path = None
         self.trig_n = 0
@@ -214,6 +216,8 @@ class AvoidNode(MissionNode):
         if added:
             self.isl_obs = self.isl_obs[-15:]
             sm = float(np.median(self.isl_obs))
+            if self.isl_pole:              # 12-10: 기둥으로 이미 놓았으면 카메라로 덮지 않음
+                return
             self.pl.set_island(sm - float(self.g('island_front')), sm + float(self.g('island_back')),
                                float(self.g('island_half_w')), float(self.g('island_tip_len')))
 
@@ -307,7 +311,7 @@ class AvoidNode(MissionNode):
         yb = yb or (float('nan'),) * 3
         # 회피 시작: 차로 기준 좌표를 지금 잡음 (12-08: 차선 = lane_d_now, 처음엔 entry_lane_d)
         self.reanchor([0.0, self.lane_d_now - e0 * math.cos(psi0), th0])   # 회피 좌표계 새로 시작
-        self.pl.reset(); self.path = None; self.isl_obs = []; self.n_soft = self.n_keep = self.n_fix = self.n_psi_rej = 0
+        self.pl.reset(); self.path = None; self.isl_obs = []; self.isl_pole = False; self.n_soft = self.n_keep = self.n_fix = self.n_psi_rej = 0
         self.shift = shift
         self.last_goal_d = self.goal_d()
         self.goal_floor = float(self.g('fork_shift_len')) if shift else 0.0
@@ -386,9 +390,10 @@ class AvoidNode(MissionNode):
         else:
             self.goal = min(max(self.pl.goal_s(0.0), self.goal_floor), g_lim)
         # 카메라 섬 관측이 없을 때(LiDAR 단독 재생 등), 갈림길 확정 상태면 가운데 차선 얇은 기둥을 육각형 섬으로 확장
-        if self.g('island_virtual') and abs(gd) > 0.1 and not self.isl_obs:
+        if self.g('island_virtual') and abs(gd) > 0.1 and (not self.isl_obs or self.g('island_pole_first')):
             sp = self.pl.detect_center_pole(max(s + 0.3, 1.5), min(self.goal + 0.6, g_lim))
             if sp is not None:
+                self.isl_pole = bool(self.g('island_pole_first'))   # 끔이면 예전처럼 카메라가 다시 덮을 수 있음
                 self.pl.set_island(sp - float(self.g('island_front')), sp + float(self.g('island_back')),
                                    float(self.g('island_half_w')), float(self.g('island_tip_len')))
         vmax = float(self.v_run)
@@ -463,6 +468,10 @@ class AvoidNode(MissionNode):
         s, d, th = self.pose
         if s > self.g('max_avoid_len'):
             self.finish(f'최대 길이 {self.g("max_avoid_len")} m 넘음')
+            return
+        if (self.g('floor_release') and self.mis_floor and self.g('mission_gate')
+                and self.now() - self.mis_t <= self.g('mission_timeout_s')):
+            self.finish('바닥 글자 지남')       # 12-10: 상태머신(sm_core floor_passed)과 같은 판단. 갈림길 정답 여부는 안 봄
             return
         if s > self.goal - self.g('end_margin') and abs(d - self.goal_d()) < self.g('done_d'):
             self.finish('복귀 완료')

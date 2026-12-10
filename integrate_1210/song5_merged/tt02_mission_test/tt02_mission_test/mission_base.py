@@ -35,7 +35,7 @@ class MissionNode(Node):
         P('mission_gate', False)
         P('mission_mode', -1)              # 1 회피 / 3 주차 (sm_core.MODES)
         P('mission_timeout_s', 0.5)
-        self.mis_mode = -1; self.mis_t = -1e9
+        self.mis_mode = -1; self.mis_t = -1e9; self.mis_floor = False
         self.lane = LaneObs()
         self.of = OdomFollow(float(self.g('odom_timeout_s')))
         self.pose = [0.0, 0.0, 0.0]        # 이 노드 좌표계의 차 자세 (뒷축). 하위 클래스가 다시 잡을 수 있음 (reanchor)
@@ -83,6 +83,7 @@ class MissionNode(Node):
     def _on_mission(self, m):
         if len(m.data) > 2:
             self.mis_mode = int(m.data[2]); self.mis_t = self.now()
+            self.mis_floor = len(m.data) > 12 and m.data[12] > 0.5     # 12-10: 바닥 글자 지나고 floor_after_m 감 (sm_core)
 
     def my_turn(self):
         """12-09: 상태머신이 이 미션 차례라고 했는지. mission_gate false 면 늘 True (예전 동작)"""

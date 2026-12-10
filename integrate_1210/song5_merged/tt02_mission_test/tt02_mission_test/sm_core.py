@@ -52,6 +52,7 @@ class Out:
     arm_line: bool = False     # stop_line 노드 켜기
     line_reset: bool = False   # 이번 주기에 새 선 찾기 시작 (이전 고정 지움)
     route_side: str = ''       # 'L' / 'R' / ''  lane_follow 갈림길 쪽
+    floor_passed: bool = False # 12-10: 지금 회피+갈림길 단계에서 바닥 글자 지나고 floor_after_m 갔는지 (avoid_node 가 /mission/state[12] 로 받아 회피 끝냄)
     sensor_stop: bool = False
     events: list = field(default_factory=list)
 
@@ -142,7 +143,7 @@ class MissionSM:
         self.M = missions
         c = dict(conf={'_default': 0.5}, min_h={}, max_x={}, max_y={}, min_n={}, skip_min_s=3.0, skip_frames=3, decel=0.6, v_creep=0.12,
                  floor_classes=['road_a', 'road_b'], floor_gone_s=0.5, floor_after_m=0.5, floor_frames=2,
-                 route_side={1: 'L', 2: 'R'},
+                 route_side={1: 'L', 2: 'R'}, route_hold_m=0.0,   # 12-10 회피 해제 묶음: 0 = 예전 (도균 선택 전 꺼짐)
                  v_slow=0.30, v_slow_ratio=0.0, v_slow_min=0.20)   # 12-10 도균: 서행 = 진입 속도 x v_slow_ratio (0 이면 고정 v_slow)
         c.update(cfg or {})
         self.c = c
@@ -156,6 +157,7 @@ class MissionSM:
         self.prev_arm = False
         self.used = {}               # 표지판 이름 -> 이미 쓴 연속 구간의 시작 시각 (같은 표지판 한 장을 두 미션이 쓰지 않게)
         self.fork_done = False       # 이 미션 안에서 갈림길 끝 신호를 봤는지 (fork 노드는 1 s 만 냄 -> 기억)
+        self.hold_route = None       # 12-10: (쪽, 이 /odom 이동량까지) 회피+갈림길 끝난 뒤에도 route_side 를 합류까지 유지
 
     # ---------- 도움 ----------
     def mis(self):
@@ -253,6 +255,11 @@ class MissionSM:
         m = self.mis()
         if m and m.get('route_side') and self.route:
             out.route_side = self.route
+        elif self.hold_route and not o.fork_done and o.travel < self.hold_route[1]:
+            out.route_side = self.hold_route[0]      # 12-10: 바닥 글자 뒤 route_hold_m 까지 (섬 옆에서 넘겨받아도 고른 길 유지)
+        else:
+            self.hold_route = None
+        out.floor_passed = bool(s and s['type'] == 'mode' and s.get('until') == 'floor_passed' and self.st.get('floor_passed'))
         # 센서 정지 (도균 12-09: 이것만 멈춤)
         if not (o.cam_ok and o.scan_ok):
             out.sensor_stop = True; out.v_cap = 0.0
@@ -365,6 +372,10 @@ class MissionSM:
             self.mode = s['mode']
             if self._mode_done(s, o):
                 ev.append(f'{self.mis()["name"]}: {s["mode"]} 끝 -> 차선')
+                if (s.get('until') == 'floor_passed' and self.mis().get('route_side') and self.route
+                        and 'gone_travel' in self.st and float(self.c['route_hold_m']) > 0):
+                    self.hold_route = (self.route, self.st['gone_travel'] + float(self.c['route_hold_m']))
+                    ev.append(f'갈림길 길 신호 {self.route} 유지: 바닥 글자 뒤 {float(self.c["route_hold_m"]):.1f} m 까지')
                 self.mode = 'lane'
                 self._next_step(t, ev)
         elif ty == 'until_next':
@@ -380,14 +391,16 @@ class MissionSM:
             st = self.st; c = self.c
             seen = any(self.tr.count(cl) >= c['floor_frames'] for cl in c['floor_classes'])
             if seen:
-                st['floor_seen'] = True; st.pop('gone_t', None); st.pop('gone_travel', None)
+                st['floor_seen'] = True; st.pop('gone_t', None); st.pop('gone_travel', None); st['floor_passed'] = False
                 return False
             # 회피가 끝났거나(모드 0) 갈림길 차로 변경이 끝났으면(fork_done) 바닥 글자 지난 뒤 끝
             if not st.get('floor_seen'):
                 return False
             if 'gone_t' not in st:      # 글자가 사라진 때부터 셈 (회피가 아직 켜져 있어도)
                 st['gone_t'] = o.t; st['gone_travel'] = o.travel
+            passed = o.t - st['gone_t'] >= c['floor_gone_s'] and o.travel - st['gone_travel'] >= c['floor_after_m']
+            st['floor_passed'] = passed        # 12-10: 회피 중이어도 알림 -> avoid_node 가 floor_release true 일 때만 이걸로 회피를 끝냄
             if o.avoid_mode == 1 and not self.fork_done:
                 return False
-            return o.t - st['gone_t'] >= c['floor_gone_s'] and o.travel - st['gone_travel'] >= c['floor_after_m']
+            return passed
         return False
