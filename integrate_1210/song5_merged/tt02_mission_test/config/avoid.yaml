@@ -74,7 +74,7 @@ avoid:
     # 계획·추종
     plan_hz: 10.0            # 12-02 도균: 10 Hz (시뮬과 같음). numba+sl3 1회 최대 34 ms [측정 12-02 bag 재생]. 12-01 python 판은 최대 149 ms라 5 Hz였음
     ctrl_hz: 20.0
-    floor_release: false     # 12-10 회피 해제 묶음 (도균 선택 전 꺼짐): true = 바닥 A/B 글자 지나고 floor_after_m 가면 회피 끝
+    floor_release: true      # 12-10 도균 "다 넣자": 회피 해제. 되돌리기 false. true = 바닥 A/B 글자 지나고 floor_after_m 가면 회피 끝
     max_avoid_len: 7.0       # [가정] 회피 시작 후 이 거리 넘으면 무조건 차선 추종으로
     end_margin: 0.3
     done_d: 0.08             # 복귀 목표 차선에서 이 안이면 끝
@@ -98,10 +98,10 @@ avoid:
     fork_timeout_s: 0.5
     island_virtual: true     # 12-09: 표지판·바닥글자(또는 중앙 기둥 LiDAR)로 노란 육각형 섬을 가상 장애물로 등록
     fork_h_k: 44.0           # 표지판 상자 높이 -> 앞 거리 [m*px]
-    island_front: 0.30       # 기둥 앞 육각형 꼭짓점 [m]
-    island_back: 0.60        # 기둥 뒤 육각형 끝 [m]
+    island_front: 0.14       # 기둥 앞 육각형 꼭짓점 [m]. 12-10 도면(기둥 4.13 -> 섬 앞 4.27). 되돌리기 0.30
+    island_back: 1.61        # 기둥 뒤 육각형 끝 [m]. 12-10 도면. 0.60 은 실제 섬보다 0.8~1.4 m 짧았음 (녹화 5개). 되돌리기 0.60
     island_half_w: 0.26      # 육각형 섬 반폭 [m]
-    island_tip_len: 0.20     # 육각형 앞·뒤 뾰족 구간 [m]. 12-10 도면값 후보: front 0.14, back 1.61, tip 0.25 (도균 선택 전, 지금 값 유지)
+    island_tip_len: 0.25     # 육각형 앞·뒤 뾰족 구간 [m]. 12-10 도면 0.25 / 0.23. 되돌리기 0.20
     island_pole_first: false # 12-10: true = 갈림길 확정 뒤 LiDAR 기둥으로 섬. 141601 에서 상자를 기둥으로 잡아 끔
     yellow: 0.78             # [도면]
     edge_margin: 0.05        # 12-03 도균 B: 차체가 바깥 노란 선에서 5 cm 안쪽까지만 계획. 끄기: 0

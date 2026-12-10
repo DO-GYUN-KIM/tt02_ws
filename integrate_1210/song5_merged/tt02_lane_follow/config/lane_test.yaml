@@ -41,7 +41,7 @@ lane_follow:
     corner_lookahead: 0.30
     corner_nominal_gain: 0.5   # 12-10 도균: 코너 미리 꺾기 세기 (1.0 = 패치 원래, 0 = 끔)
     obs_k_tau: 1000000.0       # 12-10 도균: observed_k 끔 (되돌리기: 이 줄 삭제 = 0.10)
-    pl_reseed: 0               # 12-10 코너 출구 선 다시 잡기 (도균님 선택 전, 꺼짐). 켜기 1
+    pl_reseed: 1               # 12-10 도균 "다 넣자": 코너 출구 선 다시 잡기. 되돌리기 0
     pl_reseed_s: 0.15
     bl_comp: 0.02              # 12-10 도균 "켜서 넣자": 직선 틈(유격) 보정 [rad], 직선(|곡률| < bl_comp_k)에서만. 끄기 0.0
     bl_comp_k: 0.15

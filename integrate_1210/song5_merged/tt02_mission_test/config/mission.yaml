@@ -31,7 +31,7 @@ mission_sm:
     conf_values: [0.4, 0.5, 0.5, 0.5]
     floor_after_m: 0.5         # 바닥 A/B 글자가 안 보인 뒤 이만큼 더 가면 차선 (/odom 이동량, 짧은 거리)
     floor_gone_s: 0.5
-    route_hold_m: 0.0          # 12-10 회피 해제 묶음 (도균 선택 전 꺼짐): 고르면 3.0 = 회피 끝난 뒤 바닥 글자 뒤 3 m까지 갈림길 길 신호 유지
+    route_hold_m: 3.0          # 12-10 도균 "다 넣자". 되돌리기 0.0. 3.0 = 회피 끝난 뒤 바닥 글자 뒤 3 m까지 갈림길 길 신호 유지
     # [묶음 1] 12-10 도균 결정: 들어오는 흰 선(감속 시작·지그재그 시작 = cap_after 가 숫자인 line) = 앞 범퍼 기준,
     #   나가는 흰 선(감속 끝 = cap_after null) = 앞바퀴 기준 그대로. 정지선(stop)에는 안 씀.
     #   범퍼 = 앞바퀴 중심 + 0.076 m (차체 앞 0.3225 m [CAD, vehicle.yaml body_center_ahead 근거] - wb 0.257 + 여유 1 cm).
@@ -39,7 +39,7 @@ mission_sm:
     bumper_ahead: 0.076
     #   한 주기(0.1 s) 앞 예측: 들어오는 선을 '남은 거리 - 엔코더 v x 이 값' 으로 판정. 재생 가운데 -1.9 cm (-4.6~+2.0, 14번 모두 ±5 cm 안).
     #   도균 결정 대기 -> 끔 (0.0). 켜려면 0.1
-    line_pred_s: 0.0
+    line_pred_s: 0.1           # 12-10 도균 "다 넣자": 한 주기 앞 예측 켬. 되돌리기 0.0
     cone_start_x: 1.2          # 콘이 뒷축 앞 이 안, 옆 cone_start_y 안에 cone_start_n 개 보여야 콘 미션 시작
     cone_start_y: 0.6          #   (12-03 녹화: 콘은 섬 앞부터 2~6 m 멀리 보임 -> 가까운 것만. fork_node 와 같은 값)
     cone_start_n: 2
@@ -120,7 +120,7 @@ cone:
     cone_max_m: 6.0          # 콘 주행이 이만큼 넘게 길어지면 차선으로 (정지 아님, 도균 12-09 '그 미션만 포기')
     # 도균 12-10 제안: 콘 주행 중 YOLO 콘 yolo_seen_n 개 이상 본 뒤 yolo_exit_n 개 이하가 yolo_exit_s 이어지면 차선 복귀.
     # 기본 꺼짐. 12-03·12-07 콘 구간 오발동 확인 전 (cone_exit_1210)
-    yolo_exit: false
+    yolo_exit: true            # 12-10 도균 "다 넣자" (실차로 확인). 되돌리기 false
     yolo_exit_n: 3
     yolo_exit_s: 0.5
     yolo_seen_n: 4
