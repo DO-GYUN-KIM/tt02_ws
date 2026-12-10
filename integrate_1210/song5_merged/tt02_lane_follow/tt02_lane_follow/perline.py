@@ -18,6 +18,7 @@ DEF = dict(
     sw_win=0.12, sw_lat=0.06, sw_step=0.08, sw_turn=40.0, sw_miss=2,
     guard=True, g_tol=0.005,
     obs_k_tau=0.10, obs_k_min=0.55, obs_k_reset_s=0.25,   # 12-10 yaml: 관측 곡률 필터 [s] / 이 이상이면 곡률 prior 로 씀 [1/m] / 끊기면 0 [s]
+    reseed=0, reseed_s=0.15,   # 12-10 코너 출구 선 바뀜: 1 이면 선을 reseed_s [s] 넘게 못 받은 뒤 다시 볼 때 예측 대신 차 가까운 선부터 다시 잡음 (0 = 예전)
 )
 
 
@@ -212,6 +213,9 @@ class PerLineEstimator:
             if len(P) >= q["min_pts"] and np.ptp(P[:, 0]) + np.ptp(P[:, 1]) >= q["min_span"]:
                 lp = self._fit_line((y, 0.0, 0.0, 0.0), P)
                 out[side] = (lp, P)
+        if self.q["reseed"] and 1 in out and -1 in out and self._width(out[1][0], out[-1][0]) < self.q["w_min"]:
+            keep = 1 if abs(out[1][0][0]) > abs(out[-1][0][0]) else -1    # 한 선이 양쪽으로 잡힘 -> 차에서 먼 쪽 판단 하나만
+            out = {keep: out[keep]}
         return out
 
     # ------------------------------------------------------------ 한 장면
@@ -224,7 +228,8 @@ class PerLineEstimator:
             pts = np.asarray(pts, float)[:, :2]
             staleL = self.L is None or self.tL is None or t - self.tL > q["line_hold"]
             staleR = self.R is None or self.tR is None or t - self.tR > q["line_hold"]
-            if (staleL and staleR) or self.mode in ("init", "lost"):
+            gap = q["reseed"] and self.t_last is not None and t - self.t_last > q["reseed_s"]
+            if (staleL and staleR) or self.mode in ("init", "lost") or gap:
                 sd = self._seed(pts); info["seeded"] = len(sd)
                 if 1 in sd:
                     self.L = sd[1][0]; self.tL = t; self.endL = float(np.hypot(*sd[1][1].T).max())
