@@ -41,6 +41,8 @@ DEFAULT_CFG = dict(
     use_heading=False,      # 12-02 도균: 격자 점 방향(방향 3개 상태 격자, sl3) 켜기/끄기. numba 필요
     sl3_angles_deg=[-20.0, 0.0, 20.0],   # sl3 격자 점 방향 [deg] (회피 연구 스레드 값)
     sl3_threads=4,          # sl3 병렬 코어 수
+    shadow_m=0.0,           # 12-11 상자 접촉 13번: 상자 옆면이 접촉 0.1~1.0 s 전에야 기억에 들어옴 -> 본 점 뒤(LiDAR 반대쪽)를 이만큼 막힌 것으로 기억.
+                            #   상자 20 x 30 cm [도균 줄자 12-01]. 0 = 예전 (본 점만). 켜기 후보 0.25
 )
 
 
@@ -170,10 +172,20 @@ class AvoidPlanner:
         return ok, dict(obs=obs_min, edge=edge_min, isl=isl_min, score=score)
 
     # ---------------- 기억 격자 ----------------
-    def add_points(self, S, D):
+    def add_points(self, S, D, origin=None):
+        """origin = 그 스캔 때 LiDAR 위치 (s, d). shadow_m > 0 이고 origin 이 있으면 각 점 뒤를 광선 방향으로 shadow_m 만큼 더 막음"""
         c = self.c
-        i = np.round((np.asarray(S) - c['grid_s0']) / c['res']).astype(int)
-        j = np.round((np.asarray(D) + c['grid_d']) / c['res']).astype(int)
+        S = np.asarray(S, float); D = np.asarray(D, float)
+        sh = float(c.get('shadow_m', 0.0) or 0.0)
+        if sh > 0.0 and origin is not None and S.size:
+            vs = S - float(origin[0]); vd = D - float(origin[1])
+            n = np.hypot(vs, vd); n[n < 1e-6] = 1.0
+            us, ud = vs / n, vd / n
+            k = np.arange(1, int(math.ceil(sh / (0.5 * c['res']))) + 1) * (0.5 * c['res'])   # 반 칸 간격 (빈칸 없이)
+            S = np.concatenate([S, (S[:, None] + us[:, None] * k[None, :]).ravel()])
+            D = np.concatenate([D, (D[:, None] + ud[:, None] * k[None, :]).ravel()])
+        i = np.round((S - c['grid_s0']) / c['res']).astype(int)
+        j = np.round((D + c['grid_d']) / c['res']).astype(int)
         ok = (i >= 0) & (i < self.NS) & (j >= 0) & (j < self.ND)
         if ok.any():
             self.occ[i[ok], j[ok]] = True

@@ -338,7 +338,8 @@ class AvoidNode(MissionNode):
         g_cur = max(float(self.goal), float(self.g('fork_shift_len')) if self.shift else float(self.g('min_goal')))
         zmax = (g_cur + 0.5) if self.shift else max(float(self.g('zone_len')), g_cur + 0.5)
         ok = (np.abs(F[:, 1]) <= self.g('yellow') + self.g('track_margin')) & (F[:, 0] <= zmax)
-        self.pl.add_points(F[ok, 0], F[ok, 1])
+        org = to_frame(np.array([[self.veh.lidar_x, self.veh.lidar_y]]), self.pose)[0]   # 12-11 그림자 채우기용 LiDAR 위치
+        self.pl.add_points(F[ok, 0], F[ok, 1], origin=org)
 
     def check_trigger(self, P):
         t = self.now()

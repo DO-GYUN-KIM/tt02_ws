@@ -144,7 +144,8 @@ class MissionSM:
         c = dict(conf={'_default': 0.5}, min_h={}, max_x={}, max_y={}, min_n={}, skip_min_s=3.0, skip_frames=3, decel=0.6, v_creep=0.12,
                  floor_classes=['road_a', 'road_b'], floor_gone_s=0.5, floor_after_m=0.5, floor_frames=2,
                  route_side={1: 'L', 2: 'R'}, route_hold_m=0.0,   # 12-10 회피 해제 묶음: 0 = 예전 (도균 선택 전 꺼짐)
-                 v_slow=0.30, v_slow_ratio=0.0, v_slow_min=0.20)   # 12-10 도균: 서행 = 진입 속도 x v_slow_ratio (0 이면 고정 v_slow)
+                 v_slow=0.30, v_slow_ratio=0.0, v_slow_min=0.20,   # 12-10 도균: 서행 = 진입 속도 x v_slow_ratio (0 이면 고정 v_slow)
+                 pre_slow_s=0.0)   # 12-11 도균 "흰 선 밟기 전 0.5초 동안 천천히 감속": 들어오는 선 판정 이만큼 [s] 전부터 상한을 거리에 맞춰 내림. 0 = 예전 (선에서 한 번에)
         c.update(cfg or {})
         self.c = c
         self.tr = SignTrack()
@@ -230,6 +231,34 @@ class MissionSM:
         elif kind == 'stop':
             lead = v * float(self.c.get('stop_roll_s', 0.0))         # 판정 뒤 굴러갈 거리 (0 = 끔)
         return o.line_rem - lead <= float(s.get('at', 0.0)) + off
+
+    def _pre_slow(self, s, o, ev):
+        """12-11 도균: 들어오는 흰 선을 밟기 pre_slow_s 초 전부터 상한을 서행 값까지 거리에 맞춰 곧게 내림.
+        서행 값(진입 속도 x 비율)은 감속을 시작하는 순간의 속도로 정함 -> 선에서 다시 재지 않음 (미리 줄인 속도 x 비율이 되지 않게).
+        선을 놓치면(line_rem 없음) 그때 상한 그대로 둠. 정지선·나가는 선에는 안 씀."""
+        ps = float(self.c.get('pre_slow_s', 0.0) or 0.0)
+        if ps <= 0.0 or self._line_kind(s) != 'in' or s.get('cap_after', None) is None:
+            return
+        off = float(self.c.get('bumper_ahead', 0.0)) if s.get('ref', 'bumper') == 'bumper' else 0.0
+        v = max(0.0, o.v or 0.0)
+        d = o.line_rem - v * float(self.c.get('line_pred_s', 0.0)) - float(s.get('at', 0.0)) - off   # 판정까지 남은 거리
+        pre = self.st.get('pre')
+        if pre is None:
+            if self.st.get('pre_skip') or v <= 0.0 or d > v * ps or d <= 0.0:
+                return
+            v0 = v
+            if o.v_entry is not None and math.isfinite(o.v_entry) and o.v_entry > 0.0:
+                v0 = float(o.v_entry)
+            tgt = self._cap_val(s['cap_after'], o, ev)
+            if tgt is None or tgt >= v0:
+                self.st['pre_skip'] = True            # 줄일 것 없음 (하한 때문 등) -> 선에서 예전대로
+                return
+            self.st['pre'] = pre = (v0, float(tgt), d, self.cap)   # 마지막 = 감속 전 상한 (앞 미션에서 이어 온 것, 없으면 None)
+            ev.append(f'{self.mis()["name"]}: 흰 선 {d:.2f} m 전 -> {v0:.2f} 에서 {tgt:.2f} m/s 까지 미리 감속 ({ps:.2f} s)')
+        v0, tgt, d0, prev = pre
+        f = min(1.0, max(0.0, d / d0)) if d0 > 0 else 0.0
+        cap = tgt + (v0 - tgt) * f
+        self.cap = cap if prev is None else min(prev, cap)
 
     # ---------- 한 주기 ----------
     def update(self, o: Obs) -> Out:
@@ -349,8 +378,12 @@ class MissionSM:
             if 'armed' not in self.st:
                 self.st['armed'] = True; self.st['line_new'] = True
                 return
+            if o.line_rem is not None and not self._line_hit(s, o):
+                self._pre_slow(s, o, ev)
             if o.line_rem is not None and self._line_hit(s, o):
-                if 'cap_after' in s:
+                if 'pre' in self.st:
+                    self.cap = self.st['pre'][1]          # 12-11: 감속 시작 때 정한 서행 값 (선 순간 속도는 이미 줄어 있음)
+                elif 'cap_after' in s:
                     self.cap = self._cap_val(s['cap_after'], o, ev)
                 ev.append(f'{self.mis()["name"]}: 흰 가로선 (남은 {o.line_rem:+.3f} m) -> 속도 상한 {self.cap}')
                 self._next_step(t, ev)
