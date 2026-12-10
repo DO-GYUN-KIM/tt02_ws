@@ -43,7 +43,7 @@ lane_follow:
     obs_k_tau: 1000000.0       # 12-10 도균: observed_k 끔 (되돌리기: 이 줄 삭제 = 0.10)
     pl_reseed: 0               # 12-10 코너 출구 선 다시 잡기 (도균님 선택 전, 꺼짐). 켜기 1
     pl_reseed_s: 0.15
-    bl_comp: 0.0               # 12-10 직선 틈(유격) 보정 [rad] (도균님 선택 전, 꺼짐). 켜기 0.02
+    bl_comp: 0.02              # 12-10 도균 "켜서 넣자": 직선 틈(유격) 보정 [rad], 직선(|곡률| < bl_comp_k)에서만. 끄기 0.0
     bl_comp_k: 0.15
     ff_gain: 0.30
     steer_gain: 1.2            # 12-04 song3 도균 "더 확 꺾게": 조향 배율 (1.0 = 예전). 실행 중: ros2 param set /lane_follow steer_gain 1.3
