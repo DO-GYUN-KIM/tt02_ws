@@ -1,0 +1,50 @@
+# 주차 시험 (전진 한 번 꺾기, 카메라 흰 가로선 + LiDAR 옆 칸, 폐루프). 12-01. parking_1201/park.yaml 바탕.
+# 표시: [측정] [도면] [CAD] [bag] [시뮬] [가정] [미확인]
+park:
+  ros__parameters:
+    enable: false            # launch run:=true 일 때만 true. false면 꺾는 중 속도 0
+    start_active: true       # 미션 관리자 없음: 켜자마자 칸 찾기
+    entry_require: both      # 도균 12-01: 카메라 흰 가로선 + LiDAR 옆 칸 둘 다. 카메라가 선을 못 잡으면 lidar 로 바꿔 시험
+    # 지도
+    slot_w: 0.50             # [측정 12-01 도균 줄자 50 cm, 도면과 같음] 칸 안쪽 가로 (차로 방향)
+    slot_d: 0.60             # [측정 12-01 도균 줄자 60 cm, 도면과 같음] 칸 안쪽 세로. 칸 실제 '깊이' 위치는 [미확인]
+    line_to_slot_x0: 0.996   # [도면] 흰 가로선 가운데 -> 칸 왼쪽 선 안쪽
+    lane_to_slot_y1: 0.2725  # [도면] 차로 가운데 -> 칸 입구 선 안쪽
+    neigh_pitch: 1.04        # [도면] 옆 칸 두 장애물 가운데 사이
+    neigh_pitch_tol: 0.15
+    obst_half: 0.10          # 상자 20 x 30 cm [측정 12-01]. 도균 12-01: 가로(30 cm)가 차로 방향 -> 깊이 20 cm -> 반 0.10
+    lidar_search_right: [0.10, 1.30]
+    # 차
+    wb: 0.257                # [CAD]
+    body_center_ahead: 0.13475   # [CAD]
+    r_min: 0.74              # [bag]
+    # 계획·제어
+    r_plan: 0.90             # [시뮬] 꺾기 시작 반경
+    v_turn: 0.30             # [가정] 꺾는 동안 속도 (첫 시험 0.3)
+    decel: 0.6               # [가정]
+    stop_dist: 0.02          # [가정] 정지 거리 시험으로 교체
+    closed_loop: true        # 도균 결정 12-01
+    freeze_dist: 0.12
+    cam_lidar_gate: 0.15
+    ema: 0.5
+    # 센서
+    lidar_x: 0.283           # [CAD]
+    lidar_yaw_offset: 3.14159  # [기록] LiDAR 앞 = laser -x
+    self_filter_r: 0.18      # [측정 12-01 녹화분석] 차 자기 몸 거르기
+    scan_max_range: 2.5
+    cluster_gap: 0.06
+    cluster_min_pts: 3
+    cluster_max_size: 0.5
+    white_line_min: 0.30     # [가정] 이 범위 밖 가로선 거리는 버림
+    white_line_max: 1.40
+    enc_k0: 0.000868         # [측정 11-30]
+    enc_timeout_s: 0.5
+    lane_timeout_s: 0.3
+    ctrl_hz: 20.0
+
+# 주차 모드에서 lane_points에 덮는 값 (흰 가로선 내기)
+lane_points:
+  ros__parameters:
+    white_line_pub: true
+    white_line_class: 2      # lane_seg_v4: 0 lane_yellow / 1 lane_white_dashed / 2 stop_line
+    white_line_conf: 0.4     # [가정]

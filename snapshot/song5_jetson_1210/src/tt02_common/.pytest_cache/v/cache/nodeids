@@ -1,0 +1,9 @@
+[
+  "test/test_vehicle.py::test_encoder",
+  "test/test_vehicle.py::test_encoder_burst_uses_stamp",
+  "test/test_vehicle.py::test_limits_and_radius",
+  "test/test_vehicle.py::test_missing_value_names_field",
+  "test/test_vehicle.py::test_sustained",
+  "test/test_vehicle.py::test_table_must_be_sorted_with_zero",
+  "test/test_vehicle.py::test_to_us_ends_center_and_clip"
+]

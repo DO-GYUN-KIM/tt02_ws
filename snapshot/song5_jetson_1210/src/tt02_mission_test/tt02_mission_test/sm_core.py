@@ -1,0 +1,369 @@
+"""미션 상태머신 계산 (12-09, ROS 없음). 노드(mission_sm_node)와 녹화 재생·시험이 같은 코드를 씀.
+
+도균 12-09 정한 것
+  - 미션 전환 = 정해진 순서 + YOLO 표지판·바닥 글자 + 흰 가로선 + LiDAR 위치(도면 좌표) 확인
+  - 놓쳤을 때 = 뒤 미션 시작 신호가 보이면 건너뛰기 + 위치가 미션 구간을 지나면 강제 진행 (도미노 방지)
+  - 이상 = 센서(카메라·LiDAR)가 끊길 때만 정지. 미션 판단이 꼬이면 그 미션만 포기하고 차선 따라 계속
+  - 지시 = 이 계산이 '지금 미션·모드·속도 상한'을 내고, 차선·회피·콘·주차 노드는 그걸 따름
+도균 12-09 12:18 흐름 (mission.yaml 의 순서가 이것):
+  서행 표지판 -> 흰 가로선 밟으면 서행 -> 다음 흰 가로선 밟으면 복귀 / 지그재그도 같음
+  횡단보도 -> 정지선 앞에 정지 -> 3.5 s 뒤 출발 / 회피(+갈림길 A/B) -> 바닥 A/B 지나면 차선
+  콘 -> 콘 사이 LiDAR 주행 -> 앞에 콘이 없으면 차선 / 바닥 서행 -> 서행 -> 정지선 정지 -> 초록불 5프레임 -> 출발
+  주차 표지판 -> 주차 모드
+숫자(속도, 거리, 프레임 수, 도면 구간)는 전부 mission.yaml. 여기 기본값은 시험용.
+
+좌표: 도면 = 트랙 도면(map.pdf) 왼쪽 아래 원점, x 오른쪽, y 위 [m]. 차 자세 = 뒷축.
+엔코더 거리로 위치를 세지 않음 (도균 금지). 짧은 거리(바닥 글자 지난 뒤 0.5 m 등)만 /odom 이동량으로 셈.
+"""
+import math
+from dataclasses import dataclass, field
+
+MODES = {'lane': 0, 'avoid': 1, 'cone': 2, 'park': 3}
+
+
+@dataclass
+class Obs:
+    """한 주기의 입력. 없는 값은 None."""
+    t: float
+    dets: list = field(default_factory=list)   # [(이름, conf, X 앞, Y 왼쪽, 상자 높이 px)] 이번 주기에 새로 온 검출 프레임 (없으면 [])
+    det_frame: bool = False                    # 이번 주기에 YOLO 프레임이 새로 왔는지 (연속 프레임 세기)
+    line_rem: float = None                     # 앞바퀴 -> 고정된 흰 가로선 [m] (+ 선 앞). stop_line 노드
+    pose: tuple = None                         # 도면 좌표 차 자세 (x, y, yaw). /odom 끊기면 None
+    travel: float = 0.0                        # /odom 누적 이동 [m] (짧은 거리 계산에만)
+    cam_ok: bool = True
+    scan_ok: bool = True
+    avoid_mode: int = 0                        # /avoid/state[0] (0 차선, 1 회피 중)
+    cone_done: bool = False                    # /cone/state 끝 (콘 구간 지나 차선으로 넘김)
+    park_state: int = 0                        # /park/state[0] (0 WAIT 1 SEARCH 2 TURN 3 STOP)
+    fork_choice: int = 0                       # /fork/state[2] (0 모름 1 A 2 B)
+    fork_done: bool = False                    # /fork/state[7] (갈림길 차로 변경 끝: 앞 1.2 m 안 콘 2개 이상)
+    v_entry: float = None                      # 12-10 서행 상한 기준 속도 [m/s] (entry_speed: 엔코더 실측 0.2 s 평균, 없으면 v_set). None = 모름
+    v_entry_src: str = ''                      # 'enc' / 'v_set' (로그용)
+
+
+@dataclass
+class Out:
+    mission: int = 0
+    name: str = ''
+    step: int = 0
+    mode: str = 'lane'
+    v_cap: float = None        # None = 상한 없음
+    arm_line: bool = False     # stop_line 노드 켜기
+    line_reset: bool = False   # 이번 주기에 새 선 찾기 시작 (이전 고정 지움)
+    route_side: str = ''       # 'L' / 'R' / ''  lane_follow 갈림길 쪽
+    sensor_stop: bool = False
+    events: list = field(default_factory=list)
+
+
+def resolve(missions, refs):
+    """missions_json 안 "v_slow" 같은 글자 값을 파라미터 숫자로"""
+    def r(v):
+        return refs[v] if isinstance(v, str) and v in refs else v
+    for m in missions:
+        for s in m['steps']:
+            for k in ('cap', 'cap_after', 'at'):
+                if k in s:
+                    s[k] = r(s[k])
+    return missions
+
+
+def entry_speed(samples, t, win=0.2, stale_s=0.3, v_min=0.1):
+    """12-10 도균 '흰 선 순간 실측 (0.2초)': 서행 상한 기준 진입 속도. samples = [(시각, v_enc, v_set)] (/lane_follow/debug [7], [8]).
+    직전 win s 안 v_enc 평균. 그 안에 값이 없으면 가장 최근 값 하나 (stale_s 넘게 묵었으면 안 씀).
+    그 값이 v_min 미만이거나 없으면 가장 최근 v_set. -> (값, 'enc' | 'v_set') / (None, '')"""
+    if not samples:
+        return None, ''
+    ve = [v for ts, v, _ in samples if t - win <= ts <= t and math.isfinite(v)]
+    if not ve:
+        ts, v, _ = samples[-1]
+        ve = [v] if (t - ts <= stale_s and math.isfinite(v)) else []
+    if ve and sum(ve) / len(ve) >= v_min:
+        return sum(ve) / len(ve), 'enc'
+    vs = samples[-1][2]
+    return (vs, 'v_set') if math.isfinite(vs) and vs > 0.0 else (None, '')
+
+
+def in_box(pose, box):
+    """box = [xmin, xmax, ymin, ymax] (도면 m). pose None 이면 판단 못 함 -> None"""
+    if pose is None or not box:
+        return None
+    return box[0] <= pose[0] <= box[1] and box[2] <= pose[1] <= box[3]
+
+
+class SignTrack:
+    """클래스별 연속 프레임 수와 '연속으로 보이기 시작한 시각'. 프레임이 오는데 그 클래스가 없으면 끊김."""
+
+    def __init__(self):
+        self.n = {}; self.since = {}; self.last = {}
+
+    def update(self, t, dets, frame, c):
+        """c = 설정: conf, min_h (상자 높이 px), max_x / max_y (바닥 투영 거리 m, 콘처럼 바닥에 있는 것만), min_n (한 장에 몇 개)"""
+        if not frame:
+            return
+        cnt = {}
+        for name, conf, X, Y, h in dets:
+            if conf < c['conf'].get(name, c['conf'].get('_default', 0.5)) or h < c['min_h'].get(name, 0.0):
+                continue
+            if name in c['max_x'] and not (0.0 < X <= c['max_x'][name] and abs(Y) <= c['max_y'].get(name, 9.0)):
+                continue
+            cnt[name] = cnt.get(name, 0) + 1
+        seen = {k for k, v in cnt.items() if v >= c['min_n'].get(k, 1)}
+        for name in set(self.n) | seen:
+            if name in seen:
+                if t - self.last.get(name, -1e9) > c.get('streak_gap_s', 3.0):
+                    self.since[name] = t      # 깜빡임(streak_gap_s 안)은 같은 연속으로 봄: '언제부터 보였나' 가 리셋되지 않게
+                self.n[name] = self.n.get(name, 0) + 1
+                self.last[name] = t
+            else:
+                self.n[name] = 0
+
+    def count(self, name):
+        return self.n.get(name, 0)
+
+
+class MissionSM:
+    """missions = mission.yaml 의 목록. 각 미션 = dict(name, steps=[...], window, exit, timeout_s).
+    step 종류
+      sign       classes, frames                     : 표지판·글자가 frames 프레임 연속 -> 다음
+      line       at, cap_after, stop(bool)           : 흰 가로선 고정 뒤 앞바퀴가 선 at m 앞까지 오면 cap_after 적용 -> 다음
+                                                       stop 이면 다가가는 동안 v = sqrt(2 a (남은 거리)) 로 줄임
+      cap        cap                                 : 속도 상한 바꾸고 바로 다음 (null = 상한 없음)
+      hold       time_s                              : time_s 동안 정지
+      hold_until classes, frames, max_s              : 그 클래스가 frames 프레임 연속 보일 때까지 정지 (max_s 0 = 끝없이)
+      mode       mode, until                         : avoid / cone / park 모드. until = floor_passed | cone_done | park_stop
+      until_next                                     : 다음 미션 시작 신호가 올 때까지 (그 신호로 정상 종료)
+    """
+
+    def __init__(self, missions, cfg=None, start=0):
+        self.M = missions
+        c = dict(conf={'_default': 0.5}, min_h={}, max_x={}, max_y={}, min_n={}, skip_min_s=3.0, skip_frames=3, decel=0.6, v_creep=0.12,
+                 floor_classes=['road_a', 'road_b'], floor_gone_s=0.5, floor_after_m=0.5, floor_frames=2,
+                 route_side={1: 'L', 2: 'R'},
+                 v_slow=0.30, v_slow_ratio=0.0, v_slow_min=0.20)   # 12-10 도균: 서행 = 진입 속도 x v_slow_ratio (0 이면 고정 v_slow)
+        c.update(cfg or {})
+        self.c = c
+        self.tr = SignTrack()
+        self.i = int(start) if 0 <= int(start) < len(missions) else 0; self.k = 0   # start: 이 미션부터 시작 (앞 미션은 안 함)
+        self.t_mis = None; self.t_step = None
+        self.cap = None; self.mode = 'lane'
+        self.missed = []; self.done_all = False
+        self.st = {}                 # 단계 안 기억 (바닥 글자 봤는지 등)
+        self.route = ''
+        self.prev_arm = False
+        self.used = {}               # 표지판 이름 -> 이미 쓴 연속 구간의 시작 시각 (같은 표지판 한 장을 두 미션이 쓰지 않게)
+        self.fork_done = False       # 이 미션 안에서 갈림길 끝 신호를 봤는지 (fork 노드는 1 s 만 냄 -> 기억)
+
+    # ---------- 도움 ----------
+    def mis(self):
+        return self.M[self.i] if self.i < len(self.M) else None
+
+    def step(self):
+        m = self.mis()
+        return m['steps'][self.k] if m and self.k < len(m['steps']) else None
+
+    def _enter_mission(self, i, t, why, ev):
+        if self.i < len(self.M) and i != self.i and why != 'done':
+            self.missed.append(self.M[self.i]['name'])
+        self.i = i; self.k = 0; self.t_mis = t; self.t_step = t; self.st = {}; self.fork_done = False; self.route = ''
+        if not (i < len(self.M) and self.M[i].get('keep_cap')):
+            self.cap = None          # 미션이 바뀌면 속도 상한을 풂 (keep_cap: 앞 미션 서행을 이어 감, 예: 지그재그 -> 횡단보도)
+        self.mode = 'lane'
+        if i >= len(self.M):
+            self.done_all = True
+            ev.append(f'모든 미션 끝 (놓친 미션: {", ".join(self.missed) or "없음"})')
+        else:
+            ev.append(f'미션 {self.M[i]["name"]} 시작 ({why})')
+
+    def _next_step(self, t, ev):
+        self.k += 1; self.t_step = t; self.st = {}
+        m = self.mis()
+        if self.k >= len(m['steps']):
+            ev.append(f'미션 {m["name"]} 끝')
+            self._enter_mission(self.i + 1, t, 'done', ev)
+
+    def _use(self, classes):
+        for cl in classes:
+            if cl in self.tr.since:
+                self.used[cl] = self.tr.since[cl]
+
+    def _cap_val(self, v, o, ev):
+        """단계의 cap 값 -> 숫자. 'v_slow' 글자면 (12-10 도균 '원래 속도의 60%') 이 순간 진입 속도 x 비율로 정하고 그 미션 동안 고정"""
+        if v != 'v_slow':
+            return v
+        c = self.c; r = float(c['v_slow_ratio'] or 0.0)
+        if r <= 0.0:
+            return float(c['v_slow'])
+        ve = o.v_entry
+        if ve is None or not math.isfinite(ve) or ve <= 0.0:
+            ev.append(f'서행 상한 = 고정 {c["v_slow"]:.2f} m/s (진입 속도 모름)')
+            return float(c['v_slow'])
+        cap = min(max(r * ve, float(c['v_slow_min'])), ve)
+        src = {'enc': '엔코더', 'v_set': 'v_set'}.get(o.v_entry_src, o.v_entry_src)
+        ev.append(f'서행 상한 = {r:g} x 진입 {ve:.2f} m/s({src}) = {cap:.2f} m/s (하한 {c["v_slow_min"]:.2f})')
+        return cap
+
+    def _sign_ok(self, s):
+        return any(self.tr.count(cl) >= int(s.get('frames', 3)) for cl in s['classes'])
+
+    # ---------- 한 주기 ----------
+    def update(self, o: Obs) -> Out:
+        ev = []
+        if self.t_mis is None:
+            self._enter_mission(self.i, o.t, 'start', ev)
+        self.tr.update(o.t, o.dets, o.det_frame, self.c)
+        if not self.done_all:
+            self._check_skip_force(o, ev)
+        if o.fork_choice in self.c['route_side'] and not o.fork_done:
+            self.route = self.c['route_side'][o.fork_choice]
+        if o.fork_done:
+            self.fork_done = True
+        if not self.done_all:
+            self._run_step(o, ev)
+
+        out = Out(mission=self.i, name=(self.mis() or {}).get('name', 'end'), step=self.k, mode=self.mode,
+                  v_cap=self.cap, events=ev)
+        s = self.step()
+        out.arm_line = bool(s and s['type'] == 'line')
+        out.line_reset = out.arm_line and self.st.get('line_new', False)
+        self.st['line_new'] = False
+        m = self.mis()
+        if m and m.get('route_side') and self.route:
+            out.route_side = self.route
+        # 센서 정지 (도균 12-09: 이것만 멈춤)
+        if not (o.cam_ok and o.scan_ok):
+            out.sensor_stop = True; out.v_cap = 0.0
+        # stop 선 다가가기 감속
+        if s and s['type'] == 'line' and s.get('stop') and o.line_rem is not None:
+            d = max(0.0, o.line_rem - float(s.get('at', 0.0)))
+            v = max(self.c['v_creep'], math.sqrt(2 * self.c['decel'] * d))
+            out.v_cap = v if out.v_cap is None else min(out.v_cap, v)
+        return out
+
+    def _check_skip_force(self, o, ev):
+        m = self.mis()
+        # 1) 위치가 이 미션 구간 끝을 지남 -> 강제 진행
+        if in_box(o.pose, m.get('exit')):
+            ev.append(f'미션 {m["name"]}: 위치가 구간을 지남 -> 강제 진행')
+            self._enter_mission(self.i + 1, o.t, 'force', ev); return
+        # 2) 시간 초과 -> 그 미션만 포기
+        to = float(m.get('timeout_s', 0) or 0)
+        if to > 0 and o.t - self.t_mis > to:
+            ev.append(f'미션 {m["name"]}: {to:.0f} s 넘음 -> 포기하고 다음')
+            self._enter_mission(self.i + 1, o.t, 'timeout', ev); return
+        # 2.5) 회피/갈림길이 이미 시작됐는데 상태머신이 아직 앞 미션에 묶여 있으면 즉시 회피+갈림길로 전이 (지연 방지)
+        if o.avoid_mode == 1 or (o.fork_choice in self.c['route_side'] and not o.fork_done):
+            for j in range(self.i + 1, len(self.M)):
+                mj = self.M[j]
+                if mj.get('route_side') or any(st.get('type') == 'mode' and st.get('mode') == 'avoid' for st in mj.get('steps', [])):
+                    why_txt = '회피 시작' if o.avoid_mode == 1 else '갈림길 확정'
+                    ev.append(f'{mj["name"]} 신호({why_txt}) -> 앞 미션 건너뜀')
+                    between = [self.M[q]['name'] for q in range(self.i + 1, j)]
+                    self._enter_mission(j, o.t, 'skip', ev)
+                    self.missed += between
+                    return
+        # 3) 다음 미션 시작 신호 -> 건너뛰기 (until_next 단계면 정상 끝). 회피가 조향을 잡고 있는 동안은 안 넘김
+        # 갈림길 끝(fork_done)이면 회피 노드가 아직 모드 1이어도 콘 표지판 건너뛰기 허용
+        if o.avoid_mode == 1 and not self.fork_done:
+            return
+        for j in (self.i + 1, self.i + 2):
+            if j >= len(self.M):
+                break
+            s0 = self.M[j]['steps'][0]
+            if s0['type'] != 'sign':
+                continue
+            cur = self.step()
+            own = set(cur['classes']) if cur is not None and cur['type'] == 'sign' else set()
+            # 지금 단계가 같은 표지판을 기다리는 중이면 그 표지판은 지금 미션 것 (예: 서행 표지판 = 감속구간·지그재그 둘 다)
+            # 이미 앞 미션이 쓴 표지판(같은 연속 구간)은 다시 안 씀. 예: 출발 직후 서행 표지판으로 감속구간 시작 -> 바로 지그재그로 건너뛰던 문제
+            cls = [cl for cl in s0['classes'] if cl not in own
+                   and self.tr.since.get(cl, -1e9) > self.used.get(cl, -1e9)
+                   and self.tr.count(cl) >= max(int(s0.get('frames', 3)), self.c['skip_frames'])]
+            if not cls:
+                continue
+            normal = cur is not None and cur['type'] == 'until_next' and j == self.i + 1
+            fresh = all(self.tr.since.get(cl, -1e9) >= self.t_mis + self.c['skip_min_s'] for cl in cls)
+            win = in_box(o.pose, self.M[j].get('window'))
+            if win is False or (win is None and not fresh and not normal):
+                continue      # 위치가 그 미션 구간 밖 / 위치 없고 이 미션 들어오기 전부터 보이던 표지판 -> 무시
+            ev.append(f'{self.M[j]["name"]} 신호({cls[0]}) -> ' + ('정상 넘김' if normal else f'미션 {m["name"]} 놓침, 건너뜀'))
+            if normal:
+                self._enter_mission(j, o.t, 'done', ev)
+            else:
+                between = [self.M[q]['name'] for q in range(self.i + 1, j)]
+                self._enter_mission(j, o.t, 'skip', ev)
+                self.missed += between
+            self._use(cls)
+            self._next_step(o.t, ev)     # 시작 신호 단계는 이미 만족
+            return
+
+    def _run_step(self, o, ev):
+        for _ in range(4):           # 한 주기에 여러 단계가 바로 끝날 수 있음 (cap 등)
+            s = self.step()
+            if s is None:
+                return
+            k0, i0 = self.k, self.i
+            self._do(s, o, ev)
+            if (self.k, self.i) == (k0, i0) or self.done_all:
+                return
+
+    def _do(self, s, o, ev):
+        ty = s['type']; t = o.t
+        if ty == 'sign':
+            win = in_box(o.pose, self.mis().get('window'))
+            if self._sign_ok(s) and win is not False:
+                ev.append(f'{self.mis()["name"]}: {"/".join(s["classes"])} 확인')
+                self._use([cl for cl in s['classes'] if self.tr.count(cl) > 0])
+                self._next_step(t, ev)
+        elif ty == 'line':
+            if 'armed' not in self.st:
+                self.st['armed'] = True; self.st['line_new'] = True
+                return
+            if o.line_rem is not None and o.line_rem <= float(s.get('at', 0.0)):
+                if 'cap_after' in s:
+                    self.cap = self._cap_val(s['cap_after'], o, ev)
+                ev.append(f'{self.mis()["name"]}: 흰 가로선 (남은 {o.line_rem:+.3f} m) -> 속도 상한 {self.cap}')
+                self._next_step(t, ev)
+        elif ty == 'cap':
+            self.cap = self._cap_val(s.get('cap'), o, ev); self._next_step(t, ev)
+        elif ty == 'hold':
+            self.cap = 0.0
+            if t - self.t_step >= float(s['time_s']):
+                self.cap = self._cap_val(s.get('cap_after'), o, ev); ev.append(f'{self.mis()["name"]}: {s["time_s"]} s 정지 끝 -> 출발')
+                self._next_step(t, ev)
+        elif ty == 'hold_until':
+            self.cap = 0.0
+            mx = float(s.get('max_s', 0) or 0)
+            if self._sign_ok(s) or (mx > 0 and t - self.t_step >= mx):
+                self.cap = self._cap_val(s.get('cap_after'), o, ev)
+                ev.append(f'{self.mis()["name"]}: ' + ('출발 신호 확인 -> 출발' if self._sign_ok(s) else f'{mx:.0f} s 기다림 끝 -> 출발'))
+                self._next_step(t, ev)
+        elif ty == 'mode':
+            self.mode = s['mode']
+            if self._mode_done(s, o):
+                ev.append(f'{self.mis()["name"]}: {s["mode"]} 끝 -> 차선')
+                self.mode = 'lane'
+                self._next_step(t, ev)
+        elif ty == 'until_next':
+            pass
+
+    def _mode_done(self, s, o):
+        u = s.get('until')
+        if u == 'cone_done':
+            return o.cone_done
+        if u == 'park_stop':
+            return o.park_state == 3 and False      # 주차는 마지막: 멈춘 채 끝 (모드 유지)
+        if u == 'floor_passed':
+            st = self.st; c = self.c
+            seen = any(self.tr.count(cl) >= c['floor_frames'] for cl in c['floor_classes'])
+            if seen:
+                st['floor_seen'] = True; st.pop('gone_t', None); st.pop('gone_travel', None)
+                return False
+            # 회피가 끝났거나(모드 0) 갈림길 차로 변경이 끝났으면(fork_done) 바닥 글자 지난 뒤 끝
+            if not st.get('floor_seen'):
+                return False
+            if 'gone_t' not in st:      # 글자가 사라진 때부터 셈 (회피가 아직 켜져 있어도)
+                st['gone_t'] = o.t; st['gone_travel'] = o.travel
+            if o.avoid_mode == 1 and not self.fork_done:
+                return False
+            return o.t - st['gone_t'] >= c['floor_gone_s'] and o.travel - st['gone_travel'] >= c['floor_after_m']
+        return False

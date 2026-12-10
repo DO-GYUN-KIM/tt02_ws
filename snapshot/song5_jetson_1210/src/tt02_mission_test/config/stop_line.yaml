@@ -1,0 +1,13 @@
+# 정지선 거리 노드 (12-06, 도균 "세 가지 적용해"). 근거: 학교컴 mission_sm_1204/odom_line_check.md
+stop_line:
+  ros__parameters:
+    anchor_max_x: 0.8        # [측정 12-06] 1.25 m 고정 5 cm 안 30 % -> 0.8 m 79 %. 이보다 먼 관측은 고정에 안 씀
+    anchor_min_x: 0.0
+    max_yaw_rate_deg: 10.0   # [측정 12-06] 회전 10°/s 이상에서 고정하면 +6~9 cm 튐
+    keep_n: 5                # 최근 관측 중앙값으로 계속 갱신
+    max_jump: 0.10           # [가정] 고정된 선과 10 cm 넘게 다르면 다른 선
+    lane_half: 0.20          # [가정] 차로 안쪽 폭 0.50 [도면]
+    min_score: 0.4           # [가정] lane_points white_line_conf 와 같게
+    cam_latency_s: 0.08      # [측정 12-03] park.yaml 과 같음
+    yaw_rate_window_s: 0.2
+    pub_hz: 30.0

@@ -1,0 +1,8 @@
+[
+  "test/test_park_lane.py::test_left_line_gate_and_missing",
+  "test/test_park_lane.py::test_left_line_picks_near_left_line_and_ignores_slots",
+  "test/test_park_lane.py::test_sign_conf_from_det",
+  "test/test_park_lane.py::test_sign_dist_gate",
+  "test/test_park_lane.py::test_switch_sign_needs_n_in_a_row",
+  "test/test_park_lane.py::test_switch_width"
+]

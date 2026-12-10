@@ -1,0 +1,10 @@
+[
+  "test/test_speed_loop.py::test_encoder_dead_gives_up",
+  "test/test_speed_loop.py::test_estimator_quantized",
+  "test/test_speed_loop.py::test_full_battery_reaches_target_fast",
+  "test/test_speed_loop.py::test_quad_direction_and_count",
+  "test/test_speed_loop.py::test_quad_rejects_glitches",
+  "test/test_speed_loop.py::test_target_steps",
+  "test/test_speed_loop.py::test_weak_battery_starts_within_half_second",
+  "test/test_speed_loop.py::test_weak_battery_still_reaches_target"
+]
