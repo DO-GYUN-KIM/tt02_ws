@@ -33,7 +33,7 @@ class ConeNode(Node):
                 P(k, v)
         stage = dict(entry_x=1.2, entry_y=0.6, exit_hold_s=0.6, v_wait=0.30, v_rejoin=0.20, rejoin_stable_s=0.5,
                      rejoin_dsteer=0.08, rejoin_steer_max=0.25, rejoin_max_m=0.5, wait_max_m=1.5, cone_max_m=6.0,
-                     yolo_exit=False, yolo_exit_n=3, yolo_exit_s=0.5, yolo_seen_n=4)
+                     yolo_exit=False, yolo_exit_n=3, yolo_exit_s=0.5, yolo_seen_n=4, yolo_front_x=1.0)
         for k, v in stage.items():
             P(k, v)
         P('lane_timeout_s', 0.5); P('odom_timeout_s', 0.3); P('mode_code', 2)
@@ -75,9 +75,10 @@ class ConeNode(Node):
         if not self.active or len(d) < 2:
             return
         k, cf = int(self.g('yolo_cone_cls')), float(self.g('yolo_cone_conf'))
-        n = sum(1 for i in range(int(d[1])) if len(d) >= 10 + 8 * i
-                and int(d[2 + 8 * i]) == k and d[3 + 8 * i] >= cf)
-        self.stg.set_yolo(self.now(), n)
+        xs = [d[4 + 8 * i] for i in range(int(d[1])) if len(d) >= 10 + 8 * i
+              and int(d[2 + 8 * i]) == k and d[3 + 8 * i] >= cf]
+        fx = float(self.g('yolo_front_x'))
+        self.stg.set_yolo(self.now(), len(xs), sum(1 for x in xs if 0.0 < x <= fx))
 
     def on_odom(self, m):
         q = m.pose.pose.orientation

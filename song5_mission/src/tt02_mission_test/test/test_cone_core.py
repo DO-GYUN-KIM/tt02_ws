@@ -95,3 +95,13 @@ def test_yolo_exit_rule():
     off = ConeStage(ConeFollower(ConeCfg()))   # 기본 꺼짐
     off.state = 'cone'; off.set_yolo(0, 9); off.set_yolo(0.1, 0)
     assert not off.yolo_exit_now(5.0)
+
+
+def test_yolo_exit_front():
+    s = ConeStage(ConeFollower(ConeCfg()), yolo_exit=True)
+    s.state = 'cone'; s.s0 = 0.0
+    s.set_yolo(0.0, 8)
+    s.set_yolo(0.1, 2, n_front=1); s.set_yolo(0.7, 2, n_front=1)
+    assert not s.yolo_exit_now(0.8)       # 앞 1 m 안 콘 남음
+    s.set_yolo(0.8, 2, n_front=0); s.set_yolo(1.4, 2, n_front=0)
+    assert s.yolo_exit_now(1.4)
