@@ -10,10 +10,17 @@ if ps -ef | grep -Ei 'ros2 bag record|race.launch|drive_node|pwm' | grep -v grep
 cd ~/tt02_ws && git fetch -q origin $BR
 NEW=$(mktemp -d); git archive origin/$BR integrate_1210/song5_merged | tar -x -C $NEW
 # 1) 바뀐 파일 목록 (Jetson 지금 src 와 비교)
+if [ -n "${BASE_REV:-}" ]; then   # 추가분만: 지난번 넣은 커밋 이후 브랜치에서 바뀐 파일
+  CHG=$(git diff --name-only $BASE_REV origin/$BR -- integrate_1210/song5_merged | sed 's|^integrate_1210/song5_merged/|./|')
+else
 CHG=$(cd $NEW/integrate_1210/song5_merged && find . -type f ! -name '*.bak*' ! -name '*.orig' ! -name '*.rej' | while read f; do cmp -s "$f" "$WS/src/$f" || echo "$f"; done)
+fi
 echo "바뀌는 파일:"; echo "$CHG"
 # 2) 기준본 이후 Jetson에서 바뀐 파일이 있으면 멈춤 (덮어쓰기 방지)
-BASE=$NEW/base; mkdir -p $BASE; git archive origin/$BR integrate_1210/song5_base | tar -x -C $BASE
+# 비교 기준: BASE_REV 가 있으면 그 커밋의 song5_merged (= 지난번 Jetson 에 넣은 상태), 없으면 18:02 기준본
+BASE=$NEW/base; mkdir -p $BASE
+if [ -n "${BASE_REV:-}" ]; then git archive $BASE_REV integrate_1210/song5_merged | tar -x -C $BASE; mv $BASE/integrate_1210/song5_merged $BASE/integrate_1210/song5_base
+else git archive origin/$BR integrate_1210/song5_base | tar -x -C $BASE; fi
 for f in $CHG; do
   if [ -f "$BASE/integrate_1210/song5_base/$f" ] && ! cmp -s "$BASE/integrate_1210/song5_base/$f" "$WS/src/$f"; then
     echo "!! $f 가 18:02 기준본 뒤에 Jetson에서 바뀜 -> 중단"; exit 2; fi; done
