@@ -36,7 +36,7 @@ def run(sm, t0, t1, dt=0.1, **kw):
 
 def test_yaml_defaults():
     _, y = load()
-    assert y['wait_go'] is True and y['v_slow_ratio'] == 0.6 and y['v_slow_min'] == 0.20
+    assert y['wait_go'] is True and y['v_slow_ratio'] == 0.45 and y['v_slow_min'] == 0.25
 
 
 def test_timeout_counts_from_first_update_after_go():
