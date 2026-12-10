@@ -33,6 +33,7 @@ from tt02_common.geom import to_frame
 from .avoid_core import AvoidPlanner, DEFAULT_CFG
 from . import lane_heading as LH
 from . import trigger_core as TC
+from . import pole_pick as PP
 from .mission_base import MissionNode
 
 
@@ -95,6 +96,12 @@ class AvoidNode(MissionNode):
         P('island_half_w', 0.26)           # 육각형 섬 반폭 [m] (= 가운데 차선 반폭)
         P('island_tip_len', 0.20)          # 육각형 앞·뒤 뾰족한 구간 길이 [m]
         P('island_pole_first', False)      # 12-10: true = 확정 뒤 LiDAR 기둥으로 섬 (카메라보다 우선). 기둥 찾기가 상자를 잡는 경우가 있어 기본 끔
+        # 12-10 도균: 섬 기둥 고르기. off = 예전 / lidar = island_pole_first true 와 같음 / yolo_lidar = YOLO 표지판 방향의 얇은 LiDAR 덩어리 (pole_pick.py)
+        P('island_pole_mode', 'off')
+        for k in ('tol_deg', 'cam_off_deg', 'max_w', 'box_excl_deg', 'dist_lo', 'dist_hi', 'pick', 'n_conf', 'gate'):
+            P('island_pole_' + k, PP.DEFAULT_CFG[k])
+        P('camera_info_topic', '/camera/camera_info')
+        P('island_pole_scan_age_s', 0.1)   # 표지판 검출과 짝지을 LiDAR 스캔 최대 나이 [s]
         P('planner_compare', False)        # 12-02 시험용: 매 계획마다 python·numba 두 판을 모두 돌려 /avoid/compare 로 냄
         g = self.g
         self.pl = AvoidPlanner({k: g(k) for k in DEFAULT_CFG}, self.veh)
@@ -116,6 +123,15 @@ class AvoidNode(MissionNode):
         self.last_goal_d = float(self.g('goal_d')); self.goal_floor = 0.0
         self.last_road_yaw = None; self.last_finish_t = -1e9; self.last_finish_d = float(self.g('entry_lane_d'))
         self.isl_obs = []; self.isl_pole = False                  # 회피 좌표계 기준 섬 중심 s 추정치 모음
+        self.pole_mode = str(g('island_pole_mode'))
+        self.pole_cfg = dict(PP.DEFAULT_CFG); self.pole_cfg.update({k: g('island_pole_' + k) for k in
+                             ('tol_deg', 'cam_off_deg', 'max_w', 'box_excl_deg', 'dist_lo', 'dist_hi', 'pick', 'n_conf', 'gate')})
+        self.pole_cfg['fork_h_k'] = float(g('fork_h_k'))
+        self.pole_trk = PP.PoleTrack(self.pole_cfg); self.cam_K = None; self.cam_D = None
+        self.last_P = None; self.last_P_t = -1e9                 # yolo_lidar: 마지막 LiDAR 점 (차 기준)
+        if self.pole_mode == 'yolo_lidar':
+            from sensor_msgs.msg import CameraInfo
+            self.create_subscription(CameraInfo, g('camera_info_topic'), self.on_cam_info, 2)
         self.create_subscription(Float32MultiArray, '/fork/state', self.on_fork, 10)
         self.path = None
         self.trig_n = 0
@@ -183,6 +199,29 @@ class AvoidNode(MissionNode):
     def driving_lane(self):
         return self.mode == 0
 
+    def on_cam_info(self, m):
+        self.cam_K = np.asarray(m.k, float).reshape(3, 3); self.cam_D = np.asarray(m.d, float)
+
+    def _update_pole_yolo(self, D):
+        """12-10 yolo_lidar: 표지판 방향 얇은 LiDAR 덩어리 -> 확정되면 그 기둥 + island_front/back 으로 섬 (카메라 섬보다 우선)."""
+        if self.cam_K is None or self.last_P is None or self.now() - self.last_P_t > float(self.g('island_pole_scan_age_s')):
+            return
+        v = self.veh
+        xy, info = PP.pick(self.last_P, D, self.cam_K, self.cam_D,
+                           (float(v.cam_x), float(getattr(v, 'cam_y', 0.0)), float(getattr(v, 'cam_yaw_deg', 0.0))), self.pole_cfg)
+        if xy is None:
+            return
+        pt = to_frame(np.array([xy]), self.pose)[0]
+        was = self.pole_trk.conf
+        sp = self.pole_trk.add(pt[0], pt[1])
+        if sp is None:
+            return
+        if was is None:
+            self.get_logger().info(f'섬 기둥 확정 (YOLO+LiDAR): s={sp[0]:.2f} d={sp[1]:+.2f}, 표지판 방위 {info["b_sign"]:+.1f}° 거리 {info["dist"]:.2f} m')
+        self.isl_pole = True
+        self.pl.set_island(sp[0] - float(self.g('island_front')), sp[0] + float(self.g('island_back')),
+                           float(self.g('island_half_w')), float(self.g('island_tip_len')))
+
     def on_det(self, m):
         """box_det_node 출력 [t_img, n, (cls, conf, X, Y, u1, v1, u2, v2) x n] (t_img = 받은 시각 - tau_cam)"""
         d = np.asarray(m.data, float)
@@ -193,6 +232,8 @@ class AvoidNode(MissionNode):
         if self.mode == 0:
             self.trig.on_yolo(self.det_t, D)    # 받은 시각 기준 (연속·신선도 판단용; 위치는 영상 시각 기준으로 이미 계산됨)
         elif self.g('island_virtual') and len(D):
+            if self.pole_mode == 'yolo_lidar':
+                self._update_pole_yolo(D)
             self._update_island_from_det(D)
 
     def _update_island_from_det(self, D):
@@ -265,6 +306,8 @@ class AvoidNode(MissionNode):
             if not self.maybe_fork_shift(P):
                 self.check_trigger(P)
         else:
+            if self.pole_mode == 'yolo_lidar':
+                self.last_P = P; self.last_P_t = self.now()
             F = to_frame(P, self.pose)
             self.remember(F)
 
@@ -311,7 +354,7 @@ class AvoidNode(MissionNode):
         yb = yb or (float('nan'),) * 3
         # 회피 시작: 차로 기준 좌표를 지금 잡음 (12-08: 차선 = lane_d_now, 처음엔 entry_lane_d)
         self.reanchor([0.0, self.lane_d_now - e0 * math.cos(psi0), th0])   # 회피 좌표계 새로 시작
-        self.pl.reset(); self.path = None; self.isl_obs = []; self.isl_pole = False; self.n_soft = self.n_keep = self.n_fix = self.n_psi_rej = 0
+        self.pl.reset(); self.path = None; self.isl_obs = []; self.isl_pole = False; self.pole_trk.reset(); self.n_soft = self.n_keep = self.n_fix = self.n_psi_rej = 0
         self.shift = shift
         self.last_goal_d = self.goal_d()
         self.goal_floor = float(self.g('fork_shift_len')) if shift else 0.0
@@ -390,10 +433,12 @@ class AvoidNode(MissionNode):
         else:
             self.goal = min(max(self.pl.goal_s(0.0), self.goal_floor), g_lim)
         # 카메라 섬 관측이 없을 때(LiDAR 단독 재생 등), 갈림길 확정 상태면 가운데 차선 얇은 기둥을 육각형 섬으로 확장
-        if self.g('island_virtual') and abs(gd) > 0.1 and (not self.isl_obs or self.g('island_pole_first')):
+        lidar_first = bool(self.g('island_pole_first')) or self.pole_mode == 'lidar'
+        yolo_set = self.pole_mode == 'yolo_lidar' and self.pole_trk.conf is not None    # YOLO+LiDAR 로 이미 놓았으면 그대로
+        if self.g('island_virtual') and abs(gd) > 0.1 and (not self.isl_obs or lidar_first) and not yolo_set:
             sp = self.pl.detect_center_pole(max(s + 0.3, 1.5), min(self.goal + 0.6, g_lim))
             if sp is not None:
-                self.isl_pole = bool(self.g('island_pole_first'))   # 끔이면 예전처럼 카메라가 다시 덮을 수 있음
+                self.isl_pole = lidar_first   # 끔이면 예전처럼 카메라가 다시 덮을 수 있음
                 self.pl.set_island(sp - float(self.g('island_front')), sp + float(self.g('island_back')),
                                    float(self.g('island_half_w')), float(self.g('island_tip_len')))
         vmax = float(self.v_run)

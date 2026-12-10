@@ -103,6 +103,17 @@ avoid:
     island_half_w: 0.26      # 육각형 섬 반폭 [m]
     island_tip_len: 0.25     # 육각형 앞·뒤 뾰족 구간 [m]. 12-10 도면 0.25 / 0.23. 되돌리기 0.20
     island_pole_first: false # 12-10: true = 갈림길 확정 뒤 LiDAR 기둥으로 섬. 141601 에서 상자를 기둥으로 잡아 끔
+    # 12-10 도균: 섬 기둥 고르기. off = 예전 / lidar = island_pole_first true 와 같음 / yolo_lidar = YOLO 표지판(fork_a/b) 방향 +-tol_deg 안 얇은 LiDAR 덩어리 (녹화 5개 재생: 상자 오인 0, 갈림길 확정보다 1.3~3.2 s 먼저). 실차 미시험
+    island_pole_mode: 'off'      # 따옴표 필요. 켜기 'yolo_lidar' (/camera/camera_info 필요)
+    island_pole_tol_deg: 4.0
+    island_pole_cam_off_deg: -2.2
+    island_pole_max_w: 0.08
+    island_pole_box_excl_deg: 3.0
+    island_pole_dist_lo: 0.5
+    island_pole_dist_hi: 1.6
+    island_pole_pick: 'near'
+    island_pole_n_conf: 3
+    island_pole_gate: 0.10
     yellow: 0.78             # [도면]
     edge_margin: 0.05        # 12-03 도균 B: 차체가 바깥 노란 선에서 5 cm 안쪽까지만 계획. 끄기: 0
     circ_off: [0.03, 0.135, 0.24]   # [CAD 기반] 차체 근사 원
