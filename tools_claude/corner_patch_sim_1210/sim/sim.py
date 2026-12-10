@@ -38,15 +38,18 @@ DEF = dict(controller="PP2", v_set=0.4, tau_cam=0.10, tau_act=0.05, steer_gain=1
 g = {**DEF, **cfg}
 if "v_set" in cond:
     g["v_set"] = cond["v_set"]
+g.update(cond.get("cfg", {}))
 pp = dict(L=veh.wb, delta_max=veh.max_left, delta_right=veh.max_right, ref_front=g["pp_ref"] == "front", steer_gain=g["steer_gain"],
           Ld0=g["Ld0"], kv=g["kv"], Ld_min=g["Ld_min"], Ld_max=g["Ld_max"], delay_comp=True, tau_cam=g["tau_cam"], tau_act=g["tau_act"],
           lpf_tau=g["lpf_tau"], ff_on=True, ff_gain=g["ff_gain"], ds_far=g["ds_far"], slow_on=True, a_lat_max=g["a_lat_max"],
           v_min=g["v_min"], accel=g["accel"], decel=g["decel"])
 if "corner_lookahead" in LC.PPParams.__dataclass_fields__:
     pp["corner_lookahead"] = g["corner_lookahead"]
+for _k in LC.PPParams.__dataclass_fields__:
+    if _k in cond.get("cfg", {}): pp[_k] = cond["cfg"][_k]
 F = LC.LaneFollower(LC.PurePursuit(LC.PPParams(**pp)), LC.LaneParams(lane_width=g["lane_width"], gate=g["gate"], hold_s=g["hold_s"]),
                     tau_act=g["tau_act"])
-F.est = PerLineEstimator(FastLC)
+F.est = PerLineEstimator(FastLC, {k: v for k, v in cond.get("cfg", {}).items() if k.startswith("obs_k")})
 
 
 def corner(lp, pts):
@@ -127,7 +130,7 @@ while t < 120.0:
         F.est.prefer = side or None; F.est.prefer_force = side in ("L", "R")
         am = AE.area_mask_small(U, V, prefer=side)
         G, info = AE.fit_area_lines(am, ug, roi_row=180, x_max=veh.cam_x + 1.30, tol=0.025, w_min=0.35, w_max=0.85,
-                                    lshift=0.03, lshift_rmax=2.0, par_tol=0.0, prefer=side)
+                                    lshift=0.03, lshift_rmax=2.0, par_tol=0.0, prefer=side, **{k[5:]: v for k, v in cond.get("cfg", {}).items() if k.startswith("area_geo")})
         X_, Y_ = np.asarray(G[0], float), np.asarray(G[1], float)
         ok = np.isfinite(X_) & (X_ - veh.cam_x <= 1.30) & (np.abs(Y_) <= 0.60)
         pts = np.c_[X_[ok], Y_[ok]]
