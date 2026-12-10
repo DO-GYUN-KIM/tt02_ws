@@ -224,16 +224,33 @@ class ConeStage:
 
     def __init__(self, f, entry_x=1.2, entry_y=0.6, exit_hold_s=0.6, v_wait=0.30, v_rejoin=0.20,
                  rejoin_stable_s=0.5, rejoin_dsteer=0.08, rejoin_steer_max=0.25, rejoin_max_m=0.5, wait_max_m=1.5,
-                 cone_max_m=6.0):
+                 cone_max_m=6.0, yolo_exit=False, yolo_exit_n=3, yolo_exit_s=0.5, yolo_seen_n=4):
         self.f = f
         self.c = dict(entry_x=entry_x, entry_y=entry_y, exit_hold_s=exit_hold_s, v_wait=v_wait, v_rejoin=v_rejoin,
                       rejoin_stable_s=rejoin_stable_s, rejoin_dsteer=rejoin_dsteer, rejoin_steer_max=rejoin_steer_max,
-                      rejoin_max_m=rejoin_max_m, wait_max_m=wait_max_m, cone_max_m=cone_max_m)
+                      rejoin_max_m=rejoin_max_m, wait_max_m=wait_max_m, cone_max_m=cone_max_m,
+                      yolo_exit=yolo_exit, yolo_exit_n=yolo_exit_n, yolo_exit_s=yolo_exit_s, yolo_seen_n=yolo_seen_n)
         self.reset()
 
     def reset(self):
         self.state = 'wait'; self.t_empty = None; self.s0 = None; self.lane_hist = []; self.nl = self.nr = 0
+        self.y_max = 0; self.y_low = None; self.y_n = None
         self.f.reset()
+
+    def set_yolo(self, t, n):
+        """YOLO 한 프레임의 콘 개수 (도균 12-10: 콘 주행 중 4개 이상 본 뒤 3개 이하가 0.5 s 이어지면 차선 복귀)"""
+        self.y_n = n
+        if self.state != 'cone':
+            return
+        self.y_max = max(self.y_max, n)
+        if self.y_max >= self.c['yolo_seen_n'] and n <= self.c['yolo_exit_n']:
+            self.y_low = self.y_low if self.y_low is not None else t
+        else:
+            self.y_low = None
+
+    def yolo_exit_now(self, t):
+        c = self.c
+        return bool(c['yolo_exit'] and self.y_low is not None and t - self.y_low >= c['yolo_exit_s'])
 
     def near(self, x_lo=0.0):
         c = self.c
@@ -257,6 +274,8 @@ class ConeStage:
                 return None
             else:
                 return min(lane_cmd[0], c['v_wait']), lane_cmd[1]
+        if self.state == 'cone' and self.yolo_exit_now(t):
+            self.state = 'rejoin'; self.s0 = travel
         if self.state == 'cone':
             if len(self.near(-0.2)) == 0 and travel - self.s0 > 0.3:
                 self.t_empty = self.t_empty if self.t_empty is not None else t

@@ -118,6 +118,14 @@ cone:
     rejoin_max_m: 0.5
     wait_max_m: 1.5
     cone_max_m: 6.0          # 콘 주행이 이만큼 넘게 길어지면 차선으로 (정지 아님, 도균 12-09 '그 미션만 포기')
+    # 도균 12-10 제안: 콘 주행 중 YOLO 콘 yolo_seen_n 개 이상 본 뒤 yolo_exit_n 개 이하가 yolo_exit_s 이어지면 차선 복귀.
+    # 기본 꺼짐. 12-03·12-07 콘 구간 오발동 확인 전 (cone_exit_1210)
+    yolo_exit: false
+    yolo_exit_n: 3
+    yolo_exit_s: 0.5
+    yolo_seen_n: 4
+    yolo_cone_cls: 12
+    yolo_cone_conf: 0.4
 
 light:
   ros__parameters:

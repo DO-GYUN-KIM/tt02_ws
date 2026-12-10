@@ -76,3 +76,22 @@ def test_zigzag_corridor():
 def test_cone_clamp_asymmetric():
     f = ConeFollower(ConeCfg(steer_left=0.311, steer_right=0.328))
     assert f.clamp(1.0) == 0.311 and f.clamp(-1.0) == -0.328
+
+
+def test_yolo_exit_rule():
+    f = ConeFollower(ConeCfg())
+    s = ConeStage(f, yolo_exit=True)
+    s.state = 'cone'; s.s0 = 0.0
+    s.set_yolo(0.0, 2)            # 4개 이상 본 적 없음 -> 안 걸림
+    s.set_yolo(0.6, 2)
+    assert not s.yolo_exit_now(0.6)
+    s.set_yolo(1.0, 8)
+    s.set_yolo(1.1, 3); s.set_yolo(1.4, 1)
+    assert not s.yolo_exit_now(1.5)
+    s.set_yolo(1.6, 0)
+    assert s.yolo_exit_now(1.6)
+    s.set_yolo(1.7, 5)            # 다시 4개 이상 -> 리셋
+    assert not s.yolo_exit_now(1.8)
+    off = ConeStage(ConeFollower(ConeCfg()))   # 기본 꺼짐
+    off.state = 'cone'; off.set_yolo(0, 9); off.set_yolo(0.1, 0)
+    assert not off.yolo_exit_now(5.0)
