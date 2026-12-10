@@ -1,0 +1,120 @@
+# 미션 상태머신 (12-09, 도균 흐름). mission_sm_node 가 읽음. 코드 안에 숫자를 두지 않고 전부 여기.
+# 도면 좌표: map.pdf 왼쪽 아래 원점, x 오른쪽, y 위 [m]. 차 위치 = 뒷축. 트랙은 시계 방향 (위 직선 +x -> 오른쪽 내려감 -> 아래 -x -> 왼쪽 올라감 -> 안쪽 차로 +x).
+# 도면 값 출처: 프로젝트 메모 mission-state-machine-1204 (map.pdf 벡터 + 녹화 35개 표지판 위치).
+# window = 그 미션 시작 신호를 받아 줄 차 위치 범위, exit = 차가 여기 들어오면 그 미션을 놓친 것으로 보고 다음으로.
+#   LiDAR 위치는 갈림길 아래쪽·두 번째 바퀴에서 30~40 cm 틀린 적이 있어 범위를 넉넉히 잡음.
+#   위치가 없으면(/odom 끊김) 범위 판단 없이 순서·신호만 씀.
+# TODO 표시 = 차에서 확인해야 하는 값.
+mission_sm:
+  ros__parameters:
+    rate_hz: 10.0
+    # 12-09 녹화 재생: lidar_odom 위치가 한 바퀴 동안 크게 틀어짐 (140445: 처음부터 약 23° 돌아감, 183027: 48 s 상자 구간에서 튀고 그 뒤 수 m).
+    #   틀린 위치로 강제 진행하면 미션을 잘못 넘기므로 기본 끔. 끄면 window/exit 는 안 쓰고 순서 + 표지판 + 흰 가로선 + 시간만.
+    #   켜려면 도면 기준 위치(벽 지도 맞추기)가 먼저 필요. 도균 결정 대기.
+    use_pose: false
+    v_slow: 0.30               # 고정 서행 속도 [m/s]. v_slow_ratio 가 0 일 때만 씀
+    v_slow_ratio: 0.6          # 12-10 도균 "서행 = 원래 속도의 60%": 서행이 걸리는 순간 진입 속도(엔코더 0.2 s 평균, 없으면 v_set) x 이 값. 되돌리기 = 0
+    v_slow_min: 0.20           # 서행 하한 [m/s] (엔코더 PI 가 서 버리지 않게). 진입 속도보다 크게는 안 함
+    v_entry_win_s: 0.2         # 12-10 도균 '흰 선 순간 실측 (0.2초)': 진입 속도 = 직전 이 시간 엔코더 평균 (예전 0.5). 안에 값이 없으면 최근 값 (v_entry_stale_s 넘게 묵으면 v_set)
+    v_entry_stale_s: 0.3
+    wait_go: true              # 12-10 도균: /mission/go (ready_go 에서 y) 받기 전엔 속도 0, 미션 시간 안 셈. 되돌리기 = false (race.launch wait_go:=false 도 됨)
+    start_pose: [1.01, 5.58, 0.0]   # TODO 출발 때 뒷축 도면 위치 (x, y, 방향 rad). 도면 출발선 x 1.01, 1차로 가운데 y 5.58. 차를 놓는 자리 확인
+    cam_timeout_s: 0.5         # 카메라(차선 결과) 이만큼 끊기면 정지
+    scan_timeout_s: 0.5        # LiDAR 이만큼 끊기면 정지
+    odom_timeout_s: 0.5        # 넘으면 위치 없음 (정지는 아님)
+    det_timeout_s: 1.0
+    src_timeout_s: 0.3         # 모드 명령(회피·콘·주차)이 이만큼 안 오면 속도 0
+    route_side_pub: true       # 갈림길 고른 쪽을 /lane_follow/route_side 로 (A = L, B = R)
+    # 표지판 판단 (det_v8c 12-07 자율 31개: 표지판 median conf 0.75~0.93, light_stop·no_speed_limit 약함 [yolo-conf-per-class-1208])
+    conf_default: 0.5
+    conf_names: [cone, light_go, road_a, road_b]
+    conf_values: [0.4, 0.5, 0.5, 0.5]
+    floor_after_m: 0.5         # 바닥 A/B 글자가 안 보인 뒤 이만큼 더 가면 차선 (/odom 이동량, 짧은 거리)
+    floor_gone_s: 0.5
+    cone_start_x: 1.2          # 콘이 뒷축 앞 이 안, 옆 cone_start_y 안에 cone_start_n 개 보여야 콘 미션 시작
+    cone_start_y: 0.6          #   (12-03 녹화: 콘은 섬 앞부터 2~6 m 멀리 보임 -> 가까운 것만. fork_node 와 같은 값)
+    cone_start_n: 2
+    skip_min_s: 3.0            # 위치가 없을 때: 미션 들어온 뒤 이 시간 뒤에 새로 보인 표지판만 건너뛰기에 씀
+    streak_gap_s: 3.0          # 표지판이 이 시간 안에 다시 보이면 같은 표지판으로 봄 (182507: 출발 표지판이 1~1.5 s 끊겼다 다시 보임 -> 다음 미션 표지판으로 착각)
+    skip_frames: 3
+    # 표지판 실제 거리 (도균 12-09 "너무 멀리서 잡으면 안 됨"). 표지판 판 아래 높이로 고친 거리 <= d 일 때만 셈. song4 park.yaml 과 같은 값
+    sign_h_names: [parking]
+    sign_h_values: [0.16]
+    sign_d_names: [parking]
+    sign_d_values: [1.0]
+    light_front_age_s: 0.3     # /light/front 가 이보다 오래되면 안 씀
+    decel: 0.6                 # 정지선 다가갈 때 감속 [m/s^2] (v = sqrt(2 a 남은거리))
+    v_creep: 0.12              # 정지선 앞 최저 속도 (엔코더 PI 가 서는 속도 밑으로 안 떨어지게) TODO 확인
+    stop_at: 0.03              # 앞바퀴가 정지선 앞 이 거리에서 정지 (평가: 5 cm 안). TODO 실차로 맞춤
+    # 미션 목록: JSON 한 줄 (ROS 파라미터가 중첩 목록을 못 받아서). 순서 = 평가 순서.
+    missions_json: >-
+      [
+       {"name": "감속구간(2)", "window": [0.3, 3.8, 5.0, 6.3], "exit": [4.9, 10.5, 5.15, 6.3], "timeout_s": 25,
+        "steps": [{"type": "sign", "classes": ["slow_down"], "frames": 3},
+                  {"type": "line", "at": 0.0, "cap_after": "v_slow"},
+                  {"type": "line", "at": 0.0, "cap_after": null}]},
+       {"name": "지그재그(4)", "window": [8.5, 10.5, 3.6, 6.3], "exit": [8.5, 10.5, 0.0, 1.7], "timeout_s": 25,
+        "steps": [{"type": "sign", "classes": ["slow_down"], "frames": 3},
+                  {"type": "line", "at": 0.0, "cap_after": "v_slow"},
+                  {"type": "until_next"}]},
+       {"name": "횡단보도(5)", "keep_cap": true, "window": [8.5, 10.5, 1.6, 4.6], "exit": [4.0, 8.4, 0.0, 2.0], "timeout_s": 25,
+        "steps": [{"type": "sign", "classes": ["road_crosswalk"], "frames": 3},
+                  {"type": "line", "at": "stop_at", "stop": true, "cap_after": 0.0},
+                  {"type": "hold", "time_s": 3.5, "cap_after": null}]},
+       {"name": "회피+갈림길(6,7)", "route_side": true, "exit": [0.0, 1.6, 0.0, 4.4], "timeout_s": 90,
+        "steps": [{"type": "mode", "mode": "avoid", "until": "floor_passed"}]},
+       {"name": "콘(8)", "route_side": false, "window": [0.0, 2.8, 0.0, 4.4], "exit": [1.6, 3.3, 4.2, 5.4], "timeout_s": 60,
+        "steps": [{"type": "sign", "classes": ["cone"], "frames": 2},
+                  {"type": "mode", "mode": "cone", "until": "cone_done"}]},
+       {"name": "서행+신호등(9,10)", "window": [0.6, 3.4, 4.2, 5.4], "exit": [3.9, 6.0, 4.2, 5.4], "timeout_s": 0,
+        "steps": [{"type": "sign", "classes": ["road_slow"], "frames": 3},
+                  {"type": "cap", "cap": "v_slow"},
+                  {"type": "line", "at": "stop_at", "stop": true, "cap_after": 0.0},
+                  {"type": "hold_until", "classes": ["light_front_go"], "frames": 5, "max_s": 20, "cap_after": null}]},
+       {"name": "주차(11)", "window": [2.8, 8.3, 4.0, 5.5], "timeout_s": 0,
+        "steps": [{"type": "sign", "classes": ["parking"], "frames": 3},
+                  {"type": "mode", "mode": "park", "until": "park_stop"}]}
+      ]
+
+# 콘 구간 노드 (cone_node). AutoRace(LIMO) 11-14/11-15 값에서 시작, TT-02 차 값은 vehicle.yaml.
+# TODO 전부 녹화(12-03/12-07 콘 구간 LiDAR)로 확인: 콘 간격, 길 폭, 콘 덩어리 폭.
+cone:
+  ros__parameters:
+    v: 0.30                  # 콘 사이 속도 [m/s] (AutoRace 0.20; TT-02 최소 회전 반경 0.76 m 라 너무 빠르면 못 돎) TODO
+    v_slow: 0.20             # 한쪽 콘만 보일 때 / 틈 찾기
+    lookahead: 0.45
+    delay: 0.18              # 조향 지연 [측정 12-04 약 180 ms]
+    width0: 0.50             # 콘 사이 길 폭 첫 추정 TODO
+    pair_w_min: 0.25
+    pair_w_max: 0.95
+    bubble: 0.17             # 차 반폭 + 여유 TODO
+    mem_s: 1.5
+    max_range: 2.0
+    entry_x: 1.2             # 좌·우 콘이 앞 entry_x, 옆 entry_y 안에 각각 1개 이상이면 콘 주행 시작
+    entry_y: 0.6
+    exit_hold_s: 0.6         # 앞·옆에 콘이 이만큼 없으면 끝
+    v_wait: 0.30             # 콘 짝을 기다리는 동안 차선 속도 상한
+    v_rejoin: 0.20           # 차선 다시 잡는 동안 속도
+    rejoin_stable_s: 0.5
+    rejoin_dsteer: 0.08
+    rejoin_steer_max: 0.25
+    rejoin_max_m: 0.5
+    wait_max_m: 1.5
+    cone_max_m: 6.0          # 콘 주행이 이만큼 넘게 길어지면 차선으로 (정지 아님, 도균 12-09 '그 미션만 포기')
+
+light:
+  ros__parameters:
+    # 신호등 앞면 색 (light_node). 상자 안 가장 오른쪽 켜진 불 = 앞면 (신호등이 차 오른쪽). 값은 녹화 확인 전 첫 값
+    light_conf: 0.3
+    s_min: 30                  # 12-10 도균 선택 (밝은 불+가장 오른쪽, 방법1): 90 -> 30. 켜진 불 가운데는 하얗게 날아가 채도가 낮음. 되돌리기 90
+    v_min: 180                 # 12-10 방법1: 150 -> 180. 되돌리기 150
+    lit_v90: 230               # 12-10 방법1: 덩어리 밝기 상위 10% >= 230 만 켜진 불 (꺼진 렌즈 빠짐). 되돌리기 0
+    pick: right                # 12-10 방법1: 켜진 불 중 가장 오른쪽 = 앞면. 되돌리기 bright
+    h_red_lo: 10
+    h_red_hi: 160
+    h_yel: [11, 35]
+    h_grn: [40, 95]
+    min_area_frac: 0.004
+    min_px: 4
+    pad_frac: 0.0
+    side: right
