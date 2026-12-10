@@ -22,6 +22,6 @@ mkdir -p $BAK && cp -a $WS/src $BAK/ && echo "백업: $BAK"
 # 4) 적용
 for f in $CHG; do mkdir -p "$(dirname "$WS/src/$f")"; cp "$NEW/integrate_1210/song5_merged/$f" "$WS/src/$f"; done
 # 5) 빌드
-source /opt/ros/jazzy/setup.bash; cd $WS
+set +u; source /opt/ros/jazzy/setup.bash; set -u; cd $WS
 nice -n 10 colcon build --symlink-install --packages-select tt02_lane_follow tt02_mission_test 2>&1 | tail -5
 echo "되돌리기: bash ~/tt02_ws/integrate_1210/deploy/rollback_1210.sh $BAK"
