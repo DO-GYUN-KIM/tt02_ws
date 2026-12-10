@@ -32,10 +32,12 @@ class ConeNode(Node):
             if k not in ('lidar_x', 'wheelbase', 'steer_left', 'steer_right'):
                 P(k, v)
         stage = dict(entry_x=1.2, entry_y=0.6, exit_hold_s=0.6, v_wait=0.30, v_rejoin=0.20, rejoin_stable_s=0.5,
-                     rejoin_dsteer=0.08, rejoin_steer_max=0.25, rejoin_max_m=0.5, wait_max_m=1.5, cone_max_m=6.0)
+                     rejoin_dsteer=0.08, rejoin_steer_max=0.25, rejoin_max_m=0.5, wait_max_m=1.5, cone_max_m=6.0,
+                     yolo_exit=False, yolo_exit_n=3, yolo_exit_s=0.5, yolo_seen_n=4)
         for k, v in stage.items():
             P(k, v)
         P('lane_timeout_s', 0.5); P('odom_timeout_s', 0.3); P('mode_code', 2)
+        P('yolo_cone_cls', 12); P('yolo_cone_conf', 0.4)
         g = self.g
         cfg = ConeCfg(**{k: g(k) for k in base.__dict__ if k not in ('lidar_x', 'wheelbase', 'steer_left', 'steer_right')},
                       lidar_x=self.veh.lidar_x, wheelbase=self.veh.wb, steer_left=self.veh.max_left,
@@ -49,6 +51,7 @@ class ConeNode(Node):
         self.create_subscription(Float32, '/lane_follow_raw/speed_mps', self.on_lane_v, 10)
         self.create_subscription(Float32, '/lane_follow_raw/steer_rad', self.on_lane_d, 10)
         self.create_subscription(Float32MultiArray, '/mission/state', self.on_mission, 10)
+        self.create_subscription(Float32MultiArray, '/det/boxes', self.on_det, 10)
         self.pub_v = self.create_publisher(Float32, '/cone/cmd/speed_mps', 10)
         self.pub_d = self.create_publisher(Float32, '/cone/cmd/steer_rad', 10)
         self.pub_st = self.create_publisher(Float32MultiArray, '/cone/state', 10)
@@ -65,6 +68,16 @@ class ConeNode(Node):
         if on and not self.active:
             self.stg.reset(); self.get_logger().info('콘 모드 켜짐: 콘 찾는 중 (차선 명령 따라감)')
         self.active = on
+
+    def on_det(self, m):
+        """/det/boxes [t_img, n, (cls, conf, X, Y, u1, v1, u2, v2) x n] -> 이 프레임 YOLO 콘 개수"""
+        d = list(m.data)
+        if not self.active or len(d) < 2:
+            return
+        k, cf = int(self.g('yolo_cone_cls')), float(self.g('yolo_cone_conf'))
+        n = sum(1 for i in range(int(d[1])) if len(d) >= 10 + 8 * i
+                and int(d[2 + 8 * i]) == k and d[3 + 8 * i] >= cf)
+        self.stg.set_yolo(self.now(), n)
 
     def on_odom(self, m):
         q = m.pose.pose.orientation
@@ -101,7 +114,8 @@ class ConeNode(Node):
         st0 = self.stg.state
         o = self.stg.step(t, self.travel, self.lane_cmd(t))
         if self.stg.state != st0:
-            self.get_logger().info(f'콘 단계 {st0} -> {self.stg.state} (콘 {len(self.f.cones)}개, 길 폭 {self.f.width:.2f} m)')
+            why = f', YOLO 콘 {self.stg.y_n}개 (최대 {self.stg.y_max})' if st0 == 'cone' and self.stg.yolo_exit_now(t) else ''
+            self.get_logger().info(f'콘 단계 {st0} -> {self.stg.state} (콘 {len(self.f.cones)}개, 길 폭 {self.f.width:.2f} m{why})')
         if o is not None:
             self.send(o[0], o[1], t)
 
