@@ -117,6 +117,10 @@ class LaneFollowNode(Node):
         # 12-08 주차 모드 (lane_points /lane/park_mode = 1): 차로 가운데에서 park_lat_offset 만큼 더 옆으로 (+ 왼쪽).
         #   /lane_follow/debug 의 e0 (주차 노드가 칸 위치 계산에 씀) 는 그대로 차로 가운데. 기본 0 = 예전 그대로.
         P("park_lat_offset", 0.0)
+        # 12-10 직선 틈(유격) 보정: 조향이 바뀐 방향으로 bl_comp [rad] 만큼 더 보냄. |k0| < bl_comp_k (직선) 일 때만. 0 = 끔
+        #   예측(F.ctrl.hist)과 F.last 에는 넣지 않고 내보내는 값에만 더함. sim: 직선 흔들림 4.2 -> 2.0 cm, C1 안쪽 51 -> 36 cm
+        P("bl_comp", 0.0); P("bl_comp_k", 0.15)
+        self.bl_dir = 0.0; self.bl_prev = 0.0
         self.park_mode = False
         self.create_subscription(Float32, "/lane/park_mode", self.on_park_mode, 10)
         self.spd = EncoderSpeed(V.enc_m_per_count, 0.1)
@@ -260,7 +264,17 @@ class LaneFollowNode(Node):
         if not self.get_parameter("enable").value:
             v = 0.0
         self.t_last_pts = t_now
-        self.pub_d.publish(Float32(data=float(d)))
+        bc = float(self.get_parameter("bl_comp").value)
+        d_out = float(d)
+        if bc > 0.0:
+            if abs(d_out - self.bl_prev) > 0.002:
+                self.bl_dir = 1.0 if d_out > self.bl_prev else -1.0
+            self.bl_prev = d_out
+            lp_ = info.get("lp", np.zeros(4))
+            if abs(float(lp_[2])) < float(self.get_parameter("bl_comp_k").value):
+                d_out += self.bl_dir * bc
+                d_out = max(-self.veh.max_right, min(self.veh.max_left, d_out))
+        self.pub_d.publish(Float32(data=d_out))
         self.pub_v.publish(Float32(data=float(v)))
         lp = info.get("lp", np.zeros(4))
         self.pub_dbg.publish(Float32MultiArray(data=[float(x) for x in lp] + [float(info.get("k_far", 0.0)),
