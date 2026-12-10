@@ -75,7 +75,7 @@ avoid:
     plan_hz: 10.0            # 12-02 도균: 10 Hz (시뮬과 같음). numba+sl3 1회 최대 34 ms [측정 12-02 bag 재생]. 12-01 python 판은 최대 149 ms라 5 Hz였음
     ctrl_hz: 20.0
     floor_release: true      # 12-10 도균 "다 넣자": 회피 해제. 되돌리기 false. true = 바닥 A/B 글자 지나고 floor_after_m 가면 회피 끝
-    sign_release: false      # 12-11 도균 "고쳐": 갈림 표지판+바닥 글자 같이 본 뒤 표지판 사라짐 + 고른 차선 10 cm 안이면 회피 끝 (OR). 녹화 9판 B 1.1~1.3 s / A 2.7~2.9 s 빨라짐. 실차 미시험. 켜기 true
+    sign_release: true       # 12-11 도균 "고쳐" "그렇게 가자". 되돌리기 false: 갈림 표지판+바닥 글자 같이 본 뒤 표지판 사라짐 + 고른 차선 10 cm 안이면 회피 끝 (OR). 녹화 9판 B 1.1~1.3 s / A 2.7~2.9 s 빨라짐. 실차 미시험. 켜기 true
     sign_gone_s: 0.3
     sign_release_d: 0.10
     max_avoid_len: 7.0       # [가정] 회피 시작 후 이 거리 넘으면 무조건 차선 추종으로
