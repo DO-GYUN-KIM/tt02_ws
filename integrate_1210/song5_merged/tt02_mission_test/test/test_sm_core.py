@@ -14,7 +14,8 @@ def load():
     y = yaml.safe_load(open(os.path.join(HERE, '..', 'config', 'mission.yaml'), encoding='utf-8'))['mission_sm']['ros__parameters']
     M = resolve(json.loads(y['missions_json']), dict(v_slow=y['v_slow'], stop_at=y['stop_at']))
     cfg = dict(conf={'_default': 0.5, 'cone': 0.4}, max_x={'cone': 1.2}, max_y={'cone': 0.6}, min_n={'cone': 2},
-               skip_min_s=3.0, skip_frames=3, decel=0.6, v_creep=0.12, floor_gone_s=0.5, floor_after_m=0.5)
+               skip_min_s=3.0, skip_frames=3, decel=0.6, v_creep=0.12, floor_gone_s=0.5, floor_after_m=0.5,
+               near={a: (b, float(x)) for a, b, x in zip(y.get('near_names', []), y.get('near_base', []), y.get('near_x', []))})
     return MissionSM(M, cfg), y
 
 
@@ -77,7 +78,11 @@ def test_full_lap_in_order():
     out = s.tick(2, cone_done=True)
     assert name(s) == '서행+신호등' and out.mode == 'lane'
     out = s.tick(3, [sign('road_slow', X=1.5)])
-    assert out.v_cap == s.y['v_slow'] and out.arm_line
+    assert out.v_cap == s.y['v_slow'] and not out.arm_line     # 12-10: 가까운 횡단보도 전엔 정지선 안 찾음 (서행 시작선 오인 방지)
+    out = s.tick(3, [sign('road_crosswalk', X=1.5)])
+    assert not out.arm_line                                    # 1.2 m 밖
+    out = s.tick(3, [sign('road_crosswalk', X=1.1)])
+    assert out.arm_line
     out = s.tick(1, line_rem=0.02)
     assert out.v_cap == 0.0
     out = s.tick(50, [sign('light_stop')])
