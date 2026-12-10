@@ -10,7 +10,7 @@ if ps -ef | grep -Ei 'ros2 bag record|race.launch|drive_node|pwm' | grep -v grep
 cd ~/tt02_ws && git fetch -q origin $BR
 NEW=$(mktemp -d); git archive origin/$BR integrate_1210/song5_merged | tar -x -C $NEW
 # 1) 바뀐 파일 목록 (Jetson 지금 src 와 비교)
-CHG=$(cd $NEW/integrate_1210/song5_merged && find . -type f ! -name '*.bak*' | while read f; do cmp -s "$f" "$WS/src/$f" || echo "$f"; done)
+CHG=$(cd $NEW/integrate_1210/song5_merged && find . -type f ! -name '*.bak*' ! -name '*.orig' ! -name '*.rej' | while read f; do cmp -s "$f" "$WS/src/$f" || echo "$f"; done)
 echo "바뀌는 파일:"; echo "$CHG"
 # 2) 기준본 이후 Jetson에서 바뀐 파일이 있으면 멈춤 (덮어쓰기 방지)
 BASE=$NEW/base; mkdir -p $BASE; git archive origin/$BR integrate_1210/song5_base | tar -x -C $BASE
