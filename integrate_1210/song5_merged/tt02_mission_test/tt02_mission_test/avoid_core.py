@@ -191,6 +191,19 @@ class AvoidPlanner:
             self.occ[i[ok], j[ok]] = True
             self.dirty = True
 
+    def shift_d(self, dd):
+        """12-11 섬 기둥 0점 맞추기: 기억 격자를 옆(d)으로 dd [m] 옮김 (칸 단위, 남는 칸은 빈칸). 섬은 d=0 기준이라 그대로."""
+        k = int(round(float(dd) / self.c['res']))
+        if k == 0:
+            return
+        occ = np.zeros_like(self.occ)
+        if k > 0:
+            occ[:, k:] = self.occ[:, :-k]
+        else:
+            occ[:, :k] = self.occ[:, -k:]
+        self.occ = occ
+        self.dirty = True
+
     def field(self):
         if self.dirty:
             occ = self.occ

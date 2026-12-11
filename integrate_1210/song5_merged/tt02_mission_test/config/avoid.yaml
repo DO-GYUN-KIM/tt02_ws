@@ -108,6 +108,8 @@ avoid:
     island_pole_first: false # 12-10: true = 갈림길 확정 뒤 LiDAR 기둥으로 섬. 141601 에서 상자를 기둥으로 잡아 끔
     # 12-10 도균: 섬 기둥 고르기. off = 예전 / lidar = island_pole_first true 와 같음 / yolo_lidar = YOLO 표지판(fork_a/b) 방향 +-tol_deg 안 얇은 LiDAR 덩어리 (녹화 5개 재생: 상자 오인 0, 갈림길 확정보다 1.3~3.2 s 먼저). 실차 미시험
     island_pole_mode: 'yolo_lidar'  # 12-10 도균 "추가로 넣어". 따옴표 필요. 되돌리기 'off' (/camera/camera_info 필요)
+    pole_rezero: true        # 12-11 도균 "결론 내고 올려": 섬 기둥 확정 때 기둥 d 만큼 회피 0점 옮김. 되돌리기 false
+    pole_rezero_max: 0.30    # 기둥 d 가 이보다 크면 안 씀 [m]
     island_pole_tol_deg: 4.0
     island_pole_cam_off_deg: -2.2
     island_pole_max_w: 0.08

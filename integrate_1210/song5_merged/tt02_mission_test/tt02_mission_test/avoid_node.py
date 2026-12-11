@@ -104,6 +104,10 @@ class AvoidNode(MissionNode):
         P('island_pole_mode', 'off')
         for k in ('tol_deg', 'cam_off_deg', 'max_w', 'box_excl_deg', 'dist_lo', 'dist_hi', 'pick', 'n_conf', 'gate'):
             P('island_pole_' + k, PP.DEFAULT_CFG[k])
+        # 12-11 도균 "결론 내고 올려": 섬 기둥(가운데 차선 한가운데)이 확정되면 그 옆 위치 d 만큼 회피 좌표 0점을 옮김
+        # (회피 0점 = 회피 시작 순간 차 위치라 0.1~0.28 m 틀려, B 끝에서 바퀴가 선 위 -> 차선 추종이 선을 못 본 채 넘겨받음). false = 예전
+        P('pole_rezero', False)
+        P('pole_rezero_max', 0.30)         # 기둥 d 가 이보다 크면 안 씀 [m] (12-10 저녁 9판 0.04~0.28)
         P('camera_info_topic', '/camera/camera_info')
         P('island_pole_scan_age_s', 0.1)   # 표지판 검출과 짝지을 LiDAR 스캔 최대 나이 [s]
         P('planner_compare', False)        # 12-02 시험용: 매 계획마다 python·numba 두 판을 모두 돌려 /avoid/compare 로 냄
@@ -127,6 +131,7 @@ class AvoidNode(MissionNode):
         self.last_goal_d = float(self.g('goal_d')); self.goal_floor = 0.0
         self.last_road_yaw = None; self.last_finish_t = -1e9; self.last_finish_d = float(self.g('entry_lane_d'))
         self.isl_obs = []; self.isl_pole = False                  # 회피 좌표계 기준 섬 중심 s 추정치 모음
+        self.rezero_done = False; self.rezero_dd = 0.0            # 12-11 pole_rezero: 이번 회피에서 0점 옮김 여부 / 옮긴 양
         self.sr_both = False; self.sr_sign_t = -1e9               # 12-11 sign_release: 표지판+글자 같이 봄 / 표지판 마지막 본 시각
         self.pole_mode = str(g('island_pole_mode'))
         self.pole_cfg = dict(PP.DEFAULT_CFG); self.pole_cfg.update({k: g('island_pole_' + k) for k in
@@ -223,9 +228,32 @@ class AvoidNode(MissionNode):
             return
         if was is None:
             self.get_logger().info(f'섬 기둥 확정 (YOLO+LiDAR): s={sp[0]:.2f} d={sp[1]:+.2f}, 표지판 방위 {info["b_sign"]:+.1f}° 거리 {info["dist"]:.2f} m')
+            sp = self._pole_rezero(sp)
         self.isl_pole = True
         self.pl.set_island(sp[0] - float(self.g('island_front')), sp[0] + float(self.g('island_back')),
                            float(self.g('island_half_w')), float(self.g('island_tip_len')))
+
+    def _pole_rezero(self, sp):
+        """12-11: 기둥 d 만큼 회피 좌표 전체(차 위치, /odom 이어붙임, 기억 격자, 기둥 후보, 경로)를 옆으로 옮겨 기둥을 d=0 에 둠.
+        회피당 한 번, 차선 옮기기(shift) 세션에서는 안 함. 돌려주는 값 = 옮긴 뒤 기둥 (s, d)."""
+        if not self.g('pole_rezero') or self.rezero_done or self.shift:
+            return sp
+        self.rezero_done = True
+        p = float(sp[1]); mx = float(self.g('pole_rezero_max'))
+        if abs(p) > mx:
+            self.get_logger().warn(f'기둥 0점 맞추기 안 함: 기둥 d {p:+.2f} m 가 한계 ±{mx:.2f} m 넘음 (기둥 잘못 잡았을 수 있음)')
+            return sp
+        dd = -p
+        d_old = float(self.pose[1])
+        self.pose[1] += dd
+        self.of.shift(dd=dd)
+        self.pl.shift_d(dd)
+        self.pole_trk.pts = [(a, b + dd) for a, b in self.pole_trk.pts]
+        self.pole_trk.conf = (float(sp[0]), float(sp[1]) + dd)
+        self.path = None                     # 다음 계획은 새 0점으로 처음부터
+        self.rezero_dd = dd
+        self.get_logger().info(f'기둥 0점 보정 {dd:+.2f} m: 차 d {d_old:+.2f} -> {self.pose[1]:+.2f}, 끝 차선 d {self.goal_d():+.2f}')
+        return self.pole_trk.conf
 
     def on_det(self, m):
         """box_det_node 출력 [t_img, n, (cls, conf, X, Y, u1, v1, u2, v2) x n] (t_img = 받은 시각 - tau_cam)"""
@@ -377,7 +405,7 @@ class AvoidNode(MissionNode):
         yb = yb or (float('nan'),) * 3
         # 회피 시작: 차로 기준 좌표를 지금 잡음 (12-08: 차선 = lane_d_now, 처음엔 entry_lane_d)
         self.reanchor([0.0, self.lane_d_now - e0 * math.cos(psi0), th0])   # 회피 좌표계 새로 시작
-        self.pl.reset(); self.path = None; self.isl_obs = []; self.isl_pole = False; self.pole_trk.reset(); self.sr_both = False; self.sr_sign_t = -1e9; self.n_soft = self.n_keep = self.n_fix = self.n_psi_rej = 0
+        self.pl.reset(); self.path = None; self.isl_obs = []; self.isl_pole = False; self.pole_trk.reset(); self.rezero_done = False; self.rezero_dd = 0.0; self.sr_both = False; self.sr_sign_t = -1e9; self.n_soft = self.n_keep = self.n_fix = self.n_psi_rej = 0
         self.shift = shift
         self.last_goal_d = self.goal_d()
         self.goal_floor = float(self.g('fork_shift_len')) if shift else 0.0
@@ -562,6 +590,10 @@ class AvoidNode(MissionNode):
         s, d, th = self.pose
         self.get_logger().info(f"회피 끝 ({why}): s {s:.2f} d {d:+.2f} goal {self.goal:.2f}, 벌점경로 {self.n_soft}회, "
                                f"직전유지 {self.n_keep}회, 차선보정 {self.n_fix}회(방향 막이 {self.n_psi_rej}회) -> 차선 추종")
+        # 12-11: 넘김 때 차선 노드 상태 (로그만, 동작 그대로). 유지·놓침이면 차선 추종이 선을 못 본 채 넘겨받는 것
+        mn = {0: '시작', 1: '두 선', 2: '왼쪽만', 3: '오른쪽만', 4: '유지(못 봄)', 5: '놓침'}.get(self.lane.mode, str(self.lane.mode))
+        self.get_logger().info(f"넘김 때 차선 상태: {mn}, e0 {self.lane.e0:+.2f} m, 마지막 차선 값 {self.now() - self.lane.t:.2f} s 전, "
+                               f"기둥 0점 보정 {self.rezero_dd:+.2f} m")
         if self.cmp:
             c = np.array(self.cmp)
             self.get_logger().info(f"비교 {len(c)}회: python 중앙 {np.median(c[:,0]):.1f} / 최대 {c[:,0].max():.1f} ms, "
