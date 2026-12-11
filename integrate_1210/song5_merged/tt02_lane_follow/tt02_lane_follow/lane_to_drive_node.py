@@ -244,6 +244,9 @@ class LaneToDrive(Node):
             else:
                 self.step_keep = (self.step_keep[0], self.v_tgt)
             self.base_us = max(self.g("coast_step_min_us"), min(self.base_us, self.us_out - k * (self.v_enc - self.v_tgt)))
+            # 적분이 비례항(kp x e, e < 0)을 상쇄해 첫 µs = 새 기준 µs (적분 0 이면 1715 까지 떨어져 목표보다 0.1 m/s 처짐, 학교컴 모의 12-12)
+            im = self.g("i_max_us")
+            self.i_us = max(-im, min(im, self.g("kp_us") * (self.v_enc - self.v_tgt)))
             self.coast.reset(); self.step_now = True
             self.get_logger().info(f"바로 내림: 목표 {self.v_tgt:.2f}, 실측 {self.v_enc:.2f} m/s -> PI 기준 {self.base_us:.0f} µs")
         if self.step_keep is not None and self.v_tgt > self.step_keep[1] + 0.05:

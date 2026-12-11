@@ -23,7 +23,7 @@ BASE=$NEW/base; mkdir -p $BASE
 if [ -n "${BASE_REV:-}" ]; then git archive $BASE_REV integrate_1210/song5_merged | tar -x -C $BASE; mv $BASE/integrate_1210/song5_merged $BASE/integrate_1210/song5_base
 else git archive origin/$BR integrate_1210/song5_base | tar -x -C $BASE; fi
 for f in $CHG; do
-  if [ -f "$BASE/integrate_1210/song5_base/$f" ] && ! cmp -s "$BASE/integrate_1210/song5_base/$f" "$WS/src/$f"; then
+  if [ -f "$BASE/integrate_1210/song5_base/$f" ] && ! diff -q <(grep -v 'coast_enable' "$BASE/integrate_1210/song5_base/$f") <(grep -v 'coast_enable' "$WS/src/$f") >/dev/null; then   # 12-11 도균이 coast_enable 만 sed 로 바꾼 것은 괜찮음
     echo "!! $f 가 18:02 기준본 뒤에 Jetson에서 바뀜 -> 중단"; exit 2; fi; done
 # 3) 백업 (src 전체)
 mkdir -p $BAK && cp -a $WS/src $BAK/ && echo "백업: $BAK"
@@ -32,4 +32,5 @@ for f in $CHG; do mkdir -p "$(dirname "$WS/src/$f")"; cp "$NEW/integrate_1210/so
 # 5) 빌드
 set +u; source /opt/ros/jazzy/setup.bash; set -u; cd $WS
 nice -n 10 colcon build --symlink-install --packages-select tt02_lane_follow tt02_mission_test 2>&1 | tail -5
-echo "되돌리기: bash ~/tt02_ws/integrate_1210/deploy/rollback_1210.sh $BAK"
+echo "--- 들어간 값 ---"; grep -nE "ki_us|i_max_us|coast_enable|coast_step" $WS/src/tt02_lane_follow/config/lane_test.yaml; grep -nE "^    (v_slow_ratio|pre_slow_s|pre_slow_frac|v_slow_min):" $WS/src/tt02_mission_test/config/mission.yaml
+echo "되돌리기: bash <(git -C ~/tt02_ws show origin/$BR:integrate_1210/deploy/rollback_1210.sh) $BAK"
