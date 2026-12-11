@@ -23,6 +23,7 @@ role (파라미터)
 import time
 import numpy as np
 import rclpy
+from rclpy.executors import ExternalShutdownException
 from rclpy.node import Node
 from rclpy.qos import QoSProfile, ReliabilityPolicy, HistoryPolicy
 from sensor_msgs.msg import PointCloud2
@@ -131,11 +132,14 @@ def main():
     n = LmtFollowNode()
     try:
         rclpy.spin(n)
-    except KeyboardInterrupt:
+    except (KeyboardInterrupt, ExternalShutdownException):   # Ctrl-C / launch 종료 (12-06: Jazzy 는 후자로 끝남)
         pass
     finally:
-        if n.pub_v is not None:
-            n.pub_v.publish(Float32(data=0.0))
+        if n.pub_v is not None and rclpy.ok():                 # 아직 살아 있으면 마지막으로 속도 0
+            try:
+                n.pub_v.publish(Float32(data=0.0))
+            except Exception:
+                pass
         n.destroy_node()
         rclpy.try_shutdown()
 
