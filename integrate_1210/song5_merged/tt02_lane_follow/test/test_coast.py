@@ -64,3 +64,11 @@ def test_cap_source_uses_noted_cap_not_command():
     assert not g.update(1.0, 0.45, 0.62)              # 코너 감속으로 목표 0.45, 실측 0.62 -> 안 켜짐
     g.note_target(1.05, 0.40)                         # 서행 흰 선: 상한 0.40
     assert g.update(1.05, 0.40, 0.62)
+
+
+def test_floor_us_param_declared_default_off():
+    """12-12 coast_floor_us: 기본 0 (= 중립, 12-10 방식). 노드 코드에 선언·사용이 있는지 확인"""
+    src = open(os.path.join(os.path.dirname(__file__), '..', 'tt02_lane_follow', 'lane_to_drive_node.py'), encoding='utf-8').read()
+    assert 'P("coast_floor_us", 0.0)' in src
+    assert 'return fl if fl > neutral else neutral' in src
+    assert 'elif self.coast.active:' in src

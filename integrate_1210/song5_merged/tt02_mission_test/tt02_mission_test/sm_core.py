@@ -145,7 +145,9 @@ class MissionSM:
                  floor_classes=['road_a', 'road_b'], floor_gone_s=0.5, floor_after_m=0.5, floor_frames=2,
                  route_side={1: 'L', 2: 'R'}, route_hold_m=0.0,   # 12-10 회피 해제 묶음: 0 = 예전 (도균 선택 전 꺼짐)
                  v_slow=0.30, v_slow_ratio=0.0, v_slow_min=0.20,   # 12-10 도균: 서행 = 진입 속도 x v_slow_ratio (0 이면 고정 v_slow)
-                 pre_slow_s=0.0)   # 12-11 도균 "흰 선 밟기 전 0.5초 동안 천천히 감속": 들어오는 선 판정 이만큼 [s] 전부터 상한을 거리에 맞춰 내림. 0 = 예전 (선에서 한 번에)
+                 pre_slow_s=0.0,
+                 pre_slow_frac=1.0)   # 12-12 도균 "선 전 1/3, 선 넘고 나머지 2/3": 선 앞에서 줄일 몫 (1.0 = 12-11 방식, 선 앞에서 다 줄임)
+        # pre_slow_s 12-11 도균 "흰 선 밟기 전 0.5초 동안 천천히 감속": 들어오는 선 판정 이만큼 [s] 전부터 상한을 거리에 맞춰 내림. 0 = 예전 (선에서 한 번에)
         c.update(cfg or {})
         self.c = c
         self.tr = SignTrack()
@@ -254,10 +256,13 @@ class MissionSM:
                 self.st['pre_skip'] = True            # 줄일 것 없음 (하한 때문 등) -> 선에서 예전대로
                 return
             self.st['pre'] = pre = (v0, float(tgt), d, self.cap)   # 마지막 = 감속 전 상한 (앞 미션에서 이어 온 것, 없으면 None)
-            ev.append(f'{self.mis()["name"]}: 흰 선 {d:.2f} m 전 -> {v0:.2f} 에서 {tgt:.2f} m/s 까지 미리 감속 ({ps:.2f} s)')
+            fr = min(1.0, max(0.0, float(self.c.get('pre_slow_frac', 1.0))))
+            ev.append(f'{self.mis()["name"]}: 흰 선 {d:.2f} m 전 -> {v0:.2f} 에서 {v0 - (v0 - float(tgt)) * fr:.2f} m/s 까지 미리 감속 ({ps:.2f} s), 선 지나면 {float(tgt):.2f}')
         v0, tgt, d0, prev = pre
+        fr = min(1.0, max(0.0, float(self.c.get('pre_slow_frac', 1.0))))
+        t_pre = v0 - (v0 - tgt) * fr                 # 12-12: 선에 닿을 때 상한 (fr 1/3 = 줄일 양의 1/3 만 선 앞에서)
         f = min(1.0, max(0.0, d / d0)) if d0 > 0 else 0.0
-        cap = tgt + (v0 - tgt) * f
+        cap = t_pre + (v0 - t_pre) * f
         self.cap = cap if prev is None else min(prev, cap)
 
     # ---------- 한 주기 ----------

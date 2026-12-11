@@ -57,7 +57,7 @@ class MissionSMNode(Node):
                          cone_start_x=1.2, cone_start_y=0.6, cone_start_n=2, skip_min_s=3.0, skip_frames=3, streak_gap_s=3.0,
                          sign_h_names=[''], sign_h_values=[0.0], sign_d_names=[''], sign_d_values=[0.0], light_front_age_s=0.3,
                          decel=0.6, v_creep=0.12, stop_at=0.03, start_mission='', missions_json='[]',
-                         wait_go=False, v_slow_ratio=0.0, v_slow_min=0.20, v_entry_win_s=0.2, v_entry_stale_s=0.3, pre_slow_s=0.0,
+                         wait_go=False, v_slow_ratio=0.0, v_slow_min=0.20, v_entry_win_s=0.2, v_entry_stale_s=0.3, pre_slow_s=0.0, pre_slow_frac=1.0,
                          # 12-10 흰 가로선 판정 (기본값 0 / 빈 목록 = 12-09 판정 그대로). 값은 mission.yaml
                          bumper_ahead=0.0, line_pred_s=0.0, stop_roll_s=0.0, v_enc_age_s=0.3,
                          near_names=[''], near_base=[''], near_x=[0.0]).items():
@@ -74,7 +74,7 @@ class MissionSMNode(Node):
         cfg = dict(conf=conf, max_x={'cone': g('cone_start_x')}, max_y={'cone': g('cone_start_y')},
                    min_n={'cone': int(g('cone_start_n'))}, skip_min_s=g('skip_min_s'), skip_frames=int(g('skip_frames')), streak_gap_s=g('streak_gap_s'),
                    decel=g('decel'), v_creep=g('v_creep'), floor_gone_s=g('floor_gone_s'), floor_after_m=g('floor_after_m'), route_hold_m=float(g('route_hold_m')),
-                   v_slow=float(g('v_slow')), v_slow_ratio=float(g('v_slow_ratio')), v_slow_min=float(g('v_slow_min')), pre_slow_s=float(g('pre_slow_s')),
+                   v_slow=float(g('v_slow')), v_slow_ratio=float(g('v_slow_ratio')), v_slow_min=float(g('v_slow_min')), pre_slow_s=float(g('pre_slow_s')), pre_slow_frac=float(g('pre_slow_frac')),
                    bumper_ahead=float(g('bumper_ahead')), line_pred_s=float(g('line_pred_s')), stop_roll_s=float(g('stop_roll_s')),
                    near={a: (b, float(x)) for a, b, x in zip(g('near_names'), g('near_base'), g('near_x')) if a and b})
         # 표지판 거리: box_det X 는 상자 아래를 바닥으로 보고 투영 -> 표지판 판 높이(sign_h)로 고침 (song4 park_lane.sign_dist 와 같음)
@@ -124,7 +124,7 @@ class MissionSMNode(Node):
         self.get_logger().info(f"mission_sm 시작: 미션 {len(missions)}개 ({' -> '.join(m['name'] for m in missions)}), "
                                f"서행 {'%g x 진입 속도 (하한 %g)' % (g('v_slow_ratio'), g('v_slow_min')) if g('v_slow_ratio') > 0 else '%g m/s' % g('v_slow')}, "
                                f"출발 자세 {list(g('start_pose'))}, "
-                               f"흰 선: 범퍼 +{cfg['bumper_ahead']:.3f} m, 미리 감속 {cfg['pre_slow_s']:.2f} s, 예측 {cfg['line_pred_s']:.2f} s, 굴러감 {cfg['stop_roll_s']:.2f} s, 가까운 이름 {cfg['near']}, " + ('출발 신호(/mission/go) 기다림' if not self.go else '바로 시작'))
+                               f"흰 선: 범퍼 +{cfg['bumper_ahead']:.3f} m, 미리 감속 {cfg['pre_slow_s']:.2f} s (몫 {cfg['pre_slow_frac']:.2f}), 예측 {cfg['line_pred_s']:.2f} s, 굴러감 {cfg['stop_roll_s']:.2f} s, 가까운 이름 {cfg['near']}, " + ('출발 신호(/mission/go) 기다림' if not self.go else '바로 시작'))
 
     @staticmethod
     def resolve_start(key, missions):

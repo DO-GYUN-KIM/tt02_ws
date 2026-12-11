@@ -93,8 +93,8 @@ lane_to_drive:
     run_throttle_us: 1560.0    # fixed 모드에서만 씀. 1560 = 안 움직임
     us_start: 1640.0           # 바닥에서 겨우 움직이는 µs [기록 10-14, 1차 엔코더 없을 때] -> 4단계에서 확인
     kp_us: 120.0               # µs per (m/s) [가정] 속도가 출렁이면 낮춤
-    ki_us: 150.0               # µs per (m/s*s) [가정]
-    i_max_us: 60.0             # 적분항 상한 [µs]
+    ki_us: 200.0               # 12-12 도균 가속: 150 -> 200 (12-10/11 녹화 맞춘 모의: 출발 0.62 도달 2.7 -> 1.45 s). 되돌리기 150.0
+    i_max_us: 100.0            # 12-12 도균 가속: 60 -> 100 (60 이면 18판 중 5판이 순항 0.55~0.59 에 묶임). 되돌리기 60.0
     us_rate: 100.0             # µs 변화 속도 상한 [µs/s]. 출발은 us_start로 바로, 그 위는 이 속도로. 중립으로 내릴 때는 즉시
     # 엔코더 환산(enc_k0 0.000887)은 12-04부터 tt02_bringup/config/vehicle.yaml enc_m_per_count 한 곳
     enc_win_s: 0.1
@@ -128,6 +128,7 @@ lane_to_drive:
     coast_drop_dv: 0.05
     coast_drop_win_s: 1.0
     coast_max_s: 2.0
+    coast_floor_us: 1700.0     # 12-12 도균: 감속 때 중립(바퀴 잠김) 대신 1700 µs 로 바로 내림. 되돌리기 0.0 (= 중립)
 
 # launch가 읽어서 drive_node 값 위에 덮는 값 (tt02_bringup/config/tt02.yaml의 나머지 값은 그대로 씀)
 # launch가 읽어서 drive_node 값 위에 덮는 값. 오늘은 덮을 값 없음 (tt02_bringup/config/tt02.yaml의 drive 값 그대로).

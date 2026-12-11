@@ -88,6 +88,9 @@ class LaneToDrive(Node):
         P("coast_drop_dv", 0.05)      # 최근 coast_drop_win_s 안에 상한(또는 목표)이 이만큼 넘게 내려갔을 때만 (정속 주행 출렁임에는 안 켜짐)
         P("coast_drop_win_s", 1.0)
         P("coast_max_s", 2.0)         # 이보다 길게 중립이면 PI 로 돌아감 (엔코더 이상 대비)
+        # 12-12 도균 "선 넘고 나머지 2/3 는 바퀴 안 잠기게 최대한 빨리": 감속 때 중립(1560, 이 ESC 는 바퀴 잠김) 대신 이 µs 를 바로 냄.
+        #   0 = 12-10 방식 (중립). 1700 근처 = 녹화에서 차가 굴러가던 가장 낮은 µs (12-10/11 PI 최저 1706, 출발 기준 1702~1771)
+        P("coast_floor_us", 0.0)
         g = self.g
         self.veh = load_vehicle(self)
         self.spd = EncoderSpeed(self.veh.enc_m_per_count, g("enc_win_s"))
@@ -225,7 +228,8 @@ class LaneToDrive(Node):
         # 12-10 목표가 내려갔는데 실측이 빠르면 중립 (주행 단계에서만). 끝나면 적분 0 에서 PI 로
         if self.coast.update(t, self.v_tgt, self.v_enc):
             self.i_us = 0.0; self.t_stall = None
-            return neutral
+            fl = self.g("coast_floor_us")
+            return fl if fl > neutral else neutral
         e = self.v_tgt - self.v_enc
         self.i_us += self.g("ki_us") * e * self.dt
         self.i_us = max(-self.g("i_max_us"), min(self.g("i_max_us"), self.i_us))
@@ -265,6 +269,8 @@ class LaneToDrive(Node):
         rate = self.g("us_rate") * self.dt
         if us <= self.g("neutral_us"):
             self.us_out = us                         # 중립으로 내릴 때는 바로
+        elif self.coast.active:
+            self.us_out = us                         # 12-12 coast_floor_us: 감속 µs 로 바로 (us_rate 안 거침)
         elif self.coast.just_off:
             self.us_out = us                         # 12-10 중립 감속 끝: PI 값으로 바로 (us_start 부터 올리면 목표 밑으로 더 떨어짐)
         elif self.phase == 1:
