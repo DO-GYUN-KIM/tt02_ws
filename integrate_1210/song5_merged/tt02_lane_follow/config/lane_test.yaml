@@ -128,7 +128,8 @@ lane_to_drive:
     coast_drop_dv: 0.05
     coast_drop_win_s: 1.0
     coast_max_s: 2.0
-    coast_floor_us: 1700.0     # 12-12 도균: 감속 때 중립(바퀴 잠김) 대신 1700 µs 로 바로 내림. 되돌리기 0.0 (= 중립)
+    coast_step_k: 175.0        # 12-12 도균: 감속 때 중립(바퀴 잠김) 대신 "바로 내림" (기준 µs - 175 x 속도 차, 1715 아래 안 감). 되돌리기 0.0 (= 중립)
+    coast_step_min_us: 1715.0
 
 # launch가 읽어서 drive_node 값 위에 덮는 값 (tt02_bringup/config/tt02.yaml의 나머지 값은 그대로 씀)
 # launch가 읽어서 drive_node 값 위에 덮는 값. 오늘은 덮을 값 없음 (tt02_bringup/config/tt02.yaml의 drive 값 그대로).

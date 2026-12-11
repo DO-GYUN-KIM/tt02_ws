@@ -88,9 +88,12 @@ class LaneToDrive(Node):
         P("coast_drop_dv", 0.05)      # 최근 coast_drop_win_s 안에 상한(또는 목표)이 이만큼 넘게 내려갔을 때만 (정속 주행 출렁임에는 안 켜짐)
         P("coast_drop_win_s", 1.0)
         P("coast_max_s", 2.0)         # 이보다 길게 중립이면 PI 로 돌아감 (엔코더 이상 대비)
-        # 12-12 도균 "선 넘고 나머지 2/3 는 바퀴 안 잠기게 최대한 빨리": 감속 때 중립(1560, 이 ESC 는 바퀴 잠김) 대신 이 µs 를 바로 냄.
-        #   0 = 12-10 방식 (중립). 1700 근처 = 녹화에서 차가 굴러가던 가장 낮은 µs (12-10/11 PI 최저 1706, 출발 기준 1702~1771)
-        P("coast_floor_us", 0.0)
+        # 12-12 도균 "선 넘고 나머지 2/3 는 바퀴 안 잠기게 최대한 빨리": 중립(1560, 이 ESC 는 바퀴 잠김) 대신 '바로 내림'.
+        #   coast 가 켜질 순간 한 번: PI 기준 µs = max(coast_step_min_us, 지금 µs - coast_step_k x (실측 - 목표)), 적분 0,
+        #   그 한 번은 us_rate 안 거치고 바로 냄. 그 뒤는 PI. 0 = 12-10 방식 (중립).
+        #   175 µs per m/s = 12-10/11 녹화로 맞춘 정속 µs 기울기. 1715 = 녹화에서 0.2~0.3 m/s 로 달리던 하위 µs (1711~1719)
+        P("coast_step_k", 0.0)
+        P("coast_step_min_us", 1715.0)
         g = self.g
         self.veh = load_vehicle(self)
         self.spd = EncoderSpeed(self.veh.enc_m_per_count, g("enc_win_s"))
@@ -106,6 +109,8 @@ class LaneToDrive(Node):
         self.phase = 0                        # 0 정지 / 1 출발 / 2 주행
         self.base_us = g("us_start")          # PI 기준 µs (출발 때 찾은 값으로 바뀜)
         self.us_kick = g("us_start"); self.c_kick0 = None
+        self.step_now = False                 # 12-12 바로 내림: 이번 주기 us_rate 건너뜀
+        self.step_keep = None                 # 12-12 (바로 내림 전 기준 µs, 그때 목표). 목표가 다시 오르면 기준 되돌림
         self.coast = CoastGate(bool(self.get_parameter("coast_enable").value), g("coast_on_dv"), g("coast_off_dv"),
                                g("coast_drop_dv"), g("coast_drop_win_s"), g("coast_max_s"))
         self.coast_cap = self.get_parameter("coast_source").value == "cap"
@@ -202,6 +207,8 @@ class LaneToDrive(Node):
         if self.get_parameter("speed_mode").value != "pi":
             return self.g("run_throttle_us") if self.v_tgt > 0.0 else neutral
         if self.v_tgt <= 0.0:
+            if self.step_keep is not None:      # 12-12: 정지면 바로 내림 전 기준 µs 로 (다음 출발 µs 가 낮아지지 않게)
+                self.base_us = max(self.base_us, self.step_keep[0]); self.step_keep = None
             self.i_us = 0.0; self.t_stall = None; self.phase = 0; self.coast.reset()
             return neutral
         if self.t_enc is None or t - self.t_enc > self.g("enc_timeout_s") or self.c_now is None:
@@ -228,12 +235,25 @@ class LaneToDrive(Node):
         # 12-10 목표가 내려갔는데 실측이 빠르면 중립 (주행 단계에서만). 끝나면 적분 0 에서 PI 로
         if self.coast.update(t, self.v_tgt, self.v_enc):
             self.i_us = 0.0; self.t_stall = None
-            fl = self.g("coast_floor_us")
-            return fl if fl > neutral else neutral
+            k = self.g("coast_step_k")
+            if k <= 0.0:
+                return neutral
+            # 12-12 바로 내림: 기준 µs 를 새 목표의 정속 µs 쪽으로 한 번에 옮기고 PI 로 (중립 안 씀)
+            if self.step_keep is None:
+                self.step_keep = (self.base_us, self.v_tgt)
+            else:
+                self.step_keep = (self.step_keep[0], self.v_tgt)
+            self.base_us = max(self.g("coast_step_min_us"), min(self.base_us, self.us_out - k * (self.v_enc - self.v_tgt)))
+            self.coast.reset(); self.step_now = True
+            self.get_logger().info(f"바로 내림: 목표 {self.v_tgt:.2f}, 실측 {self.v_enc:.2f} m/s -> PI 기준 {self.base_us:.0f} µs")
+        if self.step_keep is not None and self.v_tgt > self.step_keep[1] + 0.05:
+            self.base_us = max(self.base_us, self.step_keep[0]); self.step_keep = None   # 서행 끝 (상한 풀림): 기준 µs 되돌림
         e = self.v_tgt - self.v_enc
         self.i_us += self.g("ki_us") * e * self.dt
         self.i_us = max(-self.g("i_max_us"), min(self.g("i_max_us"), self.i_us))
         us = self.base_us + self.g("kp_us") * e + self.i_us
+        if self.step_keep is not None:
+            us = max(us, self.g("coast_step_min_us"))   # 12-12: 서행 중엔 녹화로 확인된 µs (1715) 아래로 안 내림
         us = max(self.g("neutral_us"), us)
         # 주행 중 멈춤 (바퀴가 섰음): 래치하지 않고 지금 µs부터 다시 출발 단계로
         if self.v_enc < self.g("stall_v"):
@@ -269,8 +289,8 @@ class LaneToDrive(Node):
         rate = self.g("us_rate") * self.dt
         if us <= self.g("neutral_us"):
             self.us_out = us                         # 중립으로 내릴 때는 바로
-        elif self.coast.active:
-            self.us_out = us                         # 12-12 coast_floor_us: 감속 µs 로 바로 (us_rate 안 거침)
+        elif self.step_now:
+            self.us_out = us; self.step_now = False  # 12-12 바로 내림: 한 번은 us_rate 안 거침
         elif self.coast.just_off:
             self.us_out = us                         # 12-10 중립 감속 끝: PI 값으로 바로 (us_start 부터 올리면 목표 밑으로 더 떨어짐)
         elif self.phase == 1:

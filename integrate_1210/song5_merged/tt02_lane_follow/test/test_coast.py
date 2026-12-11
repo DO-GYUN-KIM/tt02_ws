@@ -66,9 +66,10 @@ def test_cap_source_uses_noted_cap_not_command():
     assert g.update(1.05, 0.40, 0.62)
 
 
-def test_floor_us_param_declared_default_off():
-    """12-12 coast_floor_us: 기본 0 (= 중립, 12-10 방식). 노드 코드에 선언·사용이 있는지 확인"""
+
+def test_step_params_declared_default_off():
+    """12-12 바로 내림: 기본 0 (= 중립, 12-10 방식). 선언·사용 확인"""
     src = open(os.path.join(os.path.dirname(__file__), '..', 'tt02_lane_follow', 'lane_to_drive_node.py'), encoding='utf-8').read()
-    assert 'P("coast_floor_us", 0.0)' in src
-    assert 'return fl if fl > neutral else neutral' in src
-    assert 'elif self.coast.active:' in src
+    assert 'P("coast_step_k", 0.0)' in src and 'P("coast_step_min_us", 1715.0)' in src
+    assert 'if k <= 0.0:\n                return neutral' in src
+    assert 'elif self.step_now:' in src
