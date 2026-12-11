@@ -60,7 +60,7 @@ class LaneFollowNode(Node):
         P("corner_turn_k0", 0.45); P("corner_turn_span", 0.75); P("corner_tight_k0", 0.45); P("corner_tight_span", 0.65)
         P("corner_nominal_gain", 1.0); P("corner_block_k", 0.85); P("corner_lpf_tau", 0.06)
         P("obs_k_tau", 0.10); P("obs_k_min", 0.55); P("obs_k_reset_s", 0.25)
-        P("pl_reseed", 0); P("pl_reseed_s", 0.15)   # 12-10 코너 출구 선 바뀜 수정 (0 = 예전 그대로)
+        P("pl_reseed", 0); P("pl_reseed_s", 0.15); P("pl_seed_e0", 0.0)   # 12-10 코너 출구 선 바뀜 수정 (0 = 예전 그대로)
         P("lpf_tau", 0.06)
         P("ff_gain", 0.5); P("ds_far", 0.5)
         P("a_lat_max", 0.3); P("v_min", 0.35)
@@ -145,7 +145,7 @@ class LaneFollowNode(Node):
     def _obs_q(self):
         g = lambda n: self.get_parameter(n).value
         return dict(obs_k_tau=float(g("obs_k_tau")), obs_k_min=float(g("obs_k_min")), obs_k_reset_s=float(g("obs_k_reset_s")),
-                    reseed=int(g("pl_reseed")), reseed_s=float(g("pl_reseed_s")))
+                    reseed=int(g("pl_reseed")), reseed_s=float(g("pl_reseed_s")), seed_e0=float(g("pl_seed_e0")))
 
     def make_perline(self):
         """선별 추적기 (perline guard2). numba(plfast)가 있으면 그것으로 계산, 없으면 lane_core(numpy). 켤 때 한 번 미리 계산(JIT)."""

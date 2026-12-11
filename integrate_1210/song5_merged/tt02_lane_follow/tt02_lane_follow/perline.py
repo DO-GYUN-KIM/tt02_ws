@@ -18,6 +18,7 @@ DEF = dict(
     sw_win=0.12, sw_lat=0.06, sw_step=0.08, sw_turn=40.0, sw_miss=2,
     guard=True, g_tol=0.005,
     obs_k_tau=0.10, obs_k_min=0.55, obs_k_reset_s=0.25,   # 12-10 yaml: 관측 곡률 필터 [s] / 이 이상이면 곡률 prior 로 씀 [1/m] / 끊기면 0 [s]
+    seed_e0=0.0,   # 12-11 콘 출구 선 착각: > 0 이면 새로 잡은 선의 좌우를 '차 위치(x=0)에서 선이 차 왼쪽/오른쪽인가'로 다시 정함 (이 값 [m] 넘게 반대쪽일 때만). 0 = 예전
     reseed=0, reseed_s=0.15,   # 12-10 코너 출구 선 바뀜: 1 이면 선을 reseed_s [s] 넘게 못 받은 뒤 다시 볼 때 예측 대신 차 가까운 선부터 다시 잡음 (0 = 예전)
 )
 
@@ -42,6 +43,7 @@ class PerLineEstimator:
         self._rej = {}
         self.observed_k = 0.0
         self.n_guard = dict(fit=0, offset=0, centre=0, prop=0)
+        self.n_seed_flip = 0
 
     # ------------------------------------------------------------ guard (B, 12-03): 엉뚱한 fit 결과는 버림
     def _rms(self, p, P):
@@ -213,6 +215,17 @@ class PerLineEstimator:
             if len(P) >= q["min_pts"] and np.ptp(P[:, 0]) + np.ptp(P[:, 1]) >= q["min_span"]:
                 lp = self._fit_line((y, 0.0, 0.0, 0.0), P)
                 out[side] = (lp, P)
+        if self.q["seed_e0"] > 0 and out:
+            # 12-11: 차가 선 쪽으로 비스듬히 서 있으면 선이 차 앞에서 진행선을 가로질러, 보이는 부분이 반대쪽(y 부호)에 놓인다
+            # (12-10 191414·192806 콘 출구: 왼쪽 선이 오른쪽 선으로 붙음). 맞춘 선을 차 위치(x=0)까지 늘인 e0 의 부호로 좌우를 다시 정함.
+            fixed = {}
+            for side, (lp, P) in out.items():
+                s2 = -side if side * lp[0] < -self.q["seed_e0"] else side
+                if s2 != side:
+                    self.n_seed_flip += 1
+                if s2 not in fixed or len(P) > len(fixed[s2][1]):
+                    fixed[s2] = (lp, P)
+            out = fixed
         if self.q["reseed"] and 1 in out and -1 in out and self._width(out[1][0], out[-1][0]) < self.q["w_min"]:
             keep = 1 if abs(out[1][0][0]) > abs(out[-1][0][0]) else -1    # 한 선이 양쪽으로 잡힘 -> 차에서 먼 쪽 판단 하나만
             out = {keep: out[keep]}
