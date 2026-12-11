@@ -136,6 +136,7 @@ class LanePointsNode(Node):
         self.pub_entry = self.create_publisher(Float32MultiArray, "/lane/entry_line", 10)
         self.n_img = 0
         # 12-04 song3: 인식 모니터 영상 /lane/debug/compressed (보는 쪽이 있을 때만 그림 -> 평소 부하 0). 보기: s3view
+        P("area_side_tag", False)   # 12-11: true = /lane/points z 칸에 area 좌우 표시 (+1 길 왼쪽 끝 = 왼쪽 선, -1 오른쪽 선, 0 모름). false = z 0 (예전)
         P("area_fit", True)   # 12-04 song3: true = 영역 경계를 좌우 곡선으로 맞춘 점 / false = 경계 점 그대로 (실행 중 ros2 param set 가능)
         P("area_fit_tol", 0.025)
         P("area_par_tol", 0.0)   # 12-04 도균: 좌우 곡선 거리 흔들림 [m] 이 이보다 크면 왼쪽 버리고 오른쪽 기준. 0 = 끔 (값 정하는 중)
@@ -271,6 +272,7 @@ class LanePointsNode(Node):
             self.maps = cv2.initUndistortRectifyMap(self.K, self.D, None, self.K, (w, h), cv2.CV_16SC2)
         nmax = int(self.get_parameter("max_points").value)
         G = None   # 12-04 song3: area 곡선 맞춤이면 바닥 점 (X, Y) 를 바로 씀
+        T = None   # 12-11 area 좌우 표시 (G 와 같은 순서)
         if self.seg is not None:
             g = lambda n: self.get_parameter(n).value
             rgb = img[:, :, ::-1] if self.rgb_in is None else self.rgb_in
@@ -324,6 +326,10 @@ class LanePointsNode(Node):
                                               geo_opp_k=float(g("area_geo_opp_k")), geo_close_frac=float(g("area_geo_close_frac")),
                                               geo_par=float(g("area_geo_par")), geo_keep_k=float(g("area_geo_keep_k")))
                     self.pub_par.publish(Float32(data=finfo["par"]))
+                    nL_ = 0 if finfo.get("pts_L") is None else len(finfo["pts_L"])
+                    nR_ = 0 if finfo.get("pts_R") is None else len(finfo["pts_R"])
+                    if nL_ + nR_ == len(G[0]):
+                        T = np.r_[np.ones(nL_), -np.ones(nR_)]
                     dbg.update(fit=finfo, G=G)
                 self.pub_aw.publish(Float32(data=wd))
                 if g("park_switch") and not self.park_sw.on and (not bool(g("park_mission_gate")) or self.mis_park):
@@ -346,9 +352,11 @@ class LanePointsNode(Node):
             pm_on = self.park_sw.on and (not self.get_parameter("park_mission_gate").value or self.mis_park)
             self.pub_pm.publish(Float32(data=1.0 if pm_on else 0.0))
         X, Y = (np.asarray(G[0], float), np.asarray(G[1], float)) if G is not None else self.ground(u.astype(float), v.astype(float))
+        if T is None or len(T) != len(X) or not self.get_parameter("area_side_tag").value:
+            T = np.zeros(len(X))
         g = lambda n: float(self.get_parameter(n).value)
         ok = np.isfinite(X) & (X - self.veh.cam_x <= g("x_max")) & (np.abs(Y) <= g("y_max"))
-        pts = np.c_[X[ok], Y[ok], np.zeros(ok.sum())].astype(np.float32)
+        pts = np.c_[X[ok], Y[ok], T[ok]].astype(np.float32)
         hdr = Header(stamp=msg.header.stamp, frame_id="base_link")   # base_link = 뒷축 가운데로 가정 [TF 확인 필요]
         self.pub.publish(point_cloud2.create_cloud_xyz32(hdr, pts.tolist()))
         ms = float((time.perf_counter() - t0) * 1e3)

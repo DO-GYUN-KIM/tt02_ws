@@ -63,6 +63,7 @@ class LaneFollowNode(Node):
         P("pl_reseed", 0); P("pl_reseed_s", 0.15)
         # 12-11 도균 "바로 그렇게 가자": 콘 모드(/mission/state[2]==2) 동안 + 끝난 뒤 pl_reseed_cone_after_s 초는 선 다시 잡기 끔
         # (12-10 191414·192806: 콘 출구에서 0.2~0.28 s 끊김 뒤 다시 잡기가 왼쪽 선을 오른쪽 선으로 붙임). false = 예전 그대로
+        P("pl_side_tag", 0)   # 12-11: 1 = /lane/points z 의 area 좌우 표시로 선 좌우 정함 (lane_points area_side_tag 도 true 여야). 0 = 예전
         P("pl_reseed_cone_off", False); P("pl_reseed_cone_after_s", 1.5)   # 12-10 코너 출구 선 바뀜 수정 (0 = 예전 그대로)
         P("lpf_tau", 0.06)
         P("ff_gain", 0.5); P("ds_far", 0.5)
@@ -150,7 +151,7 @@ class LaneFollowNode(Node):
     def _obs_q(self):
         g = lambda n: self.get_parameter(n).value
         return dict(obs_k_tau=float(g("obs_k_tau")), obs_k_min=float(g("obs_k_min")), obs_k_reset_s=float(g("obs_k_reset_s")),
-                    reseed=int(g("pl_reseed")), reseed_s=float(g("pl_reseed_s")))
+                    reseed=int(g("pl_reseed")), reseed_s=float(g("pl_reseed_s")), side_tag=int(g("pl_side_tag")))
 
     def make_perline(self):
         """선별 추적기 (perline guard2). numba(plfast)가 있으면 그것으로 계산, 없으면 lane_core(numpy). 켤 때 한 번 미리 계산(JIT)."""
@@ -272,8 +273,15 @@ class LaneFollowNode(Node):
         if t_now - t_img > 1.0 or t_img > t_now + 0.05:
             # 시계가 안 맞으면 지연 보상이 엉뚱해짐: 카메라 stamp와 노드 시계 확인 (11-24 bag: 헤더가 수신보다 0.38 s 이름)
             self.get_logger().warn(f"영상 시각 차이 {t_now - t_img:.2f} s: stamp 확인 필요", throttle_duration_sec=2.0)
-        pts = np.array([[p[0], p[1]] for p in point_cloud2.read_points(msg, field_names=("x", "y"), skip_nans=True)],
-                       dtype=float).reshape(-1, 2)
+        if int(self.get_parameter("pl_side_tag").value):
+            pz = np.array([[p[0], p[1], p[2]] for p in point_cloud2.read_points(msg, field_names=("x", "y", "z"), skip_nans=True)],
+                          dtype=float).reshape(-1, 3)
+            pts = pz[:, :2]
+            if hasattr(self.F.est, "tags"):
+                self.F.est.tags = pz[:, 2]
+        else:
+            pts = np.array([[p[0], p[1]] for p in point_cloud2.read_points(msg, field_names=("x", "y"), skip_nans=True)],
+                           dtype=float).reshape(-1, 2)
         v_set = float(self.get_parameter("v_set").value)
         # 조향 기준 감속: 직전에 낸 조향이 크면 목표 속도부터 낮춘다 (곡률 감속과 함께 둘 중 느린 쪽)
         dmax = self.veh.max_left if self.F.last[0] > 0 else self.veh.max_right

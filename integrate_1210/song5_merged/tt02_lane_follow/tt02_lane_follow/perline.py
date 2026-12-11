@@ -18,6 +18,7 @@ DEF = dict(
     sw_win=0.12, sw_lat=0.06, sw_step=0.08, sw_turn=40.0, sw_miss=2,
     guard=True, g_tol=0.005,
     obs_k_tau=0.10, obs_k_min=0.55, obs_k_reset_s=0.25,   # 12-10 yaml: 관측 곡률 필터 [s] / 이 이상이면 곡률 prior 로 씀 [1/m] / 끊기면 0 [s]
+    side_tag=0,   # 12-11 area 좌우 표시: 1 이면 점마다 붙은 표시(+1 길 왼쪽 끝 = 왼쪽 선, -1 오른쪽 선, 0 모름)로 선 새로 잡기·점 배정의 좌우를 정함. 0 = 예전
     reseed=0, reseed_s=0.15,   # 12-10 코너 출구 선 바뀜: 1 이면 선을 reseed_s [s] 넘게 못 받은 뒤 다시 볼 때 예측 대신 차 가까운 선부터 다시 잡음 (0 = 예전)
 )
 
@@ -42,6 +43,8 @@ class PerLineEstimator:
         self._rej = {}
         self.observed_k = 0.0
         self.n_guard = dict(fit=0, offset=0, centre=0, prop=0)
+        self._T = None
+        self.tags = None                        # 다음 update 의 점 표시 (lane_follow_node 가 넣음, 점 순서와 같음)
 
     # ------------------------------------------------------------ guard (B, 12-03): 엉뚱한 fit 결과는 버림
     def _rms(self, p, P):
@@ -193,9 +196,29 @@ class PerLineEstimator:
         # Parallel curve at half a lane width toward the centre.
         return sign / max(0.35, radius + side * sign * self.w / 2)
 
+    def _seed_tagged(self, pts, T):
+        """12-11: area 표시로 좌우를 정해 새로 잡기. 차 기준 y 부호를 안 봄 (차가 비스듬해 선이 앞을 가로질러도 맞음)"""
+        q = self.q
+        out = {}
+        for side in (1, -1):
+            P = pts[(T == side) & (pts[:, 0] > 0.12) & (pts[:, 0] < 1.6) & (np.abs(pts[:, 1]) < 0.8)]
+            if len(P) < q["min_pts"] or np.ptp(P[:, 0]) + np.ptp(P[:, 1]) < q["min_span"]:
+                continue
+            c = P.mean(0); _, _, vt = np.linalg.svd(P - c); d = vt[0]
+            if d[0] < 0:
+                d = -d
+            psi = float(np.clip(math.atan2(d[1], d[0]), -1.2, 1.2))
+            e0 = float(c[1] - c[0] * math.tan(psi))
+            out[side] = (self._fit_line((e0, psi, 0.0, 0.0), P), P)
+        return out
+
     def _seed(self, pts):
         """처음/다시 잡기: 가까운 띠(x 0.15~0.8)에서 차 왼쪽·오른쪽으로 가장 가까운 선 무더기 -> 슬라이딩 윈도우"""
         q = self.q
+        if self._T is not None:
+            out = self._seed_tagged(pts, self._T)
+            if out:
+                return out
         near = pts[(pts[:, 0] > 0.12) & (pts[:, 0] < 0.8)]
         out = {}
         for side in (1, -1):
@@ -224,8 +247,12 @@ class PerLineEstimator:
         S = LC.S_GRID; ds = S[1] - S[0]
         mode = None
         info = dict(nL=0, nR=0, accL=False, accR=False, swap_guard=0, seeded=0)
+        T = self.tags; self.tags = None
+        self._T = None
         if pts is not None and len(pts) >= q["min_pts"]:
             pts = np.asarray(pts, float)[:, :2]
+            if q["side_tag"] and T is not None and len(T) == len(pts) and (T != 0).any():
+                self._T = np.asarray(T, float)
             staleL = self.L is None or self.tL is None or t - self.tL > q["line_hold"]
             staleR = self.R is None or self.tR is None or t - self.tR > q["line_hold"]
             gap = q["reseed"] and self.t_last is not None and t - self.t_last > q["reseed_s"]
@@ -253,6 +280,8 @@ class PerLineEstimator:
                 cL = cL & ~(both & (rR < rL)); cR = cR & ~(both & (rL <= rR))
                 cL &= dR > 0.05                                   # 왼쪽 선 점은 오른쪽 선보다 왼쪽
                 cR &= dL < -0.05
+                if self._T is not None:                           # 12-11 area 표시와 반대 선에는 배정 안 함
+                    cL &= self._T != -1; cR &= self._T != 1
                 for side, P0, C0, sel, stale in ((1, self.L, CL, cL, staleL), (-1, self.R, CR, cR, staleR)):
                     P = pts[sel]
                     if len(P) < q["min_pts"]:
@@ -265,6 +294,8 @@ class PerLineEstimator:
                         g1 = np.minimum(q["g0"] + q["g1"] * i1 * ds, q["g_grow_max"])
                         other = dR if side == 1 else dL
                         s2 = (np.abs(d1) < g1) & ((other > 0.05) if side == 1 else (other < -0.05))
+                        if self._T is not None:
+                            s2 &= self._T != -side
                         if s2.sum() < q["min_pts"]:
                             break
                         P = pts[s2]

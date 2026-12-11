@@ -10,6 +10,7 @@ lane_points:
     seg_roi_row: 180           # 원본 이 행 위는 버림 (yolo_raw만, fused는 엔진에 고정)
     seg_conf: 0.3
     max_points: 300            # 11-30 도균 선택: 학습 마스크는 점이 많아 600이면 lane_follow 7.6 Hz -> 300이면 15 Hz [측정 bag dry run]
+    area_side_tag: true        # 12-11 /lane/points z 칸에 area 좌우 표시 (lane_follow pl_side_tag 와 같이). 끄기 false
     lane_source: area          # 12-04 song3 시험: area_reviewed_v4 영역 기준, 구간 제한 없이 전 구간(차선·회피·주차 모두). 원본 song2 는 line. 실행 중 되돌리기: ros2 param set /lane_points lane_source line
     area_engine: /home/KNU/tt02_claude/models/trt_1208/area_reviewed_v11_fused_up2_fp16.engine   # 12-08 song3: area_reviewed_v11 (이전 trt_1207/area_reviewed_v10, 백업 .bak_1208_v11; 원본 song2 = trt_1203/area_v2p)
     area_engine_io: fused      # 12-03: fused = area_v2p_fused_up2_fp16.engine (녹화 200장 yolo_raw와 IoU 0.998). 되돌릴 때 yolo_raw + area_v2p_fp16.engine
@@ -45,6 +46,7 @@ lane_follow:
     pl_reseed_s: 0.15
     pl_reseed_cone_off: true   # 12-11 도균 "바로 그렇게 가자": 콘 모드 + 끝난 뒤 1.5 s 동안 선 다시 잡기 끔 (191414·192806 콘 출구 선 착각). 끄기 false
     pl_reseed_cone_after_s: 1.5
+    pl_side_tag: 1             # 12-11 area 좌우 표시로 선 좌우 정하기 (재생: 콘 출구 착각 191414·192806 -> 거의 0). 끄기 0 (lane_points area_side_tag 와 같이)
     bl_comp: 0.02              # 12-10 도균 "켜서 넣자": 직선 틈(유격) 보정 [rad], 직선(|곡률| < bl_comp_k)에서만. 끄기 0.0
     bl_comp_k: 0.15
     ff_gain: 0.30
