@@ -60,7 +60,10 @@ class LaneFollowNode(Node):
         P("corner_turn_k0", 0.45); P("corner_turn_span", 0.75); P("corner_tight_k0", 0.45); P("corner_tight_span", 0.65)
         P("corner_nominal_gain", 1.0); P("corner_block_k", 0.85); P("corner_lpf_tau", 0.06)
         P("obs_k_tau", 0.10); P("obs_k_min", 0.55); P("obs_k_reset_s", 0.25)
-        P("pl_reseed", 0); P("pl_reseed_s", 0.15)   # 12-10 코너 출구 선 바뀜 수정 (0 = 예전 그대로)
+        P("pl_reseed", 0); P("pl_reseed_s", 0.15)
+        # 12-11 도균 "바로 그렇게 가자": 콘 모드(/mission/state[2]==2) 동안 + 끝난 뒤 pl_reseed_cone_after_s 초는 선 다시 잡기 끔
+        # (12-10 191414·192806: 콘 출구에서 0.2~0.28 s 끊김 뒤 다시 잡기가 왼쪽 선을 오른쪽 선으로 붙임). false = 예전 그대로
+        P("pl_reseed_cone_off", False); P("pl_reseed_cone_after_s", 1.5)   # 12-10 코너 출구 선 바뀜 수정 (0 = 예전 그대로)
         P("lpf_tau", 0.06)
         P("ff_gain", 0.5); P("ds_far", 0.5)
         P("a_lat_max", 0.3); P("v_min", 0.35)
@@ -136,6 +139,8 @@ class LaneFollowNode(Node):
         else:
             self.create_subscription(Float32MultiArray, "/encoder/hz", self.on_enc, 10)
         self.create_subscription(String, "/lane_follow/route_side", self.on_side, 10)
+        self.cone_on = False; self.t_cone_end = -1e9
+        self.create_subscription(Float32MultiArray, "/mission/state", self.on_mission, 10)
         self.pub_d = self.create_publisher(Float32, "/lane_follow/steer_rad", 10)
         self.pub_v = self.create_publisher(Float32, "/lane_follow/speed_mps", 10)
         self.pub_dbg = self.create_publisher(Float32MultiArray, "/lane_follow/debug", 10)
@@ -232,6 +237,26 @@ class LaneFollowNode(Node):
 
     def lat_ramp(self):
         return self.ramp.ratio(float(self.get_parameter("lat_ramp_m").value))
+
+    def on_mission(self, m):
+        """콘 모드 동안(+끝난 뒤 잠깐) perline 선 다시 잡기(reseed) 끔. pl_reseed_cone_off false 면 아무것도 안 함"""
+        on = len(m.data) > 2 and int(m.data[2]) == 2
+        if self.cone_on and not on:
+            self.t_cone_end = time.monotonic()
+        self.cone_on = on
+        self._apply_cone_reseed()
+
+    def _apply_cone_reseed(self):
+        est = getattr(self.F, "est", None)
+        if est is None or not hasattr(est, "q") or "reseed" not in est.q:
+            return
+        g = lambda n: self.get_parameter(n).value
+        base = int(g("pl_reseed"))
+        off = bool(g("pl_reseed_cone_off")) and (self.cone_on or time.monotonic() - self.t_cone_end < float(g("pl_reseed_cone_after_s")))
+        want = 0 if off else base
+        if est.q["reseed"] != want:
+            est.q["reseed"] = want
+            self.get_logger().info(f"선 다시 잡기(pl_reseed) {'끔 (콘 구간)' if off else f'다시 {base}'}")
 
     def on_side(self, m):
         s = m.data.strip().upper()

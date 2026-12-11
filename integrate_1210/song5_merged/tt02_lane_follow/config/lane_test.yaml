@@ -43,6 +43,8 @@ lane_follow:
     obs_k_tau: 1000000.0       # 12-10 도균: observed_k 끔 (되돌리기: 이 줄 삭제 = 0.10)
     pl_reseed: 1               # 12-10 도균 "다 넣자": 코너 출구 선 다시 잡기. 되돌리기 0
     pl_reseed_s: 0.15
+    pl_reseed_cone_off: true   # 12-11 도균 "바로 그렇게 가자": 콘 모드 + 끝난 뒤 1.5 s 동안 선 다시 잡기 끔 (191414·192806 콘 출구 선 착각). 끄기 false
+    pl_reseed_cone_after_s: 1.5
     bl_comp: 0.02              # 12-10 도균 "켜서 넣자": 직선 틈(유격) 보정 [rad], 직선(|곡률| < bl_comp_k)에서만. 끄기 0.0
     bl_comp_k: 0.15
     ff_gain: 0.30
