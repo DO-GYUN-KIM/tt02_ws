@@ -147,7 +147,8 @@ class MissionSM:
                  route_side={1: 'L', 2: 'R'}, route_hold_m=0.0,   # 12-10 회피 해제 묶음: 0 = 예전 (도균 선택 전 꺼짐)
                  v_slow=0.30, v_slow_ratio=0.0, v_slow_min=0.20,   # 12-10 도균: 서행 = 진입 속도 x v_slow_ratio (0 이면 고정 v_slow)
                  pre_slow_s=0.0,
-                 pre_slow_frac=1.0)   # 12-12 도균 "선 전 1/3, 선 넘고 나머지 2/3": 선 앞에서 줄일 몫 (1.0 = 12-11 방식, 선 앞에서 다 줄임)
+                 pre_slow_frac=1.0,
+                 v_slow_split=0.0, v_slow_hi=0.40, v_slow_lo=0.30)   # 12-12 도균 "0.75 이상 0.4 미만 0.3": split 0 = 끔 (비율 방식). 12-12   # 12-12 도균 "선 전 1/3, 선 넘고 나머지 2/3": 선 앞에서 줄일 몫 (1.0 = 12-11 방식, 선 앞에서 다 줄임)
         # pre_slow_s 12-11 도균 "흰 선 밟기 전 0.5초 동안 천천히 감속": 들어오는 선 판정 이만큼 [s] 전부터 상한을 거리에 맞춰 내림. 0 = 예전 (선에서 한 번에)
         c.update(cfg or {})
         self.c = c
@@ -205,10 +206,17 @@ class MissionSM:
         if v != 'v_slow':
             return v
         c = self.c; r = float(c['v_slow_ratio'] or 0.0)
+        ve = o.v_entry
+        known = ve is not None and math.isfinite(ve) and ve > 0.0
+        # 12-12 도균 "0.75 이상 0.4 미만 0.3": 진입 속도 >= v_slow_split 이면 v_slow_hi, 아니면 v_slow_lo (진입 속도보다 높게는 안 함)
+        sp = float(c.get('v_slow_split', 0.0) or 0.0)
+        if sp > 0.0 and known:
+            cap = min(float(c['v_slow_hi']) if ve >= sp else float(c['v_slow_lo']), ve)
+            ev.append(f'서행 상한 = {cap:.2f} m/s (진입 {ve:.2f} {">=" if ve >= sp else "<"} {sp:.2f})')
+            return cap
         if r <= 0.0:
             return float(c['v_slow'])
-        ve = o.v_entry
-        if ve is None or not math.isfinite(ve) or ve <= 0.0:
+        if not known:
             ev.append(f'서행 상한 = 고정 {c["v_slow"]:.2f} m/s (진입 속도 모름)')
             return float(c['v_slow'])
         cap = min(max(r * ve, float(c['v_slow_min'])), ve)

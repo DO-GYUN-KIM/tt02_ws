@@ -59,14 +59,17 @@ class MissionSMNode(Node):
                          sign_h_names=[''], sign_h_values=[0.0], sign_d_names=[''], sign_d_values=[0.0], light_front_age_s=0.3,
                          decel=0.6, v_creep=0.12, stop_at=0.03, start_mission='', missions_json='[]',
                          wait_go=False, v_slow_ratio=0.0, v_slow_min=0.20, v_entry_win_s=0.2, v_entry_stale_s=0.3, pre_slow_s=0.0, pre_slow_frac=1.0,
+                         v_slow_split=0.0, v_slow_hi=0.40, v_slow_lo=0.30, v_slow_zone9=-1.0,   # 12-12 서행 두 값 / 9번 고정 (0 이하 = 끔)
                          # 12-10 흰 가로선 판정 (기본값 0 / 빈 목록 = 12-09 판정 그대로). 값은 mission.yaml
                          bumper_ahead=0.0, line_pred_s=0.0, stop_roll_s=0.0, v_enc_age_s=0.3,
                          near_names=[''], near_base=[''], near_x=[0.0]).items():
             P(k, v)
         g = self.g
         refs = dict(v_slow=float(g('v_slow')), stop_at=float(g('stop_at')))
-        if float(g('v_slow_ratio')) > 0.0:
+        if float(g('v_slow_ratio')) > 0.0 or float(g('v_slow_split')) > 0.0:
             del refs['v_slow']        # 'v_slow' 글자를 남겨 두면 sm_core 가 그 순간 진입 속도로 정함
+        # 12-12 도균: 서행(9) 은 50 % 규칙 없음 -> v_slow_zone9 > 0 이면 그 값 고정, 아니면 'v_slow' 와 같게
+        refs['v_slow9'] = float(g('v_slow_zone9')) if float(g('v_slow_zone9')) > 0.0 else refs.get('v_slow', 'v_slow')
         missions = resolve(json.loads(g('missions_json')), refs)
         if not missions:
             raise RuntimeError('mission.yaml missions_json 이 비었음')
@@ -77,6 +80,7 @@ class MissionSMNode(Node):
                    min_n={'cone': int(g('cone_start_n'))}, skip_min_s=g('skip_min_s'), skip_frames=int(g('skip_frames')), streak_gap_s=g('streak_gap_s'),
                    decel=g('decel'), v_creep=g('v_creep'), floor_gone_s=g('floor_gone_s'), floor_after_m=g('floor_after_m'), route_hold_m=float(g('route_hold_m')),
                    v_slow=float(g('v_slow')), v_slow_ratio=float(g('v_slow_ratio')), v_slow_min=float(g('v_slow_min')), pre_slow_s=float(g('pre_slow_s')), pre_slow_frac=float(g('pre_slow_frac')),
+                   v_slow_split=float(g('v_slow_split')), v_slow_hi=float(g('v_slow_hi')), v_slow_lo=float(g('v_slow_lo')),
                    bumper_ahead=float(g('bumper_ahead')), line_pred_s=float(g('line_pred_s')), stop_roll_s=float(g('stop_roll_s')),
                    near={a: (b, float(x)) for a, b, x in zip(g('near_names'), g('near_base'), g('near_x')) if a and b})
         # 표지판 거리: box_det X 는 상자 아래를 바닥으로 보고 투영 -> 표지판 판 높이(sign_h)로 고침 (song4 park_lane.sign_dist 와 같음)

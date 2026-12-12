@@ -16,6 +16,7 @@ def load(ratio=0.6, v_slow_min=0.20):
     refs = dict(stop_at=y['stop_at'])
     if ratio <= 0:
         refs['v_slow'] = y['v_slow']           # mission_sm_node 와 같음: 비율 0 이면 숫자로 바꿔 둠
+    refs['v_slow9'] = refs.get('v_slow', 'v_slow')   # 12-12: 여기 시험은 9번 고정(v_slow_zone9) 끔 상태 = (2)(4) 와 같은 방식
     M = resolve(json.loads(y['missions_json']), refs)
     cfg = dict(conf={'_default': 0.5}, skip_min_s=3.0, skip_frames=3, decel=0.6, v_creep=0.12,
                v_slow=y['v_slow'], v_slow_ratio=ratio, v_slow_min=v_slow_min)
@@ -37,7 +38,7 @@ def run(sm, t0, t1, dt=0.1, **kw):
 def test_yaml_defaults():
     _, y = load()
     assert y['wait_go'] is True and y['v_slow_ratio'] == 0.5 and y['v_slow_min'] == 0.20   # 12-12 도균 1/3 + 2/3 서행
-    assert y['pre_slow_s'] == 1.0 and abs(y['pre_slow_frac'] - 1 / 3) < 0.01
+    assert y['pre_slow_s'] == 0.0 and abs(y['pre_slow_frac'] - 1 / 3) < 0.01
 
 
 def test_timeout_counts_from_first_update_after_go():
