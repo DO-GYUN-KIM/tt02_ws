@@ -35,7 +35,7 @@ for f in $FILES; do mkdir -p "$(dirname "$WS/src/$f")"; cp "$P/new/$f" "$WS/src/
 set +u; source /opt/ros/jazzy/setup.bash; set -u; cd $WS
 nice -n 10 colcon build --symlink-install --packages-select tt02_lane_follow tt02_mission_test 2>&1 | tail -4
 echo "--- 들어간 값 ---"
-grep -nE "^    (v_set|v_min|v_steer|ki_us|i_max_us|coast_enable|coast_step_k|coast_step_min_us|v_max_cmd):" $WS/src/tt02_lane_follow/config/lane_test.yaml
-grep -nE "^    (v_avoid|v_avoid_min|v_avoid_mode):" $WS/src/tt02_mission_test/config/avoid.yaml
-grep -nE "^    (v_slow_ratio|pre_slow_s|pre_slow_frac|v_slow_min|protect_signal_wait):" $WS/src/tt02_mission_test/config/mission.yaml
+grep -nE "^    (v_set|v_min|v_steer|ki_us|i_max_us|coast_enable|coast_step_k|coast_step_min_us|v_max_cmd):" $WS/src/tt02_lane_follow/config/lane_test.yaml | cut -c1-60
+grep -nE "^    (v_avoid|v_avoid_min|v_avoid_mode):" $WS/src/tt02_mission_test/config/avoid.yaml | cut -c1-60
+grep -nE "^    (v_slow_ratio|pre_slow_s|pre_slow_frac|v_slow_min|protect_signal_wait):" $WS/src/tt02_mission_test/config/mission.yaml | cut -c1-60
 echo "되돌리기: bash <(git -C ~/tt02_ws show origin/$BR:integrate_1210/deploy/rollback_1210.sh) $BAK"
