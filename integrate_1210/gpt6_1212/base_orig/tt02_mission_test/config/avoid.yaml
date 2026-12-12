@@ -1,0 +1,183 @@
+# 장애물 회피 시험 (E안 격자 동적계획, 길 없으면 진행). 12-01.
+# 표시: [측정] [CAD] [도면] [시뮬] [가정]. --symlink-install 이면 이 파일만 고치고 launch 다시 켜면 됨.
+# 상자 [측정 12-01 도균 줄자]: 20 x 30 cm, 높이 16 cm. LiDAR 훑는 높이 약 10 cm [CAD 추정] -> 상자가 보임.
+#   시뮬은 30 x 30 cm 가정이었음. 계획은 LiDAR 점(상자 실제 면)을 쓰므로 상자 크기 값은 따로 없음.
+avoid:
+  ros__parameters:
+    enable: false            # launch run:=true 일 때만 true (회피 중 속도). false면 회피 계획·조향만, 속도 0
+    v_avoid: 0.50            # 12-11 도균: 0.35 -> 0.50 (내일 주행 보고 조정). 12-08 도균: 0.25 -> 0.35 (회피 최저속 올림; 12-03 0.35->0.25 되돌림)
+    # 12-08 도균: 회피 가변 속도 (시작 순간 한 번 정하고 회피 끝까지 유지). var 로 바꾸면:
+    #   거리 비율 = 상자 거리(YOLO-0.25) 1.2 m -> 0, 1.4 m -> 1 (선형) / 방향 비율 = 차 방향 10° -> 1, 20° -> 0 (선형)
+    #   속도 = 0.25 + (둘 중 작은 비율) x (0.5 - 0.25)
+    v_avoid_mode: fixed    # 12-11 도균: var -> fixed (var 는 저녁에 늘 0.35). fixed (= v_avoid 그대로) | var
+    v_var_fast: 0.5
+    v_var_slow: 0.35            # 12-08 도균: 0.25 -> 0.35
+    v_var_dist_lo: 1.2       # 반대쪽만 열렸을 때 0.25 m/s 에 필요한 거리 1.17 m (상자 회피 최대 속도 분석)
+    v_var_dist_hi: 1.4       # 0.5 m/s 에 필요한 1.31 m + 여유
+    v_var_head_lo: 10.0      # 12-07 빠른 회차(통과)는 거의 곧게 시작
+    v_var_head_hi: 20.0      # 코너 출구 17~29° 시작에서 앞 상자 충돌
+    v_var_yolo_bias: 0.25
+    # 시작 조건: 내 차선 가운데 +-corridor_half, 뒷축 앞 trigger_x_min~trigger_x 안 LiDAR 점
+    trigger_x: 1.9           # [가정] 앞범퍼 앞 약 1.58 m. 시뮬 A안 1.5 m보다 조금 멀리
+    trigger_x_min: 0.35
+    corridor_half: 0.22      # [가정] 상자 반폭 0.10~0.15 [측정] + 여유
+    trigger_min_pts: 4       # [가정]
+    trigger_scans: 2         # [가정] 연속 스캔 수 (잡음 거르기)
+    # 12-08 도균: 시작 조건 = YOLO 상자 + 차선 따라 휘는 띠 (trigger_core.py). 근거 = 12-07 녹화 31개 재생 (학교컴 _claude_tmp/yolo_trig_1208)
+    #   지금 방식(lidar+straight): 상자 접근 15회 중 14회 시작, 상자 없는 벽·기둥에서 21회 시작
+    #   yolo (아래 값): 15회 모두 시작, 벽·기둥 0회 (트랙 옆에 쌓아 둔 진짜 상자에서 1회)
+    #   되돌리기: trigger_mode lidar, trigger_band straight, launch det:=false
+    trigger_mode: yolo       # lidar / yolo / yolo_lidar
+    trigger_band: lane       # LiDAR 띠 모양 (lidar, yolo_lidar 모드): lane = 카메라 차로 가운데 곡선 따라 / straight = 차 정면 직사각형(예전)
+    yolo_class: 11           # det_v8c 'box' 번호 (box_det.class_names 순서)
+    yolo_conf: 0.4           # 재생: 0.4~0.7 결과 같음
+    yolo_dist: 2.0           # 상자 바닥 투영 호 길이 [m] (투영이 실제보다 약 0.25 m 멀게 나옴 -> 실제 약 1.75 m). 2.4면 시작이 0.17 m 이르고 차 방향이 조금 더 틀어진 채 시작
+    yolo_half: 0.30          # 띠 반폭 [m]. 휘는 띠 또는 직선 띠 중 하나에 들면 인정
+    yolo_min_x: 0.25
+    yolo_n: 2                # 연속 장 수 (det_hz 15 기준)
+    yolo_max_gap_s: 0.25
+    yolo_fresh_s: 0.3
+    yolo_arm_s: 3.0          # yolo_lidar 모드만
+    det_topic: /det/boxes
+    det_timeout_s: 1.0
+    entry_lane_d: 0.0        # [가정] 회피 구간에 가운데 차선으로 들어감. 다른 차선이면 -0.52(오른쪽)/+0.52(왼쪽)
+    # 차 모델(휠베이스, 조향 한계·반경, LiDAR 장착값, 엔코더 환산)은 12-04부터 tt02_bringup/config/vehicle.yaml 한 곳
+    # LiDAR
+    scan_max_range: 3.5
+    track_margin: 0.03       # 바깥 노란 선(+-0.78) 밖 이만큼 넘는 점은 버림 (벽·사람)
+    zone_len: 4.8            # [가정] 회피 시작점 앞 이 거리까지만 장애물로 기억. 상자 구간 약 3 m [시뮬 가정] + 시작 거리 1.6 m
+    # 위치: lidar_odom 의 /odom 하나 (12-04 정리 C, 엔코더 적분 사본 없앰). 끊기면 회피 중 속도 0
+    odom_timeout_s: 0.3
+    lane_fix: false          # 12-03 도균: 회피 중 카메라 차선으로 위치(옆·방향) 보정 안 함, LiDAR 위치만 (보정 켜면 위치 오차 5~63 cm, 끄면 1~10 cm [학교컴 분석]). 되돌리기 true
+    lane_fix_gain_d: 0.2     # [가정]
+    lane_fix_gain_th: 0.2    # [가정]
+    cam_heading_with_lidar: false   # 12-03 도균: LiDAR 위치일 때 카메라 차선 방향으로 방향 고치지 않음 (시작 방향 포함). 되돌리기 true
+    # 12-04 도균 A+B: 회피 시작 때 회피 좌표 방향을 차 방향 대신 '차선 방향'으로 (lane_heading.py)
+    #   12-03 저녁 5회: 차 방향으로 잡아 실제 차선보다 +3~+21° 틀어짐 -> 왼쪽 노란선 이탈. 녹화 재생: 벽 방향 오차 -2.8~+0.4°
+    start_heading: wall_cam      # wall_cam = A(LiDAR 벽) + B(카메라 확인) / car = 12-03까지 방식
+    heading_disagree: warn       # 12-04 도균: 기다리지 않음. 벽 방향으로 바로 시작하고 카메라와 차이는 로그만 (카메라 값이 1 s 안에서 7~22° 흔들려 기다려도 결국 벽 방향). hold = 회피 시작 미룸
+    heading_hold_max_s: 0.3      # hold 일 때만 씀 (근거 없는 값)
+    heading_window_s: 1.0        # 최근 이 시간 값의 중앙값
+    heading_max_dev_deg: 35.0    # 차 방향 ±이 안의 직선만 벽 후보 (12-03 최대 틀어짐 21°, 옆 벽 90°는 버림)
+    heading_wall_min_len: 1.5    # 벽 직선 최소 길이 [m] (상자 20~30 cm [측정])
+    heading_wall_min_pts: 40
+    heading_wall_tol: 0.02
+    heading_wall_min_range: 0.5
+    heading_wall_tries: 80
+    heading_min_wall_n: 3        # 1 s 안 벽 값 최소 개수 (10 Hz 스캔 -> 최대 10)
+    heading_min_cam_n: 8         # 1 s 안 카메라 값 최소 개수 (12-03: 15~27개)
+    heading_cam_max_deg: 40.0    # |psi0| 이보다 큰 값은 버림
+    heading_agree_deg: 8.0       # 12-04 도균 선택: 벽·카메라 차이 이 이하면 시작
+    lane_fix_gate: 0.12      # [가정] 차선 값과 추정이 이보다 다르면 안 씀
+    psi_gate_deg: 10.0       # 12-03 도균 B: 차선 방향 값이 10° 넘으면 회피 시작 방향·방향 보정에 안 씀 (12-02 회피 녹화에서 61 %가 10° 초과, 최대 60°). 끄기: 0
+    lane_timeout_s: 0.3
+    # 계획·추종
+    plan_hz: 10.0            # 12-02 도균: 10 Hz (시뮬과 같음). numba+sl3 1회 최대 34 ms [측정 12-02 bag 재생]. 12-01 python 판은 최대 149 ms라 5 Hz였음
+    ctrl_hz: 20.0
+    floor_release: true      # 12-10 도균 "다 넣자": 회피 해제. 되돌리기 false. true = 바닥 A/B 글자 지나고 floor_after_m 가면 회피 끝
+    sign_release: true       # 12-11 도균 "고쳐" "그렇게 가자". 되돌리기 false: 갈림 표지판+바닥 글자 같이 본 뒤 표지판 사라짐 + 고른 차선 10 cm 안이면 회피 끝 (OR). 녹화 9판 B 1.1~1.3 s / A 2.7~2.9 s 빨라짐. 실차 미시험. 켜기 true
+    sign_gone_s: 0.3
+    sign_release_d: 1.0      # 12-11 도균 "내 조건대로": 차선 조건 사실상 끔 (표지판 사라지면 바로 끝). 되돌리기 0.10
+    max_avoid_len: 7.0       # [가정] 회피 시작 후 이 거리 넘으면 무조건 차선 추종으로
+    end_margin: 0.3
+    done_d: 0.08             # 복귀 목표 차선에서 이 안이면 끝
+    fallback: proceed        # [시뮬 11-30] 정지 = 주행 실패, 충돌 = -5점 -> 진행
+    planner_impl: numba      # 12-02 도균: numba로 바꿈 (bag 재생 132회 경로 차이 0, 중앙 10.7 -> 0.3 ms). python = 12-01 실차 판. numba 못 불러오면 자동 python
+    planner_compare: false   # 시험용: 매 계획마다 두 판을 다 돌려 /avoid/compare 와 로그로 비교 (bag 재생 때만)
+    use_heading: false       # 12-03 도균 1B: 방향 격자(sl3) 끔 = 2D(numba E). 실차에서 sl3 가 계획을 0.3~0.6초 막아 조향이 2.5 Hz까지 떨어짐 [학교컴 분석]. 켜기: t2PWM_avoid_run sl3
+    sl3_angles_deg: [-20.0, 0.0, 20.0]   # [시뮬 회피 연구 스레드] 격자 점 방향
+    sl3_threads: 4           # 병렬 코어 수. Jetson 4코어 최대 128 ms [측정 12-02, 다른 노드 없음]
+    Ld0: 0.3
+    kv: 0.5
+    Ld_min: 0.35
+    # E 플래너 (avoid_sim_1130 값 그대로)
+    kappa_frac: 1.0          # 12-04 도균: 실제 최소 반경 그대로 계획 (좌 0.80 / 우 0.76 m, vehicle.yaml 조향 표 끝). 12-03 상자 배치 시뮬: 0.80이면 5개 중 3개 닿음, 1.0이면 1개. 되돌리기 0.80
+    lane_w: 0.52             # [도면]
+    # 12-08 갈림길: true = fork_node 결정으로 회피 끝 차선 A 왼쪽(+0.52) / B 오른쪽(-0.52), 회피가 이미 끝났으면 차선 옮기기 회피 한 번
+    #   상자 구간 끝 = 섬(가운데 차선 끝)이라 false 면 가운데 차선으로 돌아와 섬으로 감. launch fork:=true 와 같이 켤 것
+    fork_goal: true         # 12-08 도균 승인: s4 회피는 fork:=true 로 켬. fork_node 없으면 /fork/state 가 없어 영향 없음
+    fork_lane_change: true
+    fork_shift_len: 1.9      # 차선 옮기기 목표 거리 [m]. 1.6 은 좌회전 한계(1.25/m)에 여유 0.03 -> 1.9 로 여유 확보
+    fork_timeout_s: 0.5
+    island_virtual: true     # 12-09: 표지판·바닥글자(또는 중앙 기둥 LiDAR)로 노란 육각형 섬을 가상 장애물로 등록
+    fork_h_k: 44.0           # 표지판 상자 높이 -> 앞 거리 [m*px]
+    island_front: 0.14       # 기둥 앞 육각형 꼭짓점 [m]. 12-10 도면(기둥 4.13 -> 섬 앞 4.27). 되돌리기 0.30
+    island_back: 1.61        # 기둥 뒤 육각형 끝 [m]. 12-10 도면. 0.60 은 실제 섬보다 0.8~1.4 m 짧았음 (녹화 5개). 되돌리기 0.60
+    island_half_w: 0.26      # 육각형 섬 반폭 [m]
+    island_tip_len: 0.25     # 육각형 앞·뒤 뾰족 구간 [m]. 12-10 도면 0.25 / 0.23. 되돌리기 0.20
+    island_pole_first: false # 12-10: true = 갈림길 확정 뒤 LiDAR 기둥으로 섬. 141601 에서 상자를 기둥으로 잡아 끔
+    # 12-10 도균: 섬 기둥 고르기. off = 예전 / lidar = island_pole_first true 와 같음 / yolo_lidar = YOLO 표지판(fork_a/b) 방향 +-tol_deg 안 얇은 LiDAR 덩어리 (녹화 5개 재생: 상자 오인 0, 갈림길 확정보다 1.3~3.2 s 먼저). 실차 미시험
+    island_pole_mode: 'yolo_lidar'  # 12-10 도균 "추가로 넣어". 따옴표 필요. 되돌리기 'off' (/camera/camera_info 필요)
+    pole_rezero: true        # 12-11 도균 "결론 내고 올려": 섬 기둥 확정 때 기둥 d 만큼 회피 0점 옮김. 되돌리기 false
+    pole_rezero_max: 0.30    # 기둥 d 가 이보다 크면 안 씀 [m]
+    island_pole_tol_deg: 4.0
+    island_pole_cam_off_deg: -2.2
+    island_pole_max_w: 0.08
+    island_pole_box_excl_deg: 3.0
+    island_pole_dist_lo: 0.5
+    island_pole_dist_hi: 1.6
+    island_pole_pick: 'near'
+    island_pole_n_conf: 3
+    island_pole_gate: 0.10
+    yellow: 0.78             # [도면]
+    edge_margin: 0.05        # 12-03 도균 B: 차체가 바깥 노란 선에서 5 cm 안쪽까지만 계획. 끄기: 0
+    circ_off: [0.03, 0.135, 0.24]   # [CAD 기반] 차체 근사 원
+    shadow_m: 0.0            # 12-11 상자 접촉 원인 (옆면이 늦게 보임): 본 점 뒤를 이만큼 막힌 것으로 기억. 0 = 예전. 켜기 후보 0.25 (상자 20 x 30 cm)
+    circ_r: 0.13
+    m_hard: 0.02             # [가정]
+    a_lat: 1.5               # [가정]
+    a_dec: 1.5
+    w_t: 1.0
+    w_c: 0.6
+    w_d: 0.4
+    w_d_fork: 6.0            # 12-09: 갈림길 A/B 확정 시 가운데 차선에서 빨리 빠져 목표 차선으로 붙게 하는 가중치
+    w_cons: 1.5
+    w_k: 0.02
+    w_coll: 2000.0
+    n_lat: 9
+    ds_st: 0.3
+    max_span: 2.1
+    sample_ds: 0.05
+    grid_s0: -1.0
+    grid_s1: 9.0
+    grid_d: 1.1
+    res: 0.02
+    goal_d: 0.0              # 회피 끝나고 돌아갈 차선 (가운데)
+    return_len: 1.6          # [가정] 마지막 장애물 점 뒤 이만큼에서 복귀 완료
+    min_goal: 2.0
+
+# 12-08 YOLO 검출 노드 (mission_test.launch.py det:=true 일 때 avoid 와 같이 켜짐)
+fork:
+  ros__parameters:
+    # 12-08 갈림길 표지판 투표 (fork_core.py 설명). 근거 = 11-24·12-01·12-03·12-07 녹화 재생 (학교컴 fork_1208)
+    conf_min: 0.25
+    h_min: 12.0              # 표지판 상자 최소 높이 [px]
+    u_margin: 8.0
+    h_ref: 20.0
+    size_pow: 2.0            # 가까울수록(상자 클수록) 표 무게 큼 = 마지막 frame 가중 (도균 12-08)
+    tau: 1.5                 # 오래된 표 줄어드는 시간상수 [s]
+    s_min: 1.5
+    r_min: 0.7
+    h_lock: 24.0             # 이 높이 이상 3장이면 확정 (표지판 약 1.8 m 앞, 섬 끝까지 약 1.6 m)
+    n_lock: 3
+    h_seen: 28.0
+    lost_s: 0.6
+    pre_s: 3.0
+    default: 2               # 표가 하나도 없이 확정해야 할 때 B
+    arm_on_avoid: true       # 회피(상자 구간) 시작 뒤 표만 셈 (위쪽 직선·출발점의 표지판 오검출 막기)
+    cone_conf: 0.4           # 갈림길 끝 = 콘 2개 이상이 1.2 m 안, 옆 0.6 m 안, 2장 연속 (도균 12-08 제안 + 녹화 확인)
+    cone_x: 1.2
+    cone_y: 0.6
+    cone_n: 2
+    cone_frames: 2
+    done_timeout_s: 25.0
+    done_hold_s: 1.0
+
+box_det:
+  ros__parameters:
+    engine: /home/KNU/tt02_claude/trt_1208/det_v8c_fp16.engine   # Jetson 에서 det_v8c.onnx 로 만들어야 함 (아직 없음)
+    det_hz: 15.0             # 12-07 재생: 30/15/10 Hz 결과 같음. CPU 가 모자라면 10
+    conf: 0.25
+    iou: 0.5
+    max_det: 50
+    tau_cam: 0.10
