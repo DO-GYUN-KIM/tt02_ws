@@ -1,0 +1,135 @@
+# 2026-11-25 실차 1차 차선추종 시험용 값. 출처 표시: [측정] [계산] [기록] [추정] [가정]
+# --symlink-install로 빌드했으면 이 파일을 고친 뒤 launch만 다시 켜면 된다 (다시 빌드 필요 없음).
+lane_points:
+  ros__parameters:
+    method: trt_seg            # 11-30: 학습 모델 (교수님 지시). classical = 노란 선 HSV 규칙 (sim_1124 초안, 되돌릴 때)
+    engine_io: fused           # 11-30 도균: 6시 주행은 융합 엔진(IoU 0.999 검증). 되돌릴 때 yolo_raw + 아래 주석 엔진
+    seg_engine: /home/KNU/tt02_claude/models/trt_1130/lane_seg_v4_fused_fp16.engine
+    # engine_io: yolo_raw / seg_engine: /home/KNU/tt02_claude/models/trt_1130/lane_seg_v4_fp16.engine   (기존 엔진, 후처리 CPU)
+    seg_classes: [lane_yellow, lane_white_dashed]   # stop_line 빼기 (yolo_raw만 적용, fused는 엔진에 고정)
+    seg_roi_row: 180           # 원본 이 행 위는 버림 (yolo_raw만, fused는 엔진에 고정)
+    seg_conf: 0.3
+    max_points: 300            # 11-30 도균 선택: 학습 마스크는 점이 많아 600이면 lane_follow 7.6 Hz -> 300이면 15 Hz [측정 bag dry run]
+    area_side_tag: true        # 12-11 /lane/points z 칸에 area 좌우 표시 (lane_follow pl_side_tag 와 같이). 끄기 false
+    lane_source: area          # 12-04 song3 시험: area_reviewed_v4 영역 기준, 구간 제한 없이 전 구간(차선·회피·주차 모두). 원본 song2 는 line. 실행 중 되돌리기: ros2 param set /lane_points lane_source line
+    area_engine: /home/KNU/tt02_claude/models/trt_1208/area_reviewed_v11_fused_up2_fp16.engine   # 12-08 song3: area_reviewed_v11 (이전 trt_1207/area_reviewed_v10, 백업 .bak_1208_v11; 원본 song2 = trt_1203/area_v2p)
+    area_engine_io: fused      # 12-03: fused = area_v2p_fused_up2_fp16.engine (녹화 200장 yolo_raw와 IoU 0.998). 되돌릴 때 yolo_raw + area_v2p_fp16.engine
+    image_type: compressed     # 12-03 도균: compressed (원본 0.9 MB 영상은 CPU 바쁘면 손실 -> 13 Hz 원인 [측정]). 되돌릴 때 raw + /camera/image_raw
+    image_topic: /camera/image_raw/compressed
+    info_topic: /camera/camera_info
+    # 카메라 장착값(h 0.218, pitch 20.7°, x_cam 0.30 [추정])은 12-04부터 tt02_bringup/config/vehicle.yaml
+    x_max: 1.30                # 카메라 앞 이만큼까지만 씀 [m]
+    y_max: 0.60                # 좌우 이만큼까지만 씀 [m]
+    # 노란 선 색 기준 (OpenCV HSV, H 0~180). [기록: 11-24 검출 스레드 05_lane_classical.py 기본값]
+    y_h_min: 15
+    y_h_max: 40
+    y_s_min: 60
+    y_v_min: 110
+    horizon_frac: 0.36         # 화면 위쪽 이 비율은 버림 (벽·바깥)
+    min_area: 60               # 이보다 작은 노란 조각은 잡음 [px]
+
+lane_follow:
+  ros__parameters:
+    enable: false              # launch run:=true 일 때만 true로 덮음. false면 속도 0 (조향 계산은 계속)
+    controller: PP2            # PP2 = PP2f + 곡률 감속 (v <= sqrt(a_lat_max/k)). [시뮬] 1.4 m/s에서 이탈 0회였던 구성. 결과_요약.md
+    v_set: 0.65                # 12-09 도균: 0.8 -> 0.65 (되돌리기 0.8, 백업 lane_test.yaml.bak_pre_v065_1209). 12-08: 0.4 -> 0.8. 직선 목표 속도 [m/s]. 11-24 저속 주행 직선 중앙값 0.41~0.49, 상위 10% 0.50~0.63 [측정] -> 상위 10% 수준
+    tau_cam: 0.10              # 영상 지연 [s] [가정]
+    stamp_source: receive      # receive = 받은 시각 - tau_cam / header = 카메라 stamp (usb_cam stamp 어긋남 확인 전엔 receive) [기록 10-19]
+    tau_act: 0.05              # 조향 지연 [s] [가정]
+    kv: 0.40                   # 12-10 코너 패치 (TT02_song5_corner_fix)
+    Ld_min: 0.30
+    lpf_tau: 0.12              # 12-10 코너 패치는 0.20. 지그재그(|k| 최대 0.64) 둔해질까 봐 0.12 로 (되돌리기: 0.20 패치 값 / 원래 0.06)
+    corner_lookahead: 0.30
+    corner_nominal_gain: 0.5   # 12-10 도균: 코너 미리 꺾기 세기 (1.0 = 패치 원래, 0 = 끔)
+    obs_k_tau: 1000000.0       # 12-10 도균: observed_k 끔 (되돌리기: 이 줄 삭제 = 0.10)
+    pl_reseed: 1               # 12-10 도균 "다 넣자": 코너 출구 선 다시 잡기. 되돌리기 0
+    pl_reseed_s: 0.15
+    pl_reseed_cone_off: true   # 12-11 도균 "바로 그렇게 가자": 콘 모드 + 끝난 뒤 1.5 s 동안 선 다시 잡기 끔 (191414·192806 콘 출구 선 착각). 끄기 false
+    pl_reseed_cone_after_s: 1.5
+    pl_side_tag: 1             # 12-11 area 좌우 표시로 선 좌우 정하기 (재생: 콘 출구 착각 191414·192806 -> 거의 0). 끄기 0 (lane_points area_side_tag 와 같이)
+    bl_comp: 0.02              # 12-10 도균 "켜서 넣자": 직선 틈(유격) 보정 [rad], 직선(|곡률| < bl_comp_k)에서만. 끄기 0.0
+    bl_comp_k: 0.15
+    ff_gain: 0.30
+    steer_gain: 1.2            # 12-04 song3 도균 "더 확 꺾게": 조향 배율 (1.0 = 예전). 실행 중: ros2 param set /lane_follow steer_gain 1.3
+    pp_ref: front              # 12-04 song3 도균: 조향 기준 앞축 (lookahead 거리를 앞축부터 -> 목표점 0.257 m 더 앞). 예전 = rear
+    lane_width: 0.52           # 선 중심 간 거리 [m]. 차로 폭 500 mm [기록] + 테이프 폭 [추정]
+    hold_s: 1.0                # 선을 이만큼 못 보면 속도 0
+    # 엔코더 환산(enc_k0 0.000887)은 12-04부터 tt02_bringup/config/vehicle.yaml enc_m_per_count 한 곳
+    enc_timeout_s: 0.5         # /encoder/hz 가 이만큼 끊기면 경고 + 속도 0 (엔코더 없으면 코너 실패 [시뮬 11-25])
+    # 곡률 감속: v <= sqrt(a_lat_max / |k|). 11-24 저속 코너 구간 횡가속도 상위 10% 0.21~0.36 m/s^2 [측정],
+    # 0.3으로 두면 k=1.3(반경 0.77 m)에서 0.48 m/s, k=0.8에서는 감속 없음(0.61)
+    a_lat_max: 0.24
+    v_min: 0.35                # 곡률 감속의 하한 [m/s]
+    # 가속·감속 한계. 11-24 저속 주행 가속 상위 10% 0.16~0.19, 감속 하위 10% -0.13~-0.23 m/s^2 [측정]
+    accel: 0.4
+    decel: 1.0
+    # 조향 기준 감속: 직전 조향이 최대(delta_max)의 70%를 넘으면 목표를 v_steer로 [가정]
+    steer_slow_frac: 0.7
+    v_steer: 0.45
+    tracker: perline           # 12-03 도균 승인: perline = 선별 추적기 guard2 + numba / old = 12-02까지 쓰던 LaneEstimator (되돌릴 때 old)
+    # 12-01 코너 길 (lane_eval_1130/F_port f_params.yaml). 주행 중 바꾸기: t2corner center|inside|inner
+    lat_offset: -0.04          # 12-08 도균: -0.08 -> -0.04 (되돌리기 -0.08). 그 전 12-08 속도 계획 1단계 (0 -> -0.08). 12-07 도균 "오른쪽으로 붙는 거 없게": -0.08 -> 0 (코너 안쪽(오른쪽) 옮김은 이제 최대 0.125, 전에는 0.12-0.08=0.04 + 0.08 = 합 0.12). 되돌리기 -0.08. 옛 설명: 12-03 도균: 안쪽(오른쪽) 8 cm (5 cm 에서 코너 바깥으로 바퀴 하나 넘음). 직선 여유: 0.26-0.105-0.01-0.08 = 6.5 cm [계산]. + 왼쪽 / - 오른쪽
+    lat_total_max: 0.12        # 코너 B 옮김과 합친 최대 [m]
+    lat_ramp_m: 1.5            # 12-10 도균 선택: 첫 출발 뒤 1.5 m 동안 lat_offset 0 -> 설정값으로 서서히. 끄기 0.0
+    lat_straight_only: true    # 12-08 도균 "직선구간만": lat_offset 을 직선에서만. 앞 1.2 m 평균 |곡률| lat_k_lo 이하 = 전부, lat_k_hi 이상 = 0 (사이 직선 보간). 되돌리기 false
+    lat_k_lo: 0.3              # [가정] [1/m]
+    lat_k_hi: 0.6              # [가정] [1/m]. 코너 곡률 약 0.8~1.3 (반경 0.77 m = 1.3)
+    corner_mode: inside        # 12-02 도균 결정: B(inside, dmax 0.125) 기본 [시뮬: 감속 코너 이탈 24/24 -> 1/24]. center = 11-30 방식 / inner = F. 바꾸기: t2PWM_lane_run center|inner
+    dmax: 0.125                # B 옮김 최대 [m] [계산]
+    k_ref: 1.0                 # [가정]
+    d_in: 0.15                 # F 안쪽 선 -> 길 [m] (도균 12-01 결정). 바퀴-선 여유 약 3.5 cm [계산]
+    in_k_min: 0.4
+    in_min_pts: 10
+    in_min_span: 0.15
+    in_gate_in: 0.10
+    in_gate_out: 0.18
+    in_extrap: 0.3
+    in_lim: 0.23
+
+lane_to_drive:
+  ros__parameters:
+    speed_mode: pi             # pi = 엔코더로 속도 맞춤 / fixed = run_throttle_us 한 값 (제어 끔, 3단계 첫 확인용)
+    neutral_us: 1560.0         # [기록 10-01]
+    run_throttle_us: 1560.0    # fixed 모드에서만 씀. 1560 = 안 움직임
+    us_start: 1640.0           # 바닥에서 겨우 움직이는 µs [기록 10-14, 1차 엔코더 없을 때] -> 4단계에서 확인
+    kp_us: 120.0               # µs per (m/s) [가정] 속도가 출렁이면 낮춤
+    ki_us: 150.0               # µs per (m/s*s) [가정]
+    i_max_us: 60.0             # 적분항 상한 [µs]
+    us_rate: 100.0             # µs 변화 속도 상한 [µs/s]. 출발은 us_start로 바로, 그 위는 이 속도로. 중립으로 내릴 때는 즉시
+    # 엔코더 환산(enc_k0 0.000887)은 12-04부터 tt02_bringup/config/vehicle.yaml enc_m_per_count 한 곳
+    enc_win_s: 0.1
+    enc_timeout_s: 0.5         # 엔코더 메시지가 이만큼 끊기면 중립
+    enc_hz_max: 1600.0          # 11-30 쿼드러처: 이 값은 "카운트/초"로 비교됨 -> 한 상 400 Hz = 쿼드 1600 카운트/s (약 1.42 m/s, 12-02 0.887 mm 기준; 0.868 기준 1.39) [계산]. 엔코더 에지 400 Hz 이상 = 불감대. 그 전까지만 쓰고, 넘으면 정지+래치 [기록 도균 11-25]. 이 Hz는 약 1.4 m/s에 해당 [계산]
+    # 스로틀 상한 µs는 두지 않는다 (도균 11-25). 대신 속도·응답으로 정지:
+    v_max_cmd: 0.8             # 목표 속도 상한 [m/s]
+    v_fault: 1.1               # 실측이 이보다 빠르면 정지 후 래치 [m/s] (약 340 Hz, 불감대 전에 먼저 걸리게). 11-24 저속 주행 최고 0.71~0.92 [측정]
+    stall_us: 30.0             # us_start+이만큼 이상 주는데
+    stall_v: 0.05              # 속도가 이 아래로
+    stall_s: 1.0               # 이만큼 계속되면 정지 후 래치 (엔코더 고장·헛돎)
+    # 출발 단계 (11-30 도균: 엔코더를 보며 올리기). us_start부터 kick_rate_us로 올려 카운트가 move_counts 늘면 PI로
+    kick_rate_us: 150.0        # [µs/s] [가정]. 1640 -> 2000 = 2.4 s (출발 미션 5 s 안)
+    kick_max_us: 2000.0        # 도균 11-30 S1: 출발 상한 없이 = drive throttle_max_us(2000, song2 tt02.yaml)와 같게. 2000에서 stall_s 더 안 움직이면 고장 3 래치 (최악 1640->2000 2.4 s + 1 s)
+    move_counts: 8.0           # 쿼드 8 카운트 = 약 7 mm [계산]
+    base_drop_us: 10.0         # [가정]
+    kick_back_us: 30.0         # [가정]
+    steer_sign: 1.0            # 단계 1에서 조향 방향이 반대면 -1.0
+    steer_trim_rad: 0.0
+    timeout_s: 0.3
+    trigger: steer             # 12-03 도균: steer = 조향 받을 때마다 바로 냄 / timer = 예전 20 Hz 타이머 (되돌릴 때)
+    # 12-10 도균 결정: 서행으로 바뀌어 목표 속도가 내려가면 스로틀 중립으로 빨리 줄이기 (tt02_lane_follow/coast.py)
+    #   켜짐: 최근 1 s 안에 미션 속도 상한이 0.05 m/s 넘게 내려갔고 실측이 목표 + 0.05 보다 빠름 / 꺼짐: 실측 <= 목표 + 0.02 또는 2 s
+    #   목표 0(정지)은 원래대로 바로 중립. 되돌리기 = coast_enable: false
+    #   coast_source: cap = 미션 상한(서행 흰 선, 정지선 다가가기)이 내려갈 때만. mission_sm 없이(lane_test) 돌리면 안 켜짐
+    #                 target = 목표 속도가 내려갈 때 전부 (12-10 녹화: 코너 앞 감속, 회피 0.35, 콘 0.2~0.3, 주차 0.4·0.2 에서도 켜짐)
+    coast_enable: true
+    coast_source: cap
+    coast_on_dv: 0.05
+    coast_off_dv: 0.02
+    coast_drop_dv: 0.05
+    coast_drop_win_s: 1.0
+    coast_max_s: 2.0
+
+# launch가 읽어서 drive_node 값 위에 덮는 값 (tt02_bringup/config/tt02.yaml의 나머지 값은 그대로 씀)
+# launch가 읽어서 drive_node 값 위에 덮는 값. 오늘은 덮을 값 없음 (tt02_bringup/config/tt02.yaml의 drive 값 그대로).
+# 참고: 그 파일의 throttle_max_us 1700 [기록 10-12]은 1차부터 있던 값으로, 이 시험에서 바꾸지 않았다.
+drive_override: {}
