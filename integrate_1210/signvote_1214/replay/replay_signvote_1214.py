@@ -62,7 +62,7 @@ def load(path):
 
 def replay(msgs, vote, t_go):
     sm = make_sm(vote)
-    st = dict(dets=[], new=False, line=None, wait=False, used=None, avoid=0, cone=False, park=0, fork=0, fdone=False, v=None)
+    st = dict(dets=[], new=False, line=None, wait=False, used=None, last=None, pulse=False, avoid=0, cone=False, park=0, fork=0, fdone=False, v=None)
     out, k, t, tend = [], 0, t_go, msgs[-1][0]
     while t <= tend:
         while k < len(msgs) and msgs[k][0] <= t:
@@ -80,6 +80,11 @@ def replay(msgs, vote, t_go):
                 # 녹화 쪽이 새 선을 잡을 때까지 (고정 풀림, 또는 남은 거리가 0.3 m 넘게 늘어남) 그 선을 다시 안 줌
                 if st['wait'] and (v is None or v > st['used'] + 0.3):
                     st['wait'] = False
+                # 녹화 상태머신이 선을 밟아 고정을 풀면 녹화에는 마지막 몇 cm 가 안 남음 (재생 쪽 판정 기준이 다르면 선을 영영 못 밟음).
+                # 고정 선이 0.3 m 안에서 풀리면 그 선은 실제로 밟은 것 -> 재생에 '선 위(-0.05 m)' 를 한 주기 줌. 0.3 m 밖에서 풀린 것(건너뜀 등)은 안 줌
+                if v is None and st['last'] is not None and st['last'] < 0.3 and not st['wait']:
+                    st['pulse'] = True
+                st['last'] = v
                 st['line'] = None if st['wait'] else v
             elif tp == '/avoid/state' and d:
                 st['avoid'] = int(d[0])
@@ -92,13 +97,15 @@ def replay(msgs, vote, t_go):
                 st['fdone'] = len(d) > 7 and d[7] > 0.5
             elif tp == '/lane_to_drive/state' and len(d) > 3 and math.isfinite(d[3]):
                 st['v'] = float(d[3])
-        o = Obs(t=t, dets=st['dets'] if st['new'] else [], det_frame=st['new'], line_rem=st['line'], avoid_mode=st['avoid'],
+        lr = -0.05 if st['pulse'] else st['line']
+        st['pulse'] = False
+        o = Obs(t=t, dets=st['dets'] if st['new'] else [], det_frame=st['new'], line_rem=lr, avoid_mode=st['avoid'],
                 cone_done=st['cone'], park_state=st['park'], fork_choice=st['fork'], fork_done=st['fdone'],
                 v=st['v'], v_entry=st['v'], v_entry_src='enc')
         st['new'] = False
         k0 = (sm.i, sm.k, sm.step() and sm.step()['type'])
         r = sm.update(o)
-        if k0[2] == 'line' and (sm.i, sm.k) != k0[:2] and st['line'] is not None:
+        if k0[2] == 'line' and (sm.i, sm.k) != k0[:2] and lr is not None and st['line'] is not None:
             st['wait'], st['used'], st['line'] = True, st['line'], None
         for e in r.events:
             out.append((t - t_go, e))
@@ -135,6 +142,8 @@ def main():
         tdiff = max([abs(a[0] - b[0]) for a, b in zip([x for x in off if x[1] in key(off)], [x for x in on if x[1] in key(on)])] or [0])
         line = (f'{os.path.basename(f)}: 녹화 놓침 {skip_rec}, 재생 끔 놓침 {sum("놓침" in e for _, e in off)} {moff}, '
                 f'켬 놓침 {sum("놓침" in e for _, e in on)} {mon}, 전환 {"같음" if same else "다름"} (시각 차 최대 {tdiff:.1f} s)')
+        sk = lambda ev: ' '.join(f'{t:.1f}' for t, e in ev if '놓침' in str(e)) or '-'
+        line += f' | 놓침 시각 녹화 [{sk(rec)}] 끔 [{sk(off)}] 켬 [{sk(on)}]'
         print(line); log.write(line + '\n')
         for nm, ev in (('녹화', rec), ('끔', off), ('켬', on)):
             log.write(f'  [{nm}]\n' + ''.join(f'    {t:7.2f} {e}\n' for t, e in ev))
