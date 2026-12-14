@@ -106,11 +106,23 @@ class SignTrack:
         grp = c.get('sign_vote_classes') or ()
         gate, gap, vmax = float(c.get('sign_vote_gate_m', 0.5)), float(c.get('sign_vote_gap_s', 1.0)), float(c.get('sign_vote_vmax', 1.2))
         self.vt = [tr for tr in self.vt if t - tr['t'] <= gap]
-        out, used = [], set()
+        out, obs = [], []
+        # 한 프레임에서 같은 자리(gate/2 안)에 겹친 상자들 (예: 같은 판에 서행·해제 상자 둘) = 표지판 한 장의 관측 하나
         for d in dets:
-            name, conf, X, Y = d[0], d[1], d[2], d[3]
+            name, X, Y = d[0], d[2], d[3]
             if name not in grp or not (math.isfinite(X) and math.isfinite(Y)):
                 out.append(d); continue
+            for ob in obs:
+                if math.hypot(X - ob['d'][2], Y - ob['d'][3]) <= gate / 2:
+                    ob['s'][name] = ob['s'].get(name, 0.0) + float(d[1])
+                    if d[1] > ob['d'][1]:
+                        ob['d'] = d
+                    break
+            else:
+                obs.append({'d': d, 's': {name: float(d[1])}})
+        used = set()
+        for ob in sorted(obs, key=lambda o: -sum(o['s'].values())):
+            X, Y = ob['d'][2], ob['d'][3]
             best, bd = None, 1e9
             for i, tr in enumerate(self.vt):
                 if i in used:
@@ -124,9 +136,10 @@ class SignTrack:
             used.add(best)
             tr = self.vt[best]
             tr['X'], tr['Y'], tr['t'] = X, Y, t
-            tr['s'][name] = tr['s'].get(name, 0.0) + float(conf)
+            for k, v in ob['s'].items():
+                tr['s'][k] = tr['s'].get(k, 0.0) + v
             vote = max(tr['s'], key=tr['s'].get)
-            out.append((vote,) + tuple(d[1:]))
+            out.append((vote,) + tuple(ob['d'][1:]))
         return out
 
     def update(self, t, dets, frame, c):

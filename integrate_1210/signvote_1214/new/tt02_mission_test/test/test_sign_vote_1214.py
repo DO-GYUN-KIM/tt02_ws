@@ -50,3 +50,11 @@ def test_off_is_old_behaviour():
     for i, d in enumerate(fr):
         a.update(i * 0.07, d, True, OFF); b.update(i * 0.07, d, True, dict(OFF, sign_vote_classes=None))
         assert a.n == b.n and a.since == b.since
+
+
+def test_two_boxes_on_one_sign():                  # 190126 처럼: 끝 선 앞에서 같은 판에 서행·해제 상자가 같이 나옴
+    fr = approach(['no_speed_limit'] * 20 + ['slow_down'] * 4)
+    fr += [[('slow_down', 0.75, 1.5 - 0.05 * i, 1.05, 70.0), ('no_speed_limit', 0.6, 1.5 - 0.05 * i, 1.05, 70.0)] for i in range(6)]
+    fr += [[('slow_down', 0.8, 1.2 - 0.05 * i, 0.95, 80.0)] for i in range(3)]
+    assert run(OFF, fr)['slow_down'] >= 3
+    assert run(ON, fr)['slow_down'] == 0
