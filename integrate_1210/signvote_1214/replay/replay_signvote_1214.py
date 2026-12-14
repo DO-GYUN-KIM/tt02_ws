@@ -78,11 +78,12 @@ def replay(msgs, vote, t_go):
                 v = float(d[2]) if len(d) > 2 and d[0] > 0.5 and d[1] > 0.5 and math.isfinite(d[2]) else None
                 # 녹화의 선 판정은 녹화 때 상태머신의 무장/초기화를 따름. 재생 상태머신이 선을 이미 썼으면
                 # 녹화 쪽이 새 선을 잡을 때까지 (고정 풀림, 또는 남은 거리가 0.3 m 넘게 늘어남) 그 선을 다시 안 줌
+                was_wait = st['wait']                      # 재생이 이미 그 선을 썼으면 풀림은 '밟음' 이 아님
                 if st['wait'] and (v is None or v > st['used'] + 0.3):
                     st['wait'] = False
                 # 녹화 상태머신이 선을 밟아 고정을 풀면 녹화에는 마지막 몇 cm 가 안 남음 (재생 쪽 판정 기준이 다르면 선을 영영 못 밟음).
                 # 고정 선이 0.3 m 안에서 풀리면 그 선은 실제로 밟은 것 -> 재생에 '선 위(-0.05 m)' 를 한 주기 줌. 0.3 m 밖에서 풀린 것(건너뜀 등)은 안 줌
-                if v is None and st['last'] is not None and st['last'] < 0.3 and not st['wait']:
+                if v is None and st['last'] is not None and st['last'] < 0.3 and not was_wait:
                     st['pulse'] = True
                 st['last'] = v
                 st['line'] = None if st['wait'] else v
